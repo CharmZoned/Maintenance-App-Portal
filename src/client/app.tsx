@@ -18,6 +18,7 @@ import { TenantPage } from "./components/tenants/tenant-page";
 import { LeasesPage } from "./components/leases/leases-page";
 import { RentPage } from "./components/rent/rent-page";
 import { MaintenancePage } from "./components/maintenance/maintenance-page";
+import { LandlordReportIssuePage } from "./components/maintenance/landlord-report-issue-page";
 import { MyJobsPage } from "./components/maintenance/my-jobs-page";
 import { RequestDetailPage } from "./components/maintenance/request-detail-page";
 import { CalendarPage } from "./components/calendar/calendar-page";
@@ -77,7 +78,7 @@ import {
 
 function activeFor(route: Route, staffShell: boolean): string {
   if (route.name === "property") return "properties";
-  if (route.name === "request") return "maintenance";
+  if (route.name === "request" || route.name === "report-issue") return "maintenance";
   if (
     route.name === "tenant" ||
     route.name === "tenants" ||
@@ -476,6 +477,9 @@ export function App() {
             {route.name === "property" && <LandlordPropertyPage id={route.id} navigate={navigate} />}
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
+            )}
+            {route.name === "report-issue" && (
+              <LandlordReportIssuePage search={search} navigate={navigate} />
             )}
             {route.name === "request" && (
               <RequestDetailPage id={route.id} navigate={navigate} viewerUserId={viewerIds.userId} />

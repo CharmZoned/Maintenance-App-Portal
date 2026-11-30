@@ -390,6 +390,66 @@ describe("[R7] Permissions", () => {
       expect(row.property_name).toBe("Maple Court");
     });
 
+    test("can create an Open request on their property (LP-B1), including common area", async () => {
+      const client = await clientFor("landlord");
+      const unitScoped = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Owner-reported leak",
+          description: "Sink dripping in unit A",
+          category: "Plumbing",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          submitted_by_tenant_id: null,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, property_id, unit_id, status")
+        .single();
+      expect(unitScoped.error, unitScoped.error?.message).toBeNull();
+      expect(unitScoped.data).toMatchObject({
+        property_id: world.property.id,
+        unit_id: world.units.a.id,
+        status: "Open",
+      });
+
+      const common = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Hall light out",
+          description: "Common hallway",
+          category: "Electrical",
+          property_id: world.property.id,
+          unit_id: null,
+          submitted_by_tenant_id: null,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, unit_id")
+        .single();
+      expect(common.error, common.error?.message).toBeNull();
+      expect(common.data?.unit_id).toBeNull();
+
+      // Still cannot forge a tenant-submitted row or assign staff on create.
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Forged",
+            description: "x",
+            category: "Other",
+            property_id: world.property.id,
+            unit_id: world.units.a.id,
+            submitted_by_tenant_id: world.tenants.tenant.id,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+    });
+
     test("cannot read internal staff notes on work orders via PostgREST", async () => {
       await sql(
         `insert into public."MaintenanceRequestStaffNotes" (maintenance_request_id, notes)

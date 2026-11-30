@@ -66,6 +66,7 @@ export function isLandlordAllowedRoute(route: Route): boolean {
     route.name === "properties" ||
     route.name === "property" ||
     route.name === "maintenance" ||
+    route.name === "report-issue" ||
     route.name === "request" ||
     route.name === "messages" ||
     route.name === "documents" ||

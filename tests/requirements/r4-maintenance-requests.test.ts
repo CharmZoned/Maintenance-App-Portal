@@ -328,7 +328,7 @@ describe("[R4] Maintenance requests", () => {
         expect(signed.error).not.toBeNull();
       });
 
-      test("a landlord can view photos on owned-property requests but cannot upload", async () => {
+      test("a landlord can view photos on owned-property requests and upload (LP-B1 create path)", async () => {
         const id = await seedRequest({ title: "Photo isolation — landlord" });
         await signInApp("tenant");
         const photo = await data.uploadMaintenancePhoto(id, pngFile("owner.png"));
@@ -343,11 +343,13 @@ describe("[R4] Maintenance requests", () => {
         expect(signed.error).toBeNull();
         expect(signed.data?.signedUrl).toBeTruthy();
 
+        // Create-time photos (report-an-issue form). Request detail still hides addPhotos.
         await signInApp("landlord");
-        await expect(data.uploadMaintenancePhoto(id, pngFile())).rejects.toThrow();
+        const ownerPhoto = await data.uploadMaintenancePhoto(id, pngFile("landlord.png"));
+        expect(ownerPhoto.maintenance_request_id).toBe(id);
         expect(
           await sql(`select 1 from public."MaintenanceRequestPhotos" where maintenance_request_id = $1`, [id]),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
       });
 
       test("an unassigned worker cannot upload a photo onto someone else's request", async () => {

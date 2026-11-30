@@ -123,7 +123,10 @@ const birch = property({
   occupied_count: 1,
 });
 
-function renderReady(model: ReturnType<typeof buildReadyHome>) {
+function renderReady(
+  model: ReturnType<typeof buildReadyHome>,
+  opts?: { onReport?: () => void },
+) {
   return renderToStaticMarkup(
     createElement(ReadyHome, {
       model,
@@ -131,6 +134,7 @@ function renderReady(model: ReturnType<typeof buildReadyHome>) {
       onDownload: () => undefined,
       downloadingId: null,
       onRetry: () => undefined,
+      onReport: opts?.onReport,
     }),
   );
 }
@@ -438,6 +442,29 @@ describe("LandlordHomePage states", () => {
     );
     expect(html).toContain(`No properties linked yet · ${monthYear}`);
     expect(html).not.toContain("Report an issue");
+  });
+
+  it("shows Report an issue on the ready home when onReport is provided", () => {
+    const model = buildReadyHome({
+      now,
+      name: "Lena",
+      properties: [maple],
+      orders: [],
+      billed: null,
+      charges: [],
+      leases: [],
+      units: [],
+      documents: [],
+      pending: [],
+      marketed: null,
+      inbox: [],
+      userId: "u-lena",
+    });
+    const withReport = visibleText(renderReady(model, { onReport: () => undefined }));
+    expect(withReport).toContain("Report an issue");
+    expect(withReport).toContain("Message Landlord Gopher");
+    const without = visibleText(renderReady(model));
+    expect(without).not.toContain("Report an issue");
   });
 });
 

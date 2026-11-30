@@ -43,8 +43,8 @@ const TABS: { id: LandlordQueueTab; label: string; countKey: keyof LandlordQueue
 type Phase = "loading" | "error" | "ready";
 
 /**
- * Landlord maintenance queue. Read-only: opening a row goes to the request,
- * and this screen does not start a new request.
+ * Landlord maintenance queue. Opening a row goes to the request. D1/LP-B1:
+ * "Report an issue" navigates to `/maintenance/new` when canCreateWorkOrders.
  */
 export function LandlordMaintenancePage({
   search = "",
@@ -52,6 +52,7 @@ export function LandlordMaintenancePage({
   navigate,
 }: DeepLinkProps & { navigate?: (to: string) => void } = {}) {
   const app = useApp();
+  const canReport = app.canCreateWorkOrders;
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -130,6 +131,10 @@ export function LandlordMaintenancePage({
     if (navigate) navigate(withFrom(`/maintenance/${id}`));
   }
 
+  function reportIssue() {
+    navigate?.("/maintenance/new");
+  }
+
   function clearFilter() {
     if (propertyId !== "all") {
       setPropertyId("all");
@@ -151,6 +156,7 @@ export function LandlordMaintenancePage({
         onRetry={() => void load()}
         onOpen={openRequest}
         onClear={clearFilter}
+        onReport={canReport ? reportIssue : undefined}
       />
     </PageShell>
   );
@@ -167,6 +173,7 @@ export function LandlordMaintenanceView({
   onRetry,
   onOpen,
   onClear,
+  onReport,
 }: {
   model: LandlordQueueModel;
   phase: Phase;
@@ -178,14 +185,25 @@ export function LandlordMaintenanceView({
   onRetry: () => void;
   onOpen: (id: number) => void;
   onClear: () => void;
+  onReport?: () => void;
 }) {
   const showCounts = phase === "ready";
   const showSummary = phase === "ready" && tab === "open" && model.empty == null;
   const showSpendLine = phase === "ready" && tab === "completed" && model.groups.length > 0;
+  const reportButton = onReport ? (
+    <Button type="button" variant="brand" size="touch" onClick={onReport}>
+      Report an issue
+    </Button>
+  ) : null;
 
   return (
-    <div className="flex flex-col gap-6">
-      <LandlordPageIntro eyebrow={INTRO.eyebrow} title={INTRO.title} description={INTRO.description} />
+    <div className={cn("flex flex-col gap-6", onReport && "pb-24 md:pb-0")}>
+      <LandlordPageIntro
+        eyebrow={INTRO.eyebrow}
+        title={INTRO.title}
+        description={INTRO.description}
+        action={reportButton ? <div className="hidden md:block">{reportButton}</div> : undefined}
+      />
 
       {showSummary ? <Summary model={model} /> : null}
       {showSpendLine ? <p className="lg-body-medium text-foreground">{model.completedSpendLine}</p> : null}
@@ -240,9 +258,16 @@ export function LandlordMaintenanceView({
           title="We couldn’t load your maintenance requests."
           body="Check your connection and try again. You can still report an issue."
           action={
-            <Button type="button" variant="secondary" size="touch" className="w-[120px]" onClick={onRetry}>
-              Retry
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button type="button" variant="secondary" size="touch" className="w-[120px]" onClick={onRetry}>
+                Retry
+              </Button>
+              {onReport ? (
+                <Button type="button" variant="brand" size="touch" onClick={onReport}>
+                  Report an issue
+                </Button>
+              ) : null}
+            </div>
           }
         />
       ) : model.empty ? (
@@ -255,6 +280,10 @@ export function LandlordMaintenanceView({
             model.empty.kind === "filtered" ? (
               <Button type="button" variant="secondary" size="touch" className="min-w-[140px]" onClick={onClear}>
                 Clear filter
+              </Button>
+            ) : onReport ? (
+              <Button type="button" variant="brand" size="touch" onClick={onReport}>
+                Report an issue
               </Button>
             ) : null
           }
@@ -274,6 +303,14 @@ export function LandlordMaintenanceView({
             : null}
         </div>
       )}
+
+      {onReport ? (
+        <div className="fixed inset-x-0 bottom-[3.25rem] z-30 border-t border-border bg-background px-4 py-3 md:hidden">
+          <Button type="button" variant="brand" size="touch" className="w-full" onClick={onReport}>
+            Report an issue
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
