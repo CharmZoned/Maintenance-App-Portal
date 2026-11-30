@@ -2202,6 +2202,7 @@ export async function listMaintenanceComments(requestId: number): Promise<Mainte
     author_role: row.author_role,
     author_staff_id: row.author_staff_id,
     author_tenant_id: row.author_tenant_id,
+    author_user_id: row.author_user_id ?? null,
     created_at: row.created_at,
   }));
 }
@@ -2245,6 +2246,7 @@ export async function addMaintenanceComment(
     author_role: data!.author_role,
     author_staff_id: data!.author_staff_id,
     author_tenant_id: data!.author_tenant_id,
+    author_user_id: data!.author_user_id ?? null,
     created_at: data!.created_at,
   };
 }

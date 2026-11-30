@@ -658,6 +658,21 @@ describe("[R4] Maintenance requests", () => {
       await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
     });
 
+    test("a landlord replies on an owned-property request", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
+      const comment = await data.addMaintenanceComment(id, "Thanks — please keep me posted.");
+      expect(comment).toMatchObject({ visibility: "tenant_visible", author_role: "landlord" });
+      const visible = await data.listMaintenanceComments(id);
+      expect(visible.map((c) => c.body)).toEqual(["Thanks — please keep me posted."]);
+    });
+
+    test("a landlord cannot post an internal note", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
+      await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
+    });
+
     test("a comment cannot be posted under someone else's name", async () => {
       const id = await seedRequest();
       const client = await clientFor("tenant");

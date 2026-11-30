@@ -104,8 +104,8 @@ import {
  * panel keep the same grid with an empty right track. Tablet: one column with
  * Actions before Details. Phone: one column, actions last, sticky primary bar.
  *
- * No "Landlord conversation" card: request messaging with the landlord is out
- * of scope per the SOW.
+ * Landlord conversation lives in the shared Timeline (tenant_visible comments
+ * + composer), not a separate card.
  */
 
 // ── Pure helpers (exported for tests) ──────────────────────────────
@@ -416,9 +416,9 @@ export function RequestDetailView({
       buildTimeline(
         order,
         history,
-        // Landlord (and the read-only viewer): status events only (spec §2.4;
-        // request messaging out of scope).
-        role === "landlord" || role === "viewer" ? [] : comments,
+        // Read-only viewer: status events only. Landlord sees tenant_visible
+        // comments (same thread as tenants); RLS already hides internals.
+        role === "viewer" ? [] : comments,
         {
           staffById: staffMap,
           tenantName: reporter || undefined,

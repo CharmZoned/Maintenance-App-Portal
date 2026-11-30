@@ -360,7 +360,7 @@ export function useAppState(
     canDeleteWorkOrders: isAdmin,
     /** Admin-only Accept & schedule (status Scheduled / scheduled_for). */
     canAcceptAndSchedule: isAdmin,
-    /** Staff may update assigned WOs; landlord/tenant view only (tenant comments separately). */
+    /** Staff may update assigned WOs; landlord/tenant view only (comments separately). */
     canEditWorkOrders: !isTenant && !isLandlord,
     properties,
     landlords,
@@ -421,10 +421,7 @@ export function useAppState(
       return data.uploadMaintenancePhoto(requestId, file, caption, opts);
     },
     listMaintenanceComments: data.listMaintenanceComments,
-    addMaintenanceComment: async (...args: Parameters<typeof data.addMaintenanceComment>) => {
-      if (isLandlord) throw new Error("Landlord portal is read-only.");
-      return data.addMaintenanceComment(...args);
-    },
+    addMaintenanceComment: data.addMaintenanceComment,
     listOfficeThreads: data.listOfficeThreads,
     listOfficeMessages: data.listOfficeMessages,
     sendOfficeMessage: data.sendOfficeMessage,

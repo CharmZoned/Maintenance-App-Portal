@@ -38,7 +38,7 @@ export interface RequestTimelineProps {
   entries: TimelineEntry[];
   /** "When" text per entry (formatActivityStamp). Injected so tests can pin it. */
   formatWhen: (iso: string) => string;
-  /** null hides the composer (landlord; completed requests). */
+  /** null hides the composer (completed requests; roles without compose rights). */
   composer: RequestTimelineComposer | null;
   /**
    * Shown as a locked strip in place of the composer, e.g.
