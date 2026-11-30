@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import type { PaymentAwaitingVerification } from "@/lib/data";
+import type { Lease, Payment, Property, RentCharge, Unit } from "@/types";
+import {
+  buildLandlordPaymentHistoryModel,
+  buildLandlordPropertyRentModel,
+  buildLandlordRentRollModel,
+  rentHistoryHref,
+  rentRollHref,
+} from "./landlord-rent";
+
+const now = new Date("2026-11-16T12:00:00");
+
+function property(patch: Partial<Property> = {}): Property {
+  return {
+    id: 1,
+    name: "Maple Court",
+    type: "multi_family",
+    address: "12 Maple St",
+    city: "Baltimore",
+    state: "MD",
+    zip: "21201",
+    year_built: null,
+    notes: null,
+    color: "sky",
+    landlord_id: 1,
+    created_at: "2026-01-01T00:00:00Z",
+    unit_count: 2,
+    occupied_count: 2,
+    ...patch,
+  };
+}
+
+function unit(patch: Partial<Unit> = {}): Unit {
+  return {
+    id: 10,
+    property_id: 1,
+    name: "1A",
+    bedrooms: 2,
+    bathrooms: 1,
+    sqft: null,
+    market_rent: 1450,
+    status: "occupied",
+    readiness_status: "ready",
+    notes: null,
+    created_at: "2026-01-01T00:00:00Z",
+    active_tenant_name: "Tina Renter",
+    ...patch,
+  };
+}
+
+function charge(patch: Partial<RentCharge> = {}): RentCharge {
+  return {
+    id: 1,
+    lease_id: 7,
+    period: "2026-11",
+    due_date: "2026-11-01",
+    amount: 1450,
+    amount_paid: 1450,
+    status: "paid",
+    notes: null,
+    created_at: "2026-11-01T00:00:00Z",
+    unit_id: 10,
+    unit_name: "1A",
+    property_id: 1,
+    property_name: "Maple Court",
+    tenant_id: 5,
+    tenant_first_name: "Tina",
+    tenant_last_name: "Renter",
+    ...patch,
+  };
+}
+
+function payment(patch: Partial<Payment> = {}): Payment {
+  return {
+    id: 100,
+    charge_id: 1,
+    paid_at: "2026-11-01T15:00:00Z",
+    amount: 1450,
+    method: "ach",
+    reference: "ACH-20481",
+    notes: null,
+    ...patch,
+  };
+}
+
+describe("landlord rent view models", () => {
+  it("builds property rent KPIs and paid/late rows from charges + payments", () => {
+    const payments = new Map<number, Payment[]>([
+      [1, [payment()]],
+      [2, [payment({ id: 101, charge_id: 2, amount: 725, method: "zelle" as Payment["method"], reference: "Zelle Raj", paid_at: "2026-11-13T12:00:00Z" })]],
+    ]);
+    const awaiting: PaymentAwaitingVerification[] = [
+      {
+        id: 9,
+        charge_id: 2,
+        tenant_id: 6,
+        amount: 725,
+        method: "zelle",
+        reported_at: "2026-11-13T18:00:00Z",
+        charge: charge({
+          id: 2,
+          unit_id: 11,
+          unit_name: "2B",
+          amount_paid: 725,
+          status: "overdue",
+          tenant_id: 6,
+          tenant_first_name: "Tom",
+          tenant_last_name: "Lodger",
+        }),
+      },
+    ];
+    const model = buildLandlordPropertyRentModel({
+      now,
+      property: property(),
+      units: [unit(), unit({ id: 11, name: "2B", active_tenant_name: "Tom Lodger" })],
+      charges: [
+        charge(),
+        charge({
+          id: 2,
+          unit_id: 11,
+          unit_name: "2B",
+          amount_paid: 725,
+          status: "overdue",
+          tenant_id: 6,
+          tenant_first_name: "Tom",
+          tenant_last_name: "Lodger",
+        }),
+      ],
+      paymentsByCharge: payments,
+      awaiting,
+      period: "2026-11",
+    });
+
+    expect(model.title).toBe("Rent · Maple Court");
+    expect(model.kpis.map((k) => k.label)).toEqual([
+      "Expected",
+      "Collected",
+      "Outstanding",
+      "Awaiting verification",
+    ]);
+    expect(model.kpis[0]?.value).toContain("2,900");
+    expect(model.kpis[3]?.value).toContain("725");
+    expect(model.rows).toHaveLength(2);
+    expect(model.rows[0]?.status.label).toBe("Paid");
+    expect(model.rows[0]?.howPaid).toContain("ACH");
+    expect(model.rows[1]?.status.label).toMatch(/^Late/);
+    expect(model.rows[1]?.tenantId).toBe(6);
+    expect(model.footnote).toContain("read-only");
+  });
+
+  it("builds portfolio rent roll rows and hrefs", () => {
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit(), unit({ id: 11, name: "2B", status: "vacant", active_tenant_name: null })],
+      charges: [charge()],
+      paymentsByCharge: new Map([[1, [payment()]]]),
+      awaiting: [],
+      period: "2026-11",
+    });
+    expect(model.rows).toHaveLength(2);
+    expect(model.rows[0]?.unitLabel).toContain("Maple Court");
+    expect(model.rows[1]?.vacant).toBe(true);
+    expect(model.lateCount).toBe(0);
+    expect(rentRollHref({ propertyId: 1, period: "2026-11" })).toBe("/rent?property=1&period=2026-11");
+    expect(rentHistoryHref(5)).toBe("/rent/history/5");
+  });
+
+  it("builds payment history newest-first from ledger payments", () => {
+    const lease: Lease = {
+      id: 7,
+      unit_id: 10,
+      primary_tenant_id: 5,
+      start_date: "2026-01-01",
+      end_date: "2026-12-31",
+      monthly_rent: 1450,
+      deposit: 0,
+      rent_due_day: 1,
+      late_fee: 0,
+      status: "active",
+      notes: null,
+      created_at: "2026-01-01T00:00:00Z",
+      tenant_first_name: "Tina",
+      tenant_last_name: "Renter",
+    };
+    const older = charge({ id: 3, period: "2026-10", due_date: "2026-10-01" });
+    const model = buildLandlordPaymentHistoryModel({
+      now,
+      tenantName: "Tina Renter",
+      unitLabel: "1A",
+      propertyName: "Maple Court",
+      lease,
+      charges: [charge(), older],
+      paymentsByCharge: new Map([
+        [1, [payment()]],
+        [3, [payment({ id: 102, charge_id: 3, paid_at: "2026-10-02T12:00:00Z", reference: "ACH-20977" })]],
+      ]),
+      awaiting: [],
+    });
+    expect(model.tenantName).toBe("Tina Renter");
+    expect(model.leaseLine).toContain("Unit 1A");
+    expect(model.balanceBadge?.label).toBe("Paid up");
+    expect(model.rows[0]?.periodLabel).toContain("November");
+    expect(model.rows.some((r) => r.howPaid.includes("ACH"))).toBe(true);
+  });
+});

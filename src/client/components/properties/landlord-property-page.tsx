@@ -17,6 +17,14 @@ import {
 } from "@/components/landlord";
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
+import { listPaymentsForChargeIds } from "@/components/payments/load-tenant-payments";
+import { LandlordRentTable, RentKpiStrip, RentMonthSwitcher } from "@/components/rent/landlord-rent-ui";
+import type { PaymentAwaitingVerification } from "@/lib/data";
+import {
+  buildLandlordPropertyRentModel,
+  rentHistoryHref,
+  rentRollHref,
+} from "@/lib/landlord-rent";
 import {
   PROPERTY_ERROR,
   PROPERTY_UNAVAILABLE,
@@ -32,9 +40,9 @@ import {
 } from "@/lib/landlord-properties";
 import { officeMessageHref } from "@/lib/messages";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
-import { cn, currentPeriod } from "@/lib/utils";
+import { addMonths, cn, currentPeriod } from "@/lib/utils";
 import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
-import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
+import type { Lease, Payment, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 
 /** Leases.unit_id can take several ids in one query. There is no property_id column. */
 async function listActiveLeases(
@@ -62,17 +70,24 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
   const [units, setUnits] = useState<Unit[]>([]);
   const [leases, setLeases] = useState<Lease[]>([]);
   const [charges, setCharges] = useState<RentCharge[]>([]);
+  const [rentPeriodCharges, setRentPeriodCharges] = useState<RentCharge[]>([]);
+  const [paymentsByCharge, setPaymentsByCharge] = useState<Map<number, Payment[]>>(() => new Map());
+  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[]>([]);
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [documents, setDocuments] = useState<PropertyDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [rentLoading, setRentLoading] = useState(false);
   const [missing, setMissing] = useState(false);
   const [error, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [tab, setTab] = useState<PropertyTab>("overview");
+  const [rentPeriod, setRentPeriod] = useState(currentPeriod);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [leaseIds, setLeaseIds] = useState<number[]>([]);
 
   useEffect(() => {
     setTab("overview");
+    setRentPeriod(currentPeriod());
   }, [id]);
 
   useEffect(() => {
@@ -85,19 +100,20 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         const nextProperty = await getProperty(id);
         const nextUnits = await listUnits(id);
         const nextLeases = await listActiveLeases(listLeases, nextUnits);
-        const leaseIds = nextLeases.map((lease) => lease.id);
+        const nextLeaseIds = nextLeases.map((lease) => lease.id);
         const [nextCharges, nextOrders, nextDocs] = await Promise.all([
-          listCharges(currentPeriod(), { lease_ids: leaseIds }),
+          listCharges(currentPeriod(), { lease_ids: nextLeaseIds }),
           // Prices are needed for the Billed figure, so no skip_staff_notes here.
           listWorkOrders({ property_id: id }),
           listPropertyDocuments({ property_id: id }),
         ]);
         if (cancelled) return;
         const unitIds = new Set(nextUnits.map((unit) => unit.id));
-        const leaseIdSet = new Set(leaseIds);
+        const leaseIdSet = new Set(nextLeaseIds);
         setProperty(nextProperty);
         setUnits(nextUnits);
         setLeases(nextLeases.filter((lease) => unitIds.has(lease.unit_id) && lease.status === "active"));
+        setLeaseIds(nextLeaseIds);
         setCharges(
           nextCharges.filter((charge) => charge.property_id === id && leaseIdSet.has(charge.lease_id)),
         );
@@ -118,6 +134,44 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     };
   }, [id, reloadKey, getProperty, listUnits, listLeases, listCharges, listWorkOrders, listPropertyDocuments]);
 
+  useEffect(() => {
+    if (!property || leaseIds.length === 0) {
+      setRentPeriodCharges([]);
+      setPaymentsByCharge(new Map());
+      setAwaiting([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setRentLoading(true);
+      try {
+        const nextCharges = await listCharges(rentPeriod, { lease_ids: leaseIds });
+        const scoped = nextCharges.filter((charge) => charge.property_id === id);
+        const payments = await listPaymentsForChargeIds(scoped.map((c) => c.id));
+        let nextAwaiting: PaymentAwaitingVerification[] = [];
+        try {
+          const data = await import("@/lib/data");
+          nextAwaiting = (await data.listPaymentsAwaitingVerification()).filter(
+            (row) => row.charge?.property_id === id,
+          );
+        } catch {
+          nextAwaiting = [];
+        }
+        if (cancelled) return;
+        setRentPeriodCharges(scoped);
+        setPaymentsByCharge(payments);
+        setAwaiting(nextAwaiting);
+      } catch (err) {
+        if (!cancelled) setError((err as Error).message);
+      } finally {
+        if (!cancelled) setRentLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [property, id, leaseIds, rentPeriod, listCharges, setError]);
+
   const model = useMemo(() => {
     if (!property) return null;
     return buildPropertyDetailModel({
@@ -130,6 +184,19 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       currency: settings.currency,
     });
   }, [property, units, charges, leases, orders, documents, settings.currency]);
+
+  const rentModel = useMemo(() => {
+    if (!property) return null;
+    return buildLandlordPropertyRentModel({
+      property,
+      units,
+      charges: rentPeriodCharges,
+      paymentsByCharge,
+      awaiting,
+      period: rentPeriod,
+      currency: settings.currency,
+    });
+  }, [property, units, rentPeriodCharges, paymentsByCharge, awaiting, rentPeriod, settings.currency]);
 
   /** Opens the owner's office thread with "About: <property> · <...about>" drafted. */
   function messageOffice(about: Array<string | null | undefined> = []) {
@@ -199,6 +266,10 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       ) : (
         <PropertyBody
           model={model}
+          rentModel={rentModel}
+          rentPeriod={rentPeriod}
+          rentLoading={rentLoading}
+          onRentPeriod={setRentPeriod}
           tab={tab}
           onTab={setTab}
           documents={documents}
@@ -208,6 +279,8 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           onMessage={messageOffice}
           onMaintenance={() => navigate("/maintenance")}
           onRequest={(requestId) => navigate(withFrom(`/maintenance/${requestId}`))}
+          onRentRoll={() => navigate(rentRollHref({ propertyId: id, period: rentPeriod }))}
+          onHistory={(tenantId) => navigate(rentHistoryHref(tenantId))}
         />
       )}
     </PageShell>
@@ -221,6 +294,10 @@ type MessageOffice = (about?: Array<string | null | undefined>) => void;
 
 function PropertyBody({
   model,
+  rentModel,
+  rentPeriod,
+  rentLoading,
+  onRentPeriod,
   tab,
   onTab,
   documents,
@@ -230,8 +307,14 @@ function PropertyBody({
   onMessage,
   onMaintenance,
   onRequest,
+  onRentRoll,
+  onHistory,
 }: {
   model: PropertyDetailModel;
+  rentModel: ReturnType<typeof buildLandlordPropertyRentModel> | null;
+  rentPeriod: string;
+  rentLoading: boolean;
+  onRentPeriod: (period: string) => void;
   tab: PropertyTab;
   onTab: (tab: PropertyTab) => void;
   documents: PropertyDocument[];
@@ -241,6 +324,8 @@ function PropertyBody({
   onMessage: MessageOffice;
   onMaintenance: () => void;
   onRequest: (id: number) => void;
+  onRentRoll: () => void;
+  onHistory: (tenantId: number) => void;
 }) {
   const [focusRequest, setFocusRequest] = useState(0);
   const goToTab = (next: PropertyTab) => {
@@ -270,10 +355,26 @@ function PropertyBody({
 
       <PropertyTabs tabs={model.tabs} value={tab} onValueChange={onTab} label="Property sections" focusRequest={focusRequest}>
         <PropertyTabPanel value="overview">
-          <Overview model={model} onRequests={() => goToTab("requests")} onMessage={onMessage} onRequest={onRequest} />
+          <Overview
+            model={model}
+            onRequests={() => goToTab("requests")}
+            onRent={() => goToTab("rent")}
+            onMessage={onMessage}
+            onRequest={onRequest}
+          />
         </PropertyTabPanel>
         <PropertyTabPanel value="units">
           <UnitsPanel model={model} onMessage={onMessage} onSendDocument={sendDocument} />
+        </PropertyTabPanel>
+        <PropertyTabPanel value="rent">
+          <RentPanel
+            rentModel={rentModel}
+            rentLoading={rentLoading}
+            onPrev={() => onRentPeriod(addMonths(rentPeriod, -1))}
+            onNext={() => onRentPeriod(addMonths(rentPeriod, 1))}
+            onRentRoll={onRentRoll}
+            onHistory={onHistory}
+          />
         </PropertyTabPanel>
         <PropertyTabPanel value="requests">
           <RequestsPanel model={model} onRequest={onRequest} onMaintenance={onMaintenance} onMessage={onMessage} />
@@ -299,11 +400,13 @@ function PropertyBody({
 function Overview({
   model,
   onRequests,
+  onRent,
   onMessage,
   onRequest,
 }: {
   model: PropertyDetailModel;
   onRequests: () => void;
+  onRent: () => void;
   onMessage: MessageOffice;
   onRequest: (id: number) => void;
 }) {
@@ -335,7 +438,12 @@ function Overview({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
           <section className={sectionCardClass("gap-3.5")}>
-            <h2 className="lg-section text-foreground">{model.rent.title}</h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="lg-section text-foreground">{model.rent.title}</h2>
+              <Button type="button" variant="secondary" size="touch" className="hidden sm:inline-flex" onClick={onRent}>
+                View rent roll
+              </Button>
+            </div>
             <p className="lg-heading text-foreground">{model.rent.headline}</p>
             {model.rent.percent != null ? (
               <div>
@@ -356,6 +464,9 @@ function Overview({
                 <ToneBadge chip={row.badge} />
               </div>
             ))}
+            <Button type="button" variant="secondary" size="touch" className="w-full sm:hidden" onClick={onRent}>
+              View rent roll
+            </Button>
           </section>
 
           <section className={sectionCardClass()}>
@@ -398,6 +509,63 @@ function Overview({
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function RentPanel({
+  rentModel,
+  rentLoading,
+  onPrev,
+  onNext,
+  onRentRoll,
+  onHistory,
+}: {
+  rentModel: ReturnType<typeof buildLandlordPropertyRentModel> | null;
+  rentLoading: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onRentRoll: () => void;
+  onHistory: (tenantId: number) => void;
+}) {
+  if (!rentModel) {
+    return <p className="lg-body text-muted-foreground">Rent details will show here once the property loads.</p>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <h2 className="lg-section text-foreground">{rentModel.title}</h2>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <RentMonthSwitcher label={rentModel.periodLabel} onPrev={onPrev} onNext={onNext} />
+          <Button type="button" variant="secondary" size="touch" onClick={onRentRoll}>
+            View full rent roll
+          </Button>
+        </div>
+      </div>
+
+      {rentLoading ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading rent">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="h-28 animate-pulse rounded-sm bg-muted" />
+            <div className="h-28 animate-pulse rounded-sm bg-muted" />
+            <div className="h-28 animate-pulse rounded-sm bg-muted" />
+            <div className="h-28 animate-pulse rounded-sm bg-muted" />
+          </div>
+          <div className="h-40 animate-pulse rounded-sm bg-muted" />
+        </div>
+      ) : (
+        <>
+          <RentKpiStrip kpis={rentModel.kpis} />
+          <LandlordRentTable
+            rows={rentModel.rows}
+            onHistory={(row) => {
+              if (row.tenantId != null) onHistory(row.tenantId);
+            }}
+          />
+          <p className="lg-caption text-muted-foreground">{rentModel.footnote}</p>
+        </>
+      )}
     </div>
   );
 }
