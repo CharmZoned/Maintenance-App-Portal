@@ -899,6 +899,21 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["PropertyDocuments"]["Row"];
       };
+      submit_landlord_property_document: {
+        Args: {
+          p_property_id: number;
+          p_title: string;
+          p_file_name: string;
+          p_storage_path: string;
+          p_visibility: string;
+          p_unit_id?: number | null;
+          p_category?: string;
+          p_content_type?: string | null;
+          p_byte_size?: number | null;
+          p_notes?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["PropertyDocuments"]["Row"];
+      };
       register_payment_receipt: {
         Args: {
           p_payment_id: number;

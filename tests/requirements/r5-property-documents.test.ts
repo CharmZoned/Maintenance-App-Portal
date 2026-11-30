@@ -394,8 +394,8 @@ describe("[R5] Property documents", () => {
     });
   });
 
-  describe("tenants and landlords cannot manage documents", () => {
-    test.each(["tenant", "landlord"] as const)("a %s cannot upload a file", async (persona) => {
+  describe("tenants cannot manage documents; landlords may share on own properties", () => {
+    test.each(["tenant", "landlord"] as const)("a %s cannot upload a file without a metadata row", async (persona) => {
       const client = await clientFor(persona);
       const up = await client.storage
         .from("property-documents")
@@ -403,7 +403,72 @@ describe("[R5] Property documents", () => {
       expect(up.error).not.toBeNull();
     });
 
-    test.each(["tenant", "landlord"] as const)("a %s cannot delete or relabel a document", async (persona) => {
+    test("a landlord can share a document with the office on an owned property", async () => {
+      await signInApp("landlord");
+      const doc = await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        title: "Owner house notice",
+        file: pdfFile("Owner house notice.pdf"),
+        visibility: "landlord",
+        category: "notice",
+      });
+      expect(doc).toMatchObject({
+        property_id: world.property.id,
+        title: "Owner house notice",
+        visibility: "landlord",
+        uploaded_by_role: "landlord",
+      });
+      const url = await data.getPropertyDocumentDownloadUrl(doc);
+      const res = await fetch(url);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("%PDF");
+    });
+
+    test("a landlord can share a tenant-visible document on a unit they own", async () => {
+      await signInApp("landlord");
+      const doc = await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        unit_id: world.units.a.id,
+        title: "Owner lease copy",
+        file: pdfFile("Owner lease copy.pdf"),
+        visibility: "tenant",
+        category: "lease",
+      });
+      expect(doc).toMatchObject({
+        unit_id: world.units.a.id,
+        visibility: "tenant",
+        uploaded_by_role: "landlord",
+      });
+      await signInApp("tenant");
+      const titles = (await data.listPropertyDocuments()).map((d) => d.title);
+      expect(titles).toContain("Owner lease copy");
+    });
+
+    test("a landlord cannot share a document on a property they do not own", async () => {
+      await signInApp("landlord");
+      await expect(
+        data.uploadPropertyDocument({
+          property_id: world.otherProperty.id,
+          title: "Other property sneak",
+          file: pdfFile("Other property sneak.pdf"),
+          visibility: "landlord",
+        }),
+      ).rejects.toThrow();
+    });
+
+    test("a landlord cannot set staff-only visibility", async () => {
+      await signInApp("landlord");
+      await expect(
+        data.uploadPropertyDocument({
+          property_id: world.property.id,
+          title: "Staff sneak",
+          file: pdfFile("Staff sneak.pdf"),
+          visibility: "staff",
+        }),
+      ).rejects.toThrow(/tenant or the office|landlord or tenant/i);
+    });
+
+    test.each(["tenant", "landlord"] as const)("a %s cannot delete or relabel an office document", async (persona) => {
       const [doc] = await sql<{ id: number }>(
         `select id from public."PropertyDocuments" where title = 'VIS tenant building-wide'`,
       );
@@ -413,18 +478,30 @@ describe("[R5] Property documents", () => {
       expect(await sql(`select 1 from public."PropertyDocuments" where id = $1 and title = 'VIS tenant building-wide'`, [doc.id])).toHaveLength(1);
     });
 
-    test("a landlord cannot clear metadata via delete retry when storage is already gone", async () => {
+    test("a landlord can delete their own shared document", async () => {
+      await signInApp("landlord");
+      const doc = await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        title: "Owner removable",
+        file: pdfFile("Owner removable.pdf"),
+        visibility: "landlord",
+      });
+      await data.deletePropertyDocument(doc.id);
+      expect(await sql(`select 1 from public."PropertyDocuments" where id = $1`, [doc.id])).toHaveLength(0);
+    });
+
+    test("a landlord cannot clear office metadata via delete retry when storage is already gone", async () => {
       const doc = await uploadAsAdmin("Landlord retry delete", { visibility: "landlord" });
       await sql(`delete from storage.objects where bucket_id = 'property-documents' and name = $1`, [
         doc.storage_path,
       ]);
       await signInApp("landlord");
       await expect(data.deletePropertyDocument(doc.id)).rejects.toThrow(
-        /metadata could not be deleted|Failed to remove document from storage/i,
+        /metadata could not be deleted|Failed to remove document from storage|not available|permission|Failed to remove/i,
       );
       expect(
         await sql(`select 1 from public."PropertyDocuments" where id = $1`, [doc.id]),
-        "landlord must not clear the row just because storage was already gone",
+        "landlord must not clear an office row just because storage was already gone",
       ).toHaveLength(1);
     });
   });
