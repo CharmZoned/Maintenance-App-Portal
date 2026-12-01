@@ -237,4 +237,68 @@ describe("LandlordShareDocumentDialog", () => {
       }),
     );
   });
+
+  async function fillAndShare(title: string) {
+    const fileInput = document.querySelector("#landlord-doc-file") as HTMLInputElement;
+    const titleInput = document.querySelector("#landlord-doc-title") as HTMLInputElement;
+    const file = new File(["%PDF"], "doc.pdf", { type: "application/pdf" });
+    await act(async () => {
+      setInputValue(titleInput, title);
+      Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const share = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Share");
+    await act(async () => {
+      share?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  it("shows an upload failure inside the dialog, stays open, and a retry succeeds", async () => {
+    listUnits.mockResolvedValue([unit(11, "1A", 1)]);
+    const realUpload = uploadPropertyDocument.getMockImplementation()!;
+    uploadPropertyDocument.mockImplementationOnce(async () => {
+      throw new Error("Storage upload failed");
+    });
+    await paint({ defaultUnitId: null });
+
+    await fillAndShare("Retry me");
+    const alert = document.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Storage upload failed");
+    expect(setError).toHaveBeenCalledWith("Storage upload failed");
+    expect(onShared).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+    uploadPropertyDocument.mockImplementation(realUpload);
+    const share = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Share");
+    expect(share?.hasAttribute("disabled")).toBe(false);
+    await act(async () => {
+      share?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(uploadPropertyDocument).toHaveBeenCalledTimes(2);
+    expect(onShared).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("offers a retry when the unit list fails to load", async () => {
+    listUnits.mockImplementationOnce(() => Promise.reject(new Error("units offline")));
+    listUnits.mockResolvedValue([unit(11, "1A", 1)]);
+    await paint({ defaultUnitId: null });
+    const retry = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Retry");
+    expect(retry).toBeDefined();
+    await act(async () => {
+      retry?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(listUnits).toHaveBeenCalledTimes(2);
+    expect([...document.querySelectorAll("button")].some((el) => el.textContent?.trim() === "Retry")).toBe(false);
+  });
 });

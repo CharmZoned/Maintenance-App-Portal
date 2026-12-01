@@ -789,23 +789,27 @@ describe("[R4] Maintenance requests", () => {
       ]);
     });
 
+    test("a landlord cannot comment on a request for a unit they do not own", async () => {
+      const [row] = await sql<{ id: number }>(
+        `insert into public."MaintenanceRequests" (title, description, category, unit_id, property_id)
+         values ('Birch House request', 'Seeded for a test', 'General repair', $1, $2) returning id`,
+        [world.units.other.id, world.otherProperty.id],
+      );
+      const id = Number(row.id);
+      await signInApp("landlord");
+      await expect(data.addMaintenanceComment(id, "Not my property")).rejects.toThrow();
+      expect(await data.listMaintenanceComments(id)).toEqual([]);
+      const [{ count }] = await sql<{ count: string }>(
+        `select count(*) from public."MaintenanceRequestComments" where maintenance_request_id = $1`,
+        [id],
+      );
+      expect(Number(count)).toBe(0);
+    });
+
     test("a landlord cannot post an internal note", async () => {
       const id = await seedRequest();
       await signInApp("landlord");
       await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
-    });
-
-    test("a landlord cannot comment on a request for a property they do not own", async () => {
-      const [row] = await sql<{ id: number }>(
-        `insert into public."MaintenanceRequests"
-           (title, description, category, unit_id, property_id, submitted_by_tenant_id)
-         values ('Not yours', 'Seeded on Birch House', 'General repair', $1, $2, $3) returning id`,
-        [world.units.other.id, world.otherProperty.id, world.tenants.tenant.id],
-      );
-      const foreignId = Number(row.id);
-      await signInApp("landlord");
-      await expect(data.addMaintenanceComment(foreignId, "Should not land.")).rejects.toThrow();
-      expect(await data.listMaintenanceComments(foreignId)).toEqual([]);
     });
 
     test("a comment cannot be posted under someone else's name", async () => {
