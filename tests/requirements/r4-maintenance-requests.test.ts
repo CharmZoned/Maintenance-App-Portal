@@ -662,9 +662,19 @@ describe("[R4] Maintenance requests", () => {
       const id = await seedRequest();
       await signInApp("landlord");
       const comment = await data.addMaintenanceComment(id, "Thanks — please keep me posted.");
-      expect(comment).toMatchObject({ visibility: "tenant_visible", author_role: "landlord" });
-      const visible = await data.listMaintenanceComments(id);
-      expect(visible.map((c) => c.body)).toEqual(["Thanks — please keep me posted."]);
+      expect(comment).toMatchObject({
+        visibility: "tenant_visible",
+        author_role: "landlord",
+        author_user_id: world.users.landlord.id,
+      });
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
+
+      await signInApp("tenant");
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
     });
 
     test("a landlord cannot post an internal note", async () => {

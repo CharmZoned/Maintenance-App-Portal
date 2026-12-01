@@ -18,7 +18,7 @@ import type { CommentVisibility } from "@/types";
  * Tenants: office thread + request comment threads (tenant-visible).
  * Admins: the office inbox (every direct thread and request).
  * Technicians: office thread + comment threads on their jobs.
- * Landlords: office thread only (no request threads; request links open the request page).
+ * Landlords: office thread only (request conversation lives on request detail; D3 inbox unlock is separate).
  */
 export function MessagesPage({
   search = "",
@@ -54,10 +54,9 @@ export function MessagesPage({
  * Figma 05 Messages — landlord / technician list + thread.
  * Request threads → MaintenanceRequestComments; direct → OfficeMessages.
  *
- * Landlords get their office conversation only: request messaging with the
- * landlord is out of scope (SOW), so no request (tenant) threads are listed
- * for them and `?thread=wo:<id>` / `?request=<id>` links go straight to that
- * request's page, which carries its status updates.
+ * Landlords get their office conversation only here. Request threads stay on
+ * the request page (D5); listing them in Messages is a separate D3 unlock, so
+ * `?thread=wo:<id>` / `?request=<id>` still open the request page.
  */
 function PortalMessagesPage({
   role,

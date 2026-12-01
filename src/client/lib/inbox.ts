@@ -283,8 +283,9 @@ export function loadAdminInbox(): Promise<InboxConversation[]> {
 }
 
 /**
- * Landlords have no request conversations: request messaging with the owner
- * is out of scope (SOW), so their inbox is their office thread alone.
+ * Request threads in Messages. Landlords still use the request-detail timeline
+ * for that conversation (D5); inbox listing of those threads is a separate
+ * Messages unlock (D3) and stays off here.
  */
 export const hasRequestConversations = (role: AppRole) => role !== "landlord";
 

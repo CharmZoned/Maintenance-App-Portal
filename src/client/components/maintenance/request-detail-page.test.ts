@@ -195,6 +195,7 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("Office only: waiting on the owner.");
     expect(html).toContain('aria-label="Message"');
     expect(html).toContain(">Send<");
+    expect(html).not.toContain("Internal only");
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain('type="file"');
     // In progress: the landlord price is still an estimate, so no cost is shown.

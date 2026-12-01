@@ -299,13 +299,18 @@ describe("people, role tags and visibility", () => {
       wo(),
       [],
       [mine],
-      { ...people, viewerUserId: "landlord-user-1" },
+      {
+        ...people,
+        viewerUserId: "landlord-user-1",
+        nameForUserId: (id) => (id === "landlord-user-1" ? "Lena Owner" : null),
+      },
       "landlord",
       opts,
     );
     expect(entries.find((e) => e.key === "message-4")?.actor).toMatchObject({
       name: "You",
       role: "Landlord",
+      initials: "LO",
     });
   });
 
