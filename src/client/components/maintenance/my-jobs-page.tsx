@@ -32,6 +32,7 @@ import {
   writeStoredSort,
   type RequestSort,
 } from "./request-list-sort";
+import { OffersForYou } from "./request/v2/offers-for-you";
 
 /**
  * Maintenance worker home: Figma Worker / U7 My jobs (spec §6, worker column).
@@ -238,7 +239,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
     else navigate?.(to);
   }, [deepLinkId, replace, navigate]);
 
-  function openJob(order: WorkOrder) {
+  function openJob(order: Pick<WorkOrder, "id">) {
     const to = withFrom(jobPath(order));
     if (navigate) navigate(to);
     else replace?.(to);
@@ -283,9 +284,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             ? `${mineOpen} open`
             : `${openCount} on offer`;
 
-  return (
-    <PageShell title="My jobs" meta={meta}>
-      {loading ? (
+  const legacy = loading ? (
         <JobsLoading />
       ) : listError ? (
         <ErrorRetry
@@ -333,6 +332,21 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             );
           })}
         </div>
+      );
+
+  return (
+    <PageShell title="My jobs" meta={meta}>
+      {FEATURES.maintenanceV2 ? (
+        // Maintenance workflow v2: offers sit above the legacy sections, which are unchanged.
+        <div className="flex w-full flex-col gap-6">
+          <OffersForYou
+            onOpen={(requestId) => openJob({ id: requestId })}
+            hrefFor={(requestId) => withFrom(jobPath({ id: requestId }))}
+          />
+          {legacy}
+        </div>
+      ) : (
+        legacy
       )}
     </PageShell>
   );
