@@ -3114,9 +3114,15 @@ export async function uploadPropertyDocument(input: {
     contentType: input.file.type || undefined,
   });
   if (upErr) {
-    const { error: delErr } = await supabase.from("PropertyDocuments").delete().eq("id", row.id);
-    if (delErr) {
-      throw new Error(`${upErr.message} (also failed to roll back document row: ${delErr.message})`);
+    // RLS turns a disallowed delete into a 0-row success, so confirm the row went.
+    const { data: rolledBack, error: delErr } = await supabase
+      .from("PropertyDocuments")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (delErr || !rolledBack?.length) {
+      const why = delErr?.message ?? "the document row was not removed";
+      throw new Error(`${upErr.message} (also failed to roll back document row: ${why})`);
     }
     throw new Error(upErr.message);
   }
