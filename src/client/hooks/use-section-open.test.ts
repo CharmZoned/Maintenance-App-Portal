@@ -55,6 +55,24 @@ describe("section preferences", () => {
     expect(sectionStorageKey(base, "calendar")).not.toBe(sectionStorageKey(base, "attention"));
   });
 
+  it("keeps a section open when it becomes collapsible after first painting forced open", async () => {
+    const renderShort = (collapsible: boolean) => act(async () => root.render(createElement(ViewerScopeProvider, { value: base },
+      createElement(CollapsibleSection, { sectionId: "attention", title: "Attention", defaultOpen: false, collapsible,
+        children: createElement("p", null, "Items") }))));
+    const body = () => host.querySelector<HTMLElement>("[id^='section-content-']")!;
+    await renderShort(false);
+    expect(body().hidden).toBe(false);
+    await renderShort(true);
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(body().hidden).toBe(false);
+    await act(async () => root.render(null));
+    localStorage.setItem(sectionStorageKey(base, "attention")!, "false");
+    await renderShort(false);
+    expect(body().hidden).toBe(false);
+    await renderShort(true);
+    expect(body().hidden).toBe(true);
+  });
+
   it("does not write defaults or anonymous preferences, and survives unavailable storage", async () => {
     await render({ ...base, userId: null });
     await act(async () => toggle().click());

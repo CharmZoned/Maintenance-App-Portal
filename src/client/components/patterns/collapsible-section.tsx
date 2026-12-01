@@ -48,7 +48,8 @@ export function CollapsibleSection({ sectionId, title, count, summary, status, a
   const generatedId = useId();
   const contentId = `section-content-${generatedId}`;
   const headingId = `section-heading-${generatedId}`;
-  const saved = useSectionOpen(sectionId, defaultOpen);
+  // A non-collapsible section shows open, so seed that; it must not flip shut when it later becomes collapsible.
+  const saved = useSectionOpen(sectionId, collapsible ? defaultOpen : true);
   const open = !collapsible || (controlledOpen ?? saved.open);
   const change = onOpenChange ?? saved.setOpen;
   const heading = <>
