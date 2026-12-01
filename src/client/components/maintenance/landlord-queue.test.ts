@@ -4,7 +4,13 @@ import { describe, expect, it } from "vitest";
 import { formatMoney } from "@/lib/utils";
 import type { WorkOrder } from "@/types";
 import { LandlordMaintenanceView } from "./landlord-maintenance-page";
-import { buildLandlordQueue, queueDate, type LandlordQueueProperty } from "./landlord-queue";
+import {
+  buildLandlordQueue,
+  landlordApprovalRow,
+  landlordApprovalRows,
+  queueDate,
+  type LandlordQueueProperty,
+} from "./landlord-queue";
 
 const now = new Date(2026, 10, 16);
 
@@ -306,5 +312,64 @@ describe("landlord maintenance queue view", () => {
     expect(html).toContain("Loading maintenance requests");
     expect(html).not.toContain("Kitchen faucet leaking");
     expect(html).not.toContain("Open · 3");
+  });
+});
+
+describe("v2 approvals tab (FEATURES.maintenanceV2)", () => {
+  const nowApprovals = new Date(2026, 10, 30, 10);
+  const pending = {
+    approval_id: 77,
+    request_id: 1000,
+    request_number: "MR-001000",
+    title: "Kitchen faucet leaking",
+    property_name: "Maple Court",
+    unit_name: "1A",
+    landlord_price_cents: 24000,
+    kind: "initial" as const,
+    expires_at: new Date(2026, 11, 1, 16).toISOString(),
+    previous_approved_cents: null,
+  };
+
+  it("row model: landlord price, re-approval diff, deadline, expired", () => {
+    expect(landlordApprovalRow(pending, nowApprovals)).toMatchObject({
+      context: "Maple Court · Unit 1A · #MR-001000",
+      price: "Price $240",
+      kindLabel: null,
+      deadline: "Respond by tomorrow 4 pm",
+      expired: false,
+    });
+    expect(
+      landlordApprovalRow({ ...pending, kind: "change_order", previous_approved_cents: 20000 }, nowApprovals),
+    ).toMatchObject({ price: "Price changed from $200 to $240", kindLabel: "Re-approval" });
+    expect(
+      landlordApprovalRow({ ...pending, kind: "emergency_ratification", expires_at: new Date(2026, 10, 29).toISOString() }, nowApprovals),
+    ).toMatchObject({ kindLabel: "Emergency", deadline: "Expired", expired: true });
+  });
+
+  it("rows sort soonest deadline first, expired last", () => {
+    const rows = landlordApprovalRows(
+      [
+        { ...pending, approval_id: 1, expires_at: new Date(2026, 10, 29).toISOString() },
+        { ...pending, approval_id: 2, expires_at: new Date(2026, 11, 3).toISOString() },
+        { ...pending, approval_id: 3, expires_at: new Date(2026, 11, 1).toISOString() },
+      ],
+      nowApprovals,
+    );
+    expect(rows.map((r) => r.approvalId)).toEqual([3, 2, 1]);
+  });
+
+  it("the tab shows only with the approvals model; its list shows price and Review", () => {
+    expect(view()).not.toContain("Awaiting your approval");
+    const rows = landlordApprovalRows([pending], nowApprovals);
+    const html = view({ tab: "approvals", approvals: { phase: "ready", rows, onRetry: () => undefined } });
+    expect(html).toContain("Awaiting your approval · 1");
+    expect(html).toContain("Price $240");
+    expect(html).toContain("Respond by tomorrow 4 pm");
+    expect(html).toContain(">Review<");
+    expect(html).not.toContain("Open requests");
+    const empty = view({ tab: "approvals", approvals: { phase: "ready", rows: [], onRetry: () => undefined } });
+    expect(empty).toContain("Nothing waiting for your approval");
+    const failed = view({ tab: "approvals", approvals: { phase: "error", rows: [], onRetry: () => undefined } });
+    expect(failed).toContain("We couldn’t load the prices waiting for you.");
   });
 });
