@@ -41,8 +41,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck and build
-        run: pnpm typecheck & tp=$!; pnpm build & bp=$!; wait $tp && wait $bp
+      # App typecheck, test-code typecheck (tests/tsconfig.json) and build, in parallel.
+      - name: Typecheck (app + tests) and build
+        run: |
+          pnpm typecheck & tp=$!
+          pnpm typecheck:tests & tt=$!
+          pnpm build & bp=$!
+          status=0
+          wait $tp || status=1
+          wait $tt || status=1
+          wait $bp || status=1
+          exit $status
 
       # ADR-0006: default (production) build must not ship staging quick sign-in.
       - name: Production bundle excludes quick sign-in
@@ -97,6 +106,54 @@ jobs:
           name: smoke-results
           path: tests/.results/playwright-smoke
           retention-days: 7
+
+  # Plan §18.3 / Appendix B #4: genuinely parallel transactions on a real
+  # Postgres (PGlite in the emulator runs one connection, so its "simultaneous"
+  # tests are serial). tests/concurrency/ builds a throwaway database from the
+  # emulator's platform shim + every supabase/migrations file, then races the
+  # RPCs on separate connections. NOT a required check (docs/ops/ci-required-checks.md).
+  concurrency:
+    name: concurrency (postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # Fail (instead of skipping to green) if DATABASE_URL ever goes missing.
+      CONCURRENCY_REQUIRED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Concurrency suite on real Postgres
+        run: pnpm test:concurrency
 
   # Production (main) only ever receives the release pull request from staging.
   # See docs/adr/0001-environments-and-promotion.md.
