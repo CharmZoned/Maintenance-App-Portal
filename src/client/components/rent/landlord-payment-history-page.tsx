@@ -132,16 +132,6 @@ export function LandlordPaymentHistoryPage({
           <div className="h-28 animate-pulse rounded-sm bg-muted" />
           <div className="h-64 animate-pulse rounded-sm bg-muted" />
         </div>
-      ) : missing || !model ? (
-        <StatusBanner
-          title="Payment history isn't available for this tenant."
-          body="They may not have a lease on one of your properties, or rent has not been recorded yet."
-          actions={
-            <Button type="button" variant="secondary" size="touch" onClick={() => navigate("/rent")}>
-              Back to rent roll
-            </Button>
-          }
-        />
       ) : error ? (
         <StatusBanner
           title="We couldn't load this payment history."
@@ -155,6 +145,16 @@ export function LandlordPaymentHistoryPage({
                 Message Landlord Gopher
               </Button>
             </>
+          }
+        />
+      ) : missing || !model ? (
+        <StatusBanner
+          title="Payment history isn't available for this tenant."
+          body="They may not have a lease on one of your properties, or rent has not been recorded yet."
+          actions={
+            <Button type="button" variant="secondary" size="touch" onClick={() => navigate("/rent")}>
+              Back to rent roll
+            </Button>
           }
         />
       ) : (

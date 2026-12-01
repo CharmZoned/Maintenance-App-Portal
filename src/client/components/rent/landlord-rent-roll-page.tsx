@@ -59,9 +59,9 @@ export function LandlordRentRollPage({
       try {
         const unitLists = await Promise.all(properties.map((p) => listUnits(p.id)));
         const nextUnits = unitLists.flat();
+        // Include ended/upcoming leases so past months still resolve RentCharges after turnover.
         const leases = await listLeases({
           unit_ids: nextUnits.map((u) => u.id),
-          status: "active",
         });
         const leaseIds = leases.map((l) => l.id);
         const nextCharges = await listCharges(period, { lease_ids: leaseIds });

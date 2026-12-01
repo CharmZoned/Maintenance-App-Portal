@@ -45,13 +45,14 @@ import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
 import type { Lease, Payment, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 
 /** Leases.unit_id can take several ids in one query. There is no property_id column. */
-async function listActiveLeases(
+async function listLeasesForUnits(
   listLeases: (params?: { unit_ids?: number[]; status?: string }) => Promise<Lease[]>,
   units: Unit[],
+  status?: string,
 ): Promise<Lease[]> {
   const unitIds = [...new Set(units.map((unit) => unit.id))];
   if (unitIds.length === 0) return [];
-  return listLeases({ unit_ids: unitIds, status: "active" });
+  return listLeases(status ? { unit_ids: unitIds, status } : { unit_ids: unitIds });
 }
 
 export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (to: string) => void }) {
@@ -99,23 +100,25 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       try {
         const nextProperty = await getProperty(id);
         const nextUnits = await listUnits(id);
-        const nextLeases = await listActiveLeases(listLeases, nextUnits);
+        // All leases (incl. ended) so Rent tab month switcher can load historical charges.
+        const nextLeases = await listLeasesForUnits(listLeases, nextUnits);
         const nextLeaseIds = nextLeases.map((lease) => lease.id);
+        const activeLeaseIds = nextLeases.filter((lease) => lease.status === "active").map((lease) => lease.id);
         const [nextCharges, nextOrders, nextDocs] = await Promise.all([
-          listCharges(currentPeriod(), { lease_ids: nextLeaseIds }),
+          listCharges(currentPeriod(), { lease_ids: activeLeaseIds }),
           // Prices are needed for the Billed figure, so no skip_staff_notes here.
           listWorkOrders({ property_id: id }),
           listPropertyDocuments({ property_id: id }),
         ]);
         if (cancelled) return;
         const unitIds = new Set(nextUnits.map((unit) => unit.id));
-        const leaseIdSet = new Set(nextLeaseIds);
+        const activeLeaseIdSet = new Set(activeLeaseIds);
         setProperty(nextProperty);
         setUnits(nextUnits);
         setLeases(nextLeases.filter((lease) => unitIds.has(lease.unit_id) && lease.status === "active"));
         setLeaseIds(nextLeaseIds);
         setCharges(
-          nextCharges.filter((charge) => charge.property_id === id && leaseIdSet.has(charge.lease_id)),
+          nextCharges.filter((charge) => charge.property_id === id && activeLeaseIdSet.has(charge.lease_id)),
         );
         setOrders(nextOrders);
         setDocuments(nextDocs);
