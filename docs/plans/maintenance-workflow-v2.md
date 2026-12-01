@@ -617,13 +617,27 @@ worker_comp_cents   = Σ lines(labor, trip)                                    -
 cost_cents          = worker_comp + Σ lines(materials, pass_through)           -- what LG owes / passes through
 markup_base_cents   = Σ lines where markup_applies                            -- default: labor, trip, materials[D]; never pass_through/tax/fee
 markup_cents        = (markup_base_cents * markup_bps + 5000) / 10000           -- integer division ⇒ round half-up, ONE rounding step per version
+                      or the flat amount (markup_source custom_flat)
+                      or, with an override, the implied markup: landlord_price − tax − cost − fee + discount (may be negative)
 fee_cents           = Σ lines(cancellation_fee)                               -- charged to landlord, not marked up
 discount_cents      = Σ lines(discount)  (stored positive, subtracted)        -- goodwill; reduces landlord price only
 landlord_price_cents= cost_cents + markup_cents + fee_cents − discount_cents + tax_cents   -- or override_cents if is_override
 gross_profit_cents  = landlord_price_cents − tax_cents − cost_cents
-effective_markup %  = gross_profit / markup_base        (admin display, 2dp half-up; NULL if base = 0)
-gross_margin %      = gross_profit / (landlord_price − tax) (admin display, 2dp half-up; NULL if price = 0)
+effective_markup_cents = markup_cents − discount_cents                       -- fees and tax are not markup (= gross_profit − fee)
+effective_markup_bps   = effective_markup_cents × 10000 / markup_base_cents     -- integer, half-up (half away from zero); NULL if base = 0
+margin_bps          = gross_profit × 10000 / (landlord_price − tax)            -- integer, half away from zero; NULL if landlord_price − tax = 0
 ```
+
+**Markup flag (one definition for every mode: percentage, flat amount, landlord-price override; W1 review):**
+- `below_cost` if `gross_profit < 0`;
+- otherwise `above_35` if `effective_markup_bps > 3500`;
+- otherwise `in_band` if `band_min ≤ effective_markup_bps ≤ band_max` (the resolved rule's band, inclusive; default 1000–2000);
+- otherwise `out_of_band`.
+- Zero `markup_base`: an effective amount of 0 is `in_band`, a positive one `above_35`, a negative one `below_cost`.
+
+So a 15% markup with a 14% goodwill discount is flagged by the 1% the landlord actually pays over cost (`out_of_band`), and a cancellation fee never counts as markup. A tiny base rounds honestly (1¢ at 15% is a 0¢ markup, 0%).
+
+**Legacy snapshots with an unknown cost.** A backfilled `legacy` version whose request had no worker price row has `cost_known = false` and `markup_flag` NULL; its cost columns read 0, so **reports must exclude `cost_known = false` rows from profit, margin and markup figures**. An explicit $0 worker price is a known cost.
 
 **Worked example.** Worker comp is $200 and markup is 20%:
 
@@ -639,8 +653,8 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 **Rounding check.** $333.33 at 15% gives a markup of 4,999.95¢, which rounds to 5,000¢. Price: $383.33.
 
 **Where it lives:**
-- `private.compute_maintenance_price(p_lines jsonb, p_markup_bps int, p_override_cents bigint)` is IMMUTABLE and returns all the fields above. Every pricing RPC and report calls it.
-- `src/client/lib/money.ts` `computePricePreview()` mirrors it for live preview only.
+- `private.compute_maintenance_price(p_lines jsonb, p_markup_bps int, p_markup_flat_cents bigint, p_override_cents bigint, p_band_min_bps int, p_band_max_bps int)` is IMMUTABLE and returns all the fields above, including `markup_flag`. Every pricing RPC and report calls it.
+- `src/client/lib/pricing.ts` `computePricePreview()` mirrors it for live preview only.
 - A parity test runs about 500 boundary and seeded-random cases through both.
 
 **Markup resolution (most specific wins):** `property > landlord > category > default`.
