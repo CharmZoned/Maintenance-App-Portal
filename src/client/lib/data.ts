@@ -1321,6 +1321,12 @@ export async function recordPayment(input: {
   reference?: string | null;
   notes?: string | null;
   paid_at?: string;
+  /**
+   * One key per "Record payment" action (the dialog makes one each time it
+   * opens). A second call with the same key records nothing and returns the
+   * charge as it stands, so a double-click or a retry cannot pay twice.
+   */
+  idempotency_key?: string | null;
 }): Promise<RentCharge> {
   const { data: updated, error } = await supabase.rpc("record_payment", {
     p_charge_id: input.charge_id,
@@ -1329,6 +1335,7 @@ export async function recordPayment(input: {
     p_reference: input.reference ?? null,
     p_notes: input.notes ?? null,
     p_paid_at: input.paid_at ?? new Date().toISOString(),
+    p_idempotency_key: input.idempotency_key ?? null,
   });
   if (error) throwSb(error);
   return enrichCharge(updated!);
@@ -2731,6 +2738,27 @@ export async function updateStaff(id: number, patch: Partial<NewStaffMember>): P
     .single();
   if (error) throwSb(error);
   return mapStaff(data as StaffRow);
+}
+
+/**
+ * The signed-in worker's trades (Staff.services), read-only: the office sets
+ * them. null when the login has no staff record.
+ */
+export async function getMyTrades(): Promise<string[] | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: roleRow, error: roleErr } = await supabase
+    .from("user_roles")
+    .select("staff_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (roleErr) throwSb(roleErr);
+  if (roleRow?.staff_id == null) return null;
+  const { data, error } = await supabase.from("Staff").select("services").eq("id", roleRow.staff_id).maybeSingle();
+  if (error) throwSb(error);
+  return data ? ((data as { services: string[] | null }).services ?? []) : null;
 }
 
 /** Admin: open (not Closed) requests assigned to each Staff id. */

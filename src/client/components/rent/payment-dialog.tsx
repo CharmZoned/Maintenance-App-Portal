@@ -36,9 +36,15 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<Payment[]>([]);
+  /**
+   * One key per dialog open: a double-click, or a retry after a lost response,
+   * replays the same "Record payment" and the server records it once.
+   */
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
   useEffect(() => {
     if (!open || !charge) return;
+    setIdempotencyKey(crypto.randomUUID());
     const remaining = Math.max(0, (charge.amount ?? 0) - (charge.amount_paid ?? 0));
     setAmount(String(remaining));
     setMethod("ach");
@@ -73,6 +79,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
         reference: reference.trim() || null,
         notes: notes.trim() || null,
         paid_at: paidAt,
+        idempotency_key: idempotencyKey,
       });
       onSaved?.();
       onOpenChange(false);

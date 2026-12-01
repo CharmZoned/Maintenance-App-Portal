@@ -594,9 +594,9 @@ describe("[R7] Permissions", () => {
           delete_auth: boolean;
         }>(
           `select
-             has_function_privilege('anon', 'public.record_payment(bigint, numeric, text, text, text, timestamptz)', 'EXECUTE') as record_anon,
+             has_function_privilege('anon', 'public.record_payment(bigint, numeric, text, text, text, timestamptz, uuid)', 'EXECUTE') as record_anon,
              has_function_privilege('anon', 'public.delete_payment(bigint)', 'EXECUTE') as delete_anon,
-             has_function_privilege('authenticated', 'public.record_payment(bigint, numeric, text, text, text, timestamptz)', 'EXECUTE') as record_auth,
+             has_function_privilege('authenticated', 'public.record_payment(bigint, numeric, text, text, text, timestamptz, uuid)', 'EXECUTE') as record_auth,
              has_function_privilege('authenticated', 'public.delete_payment(bigint)', 'EXECUTE') as delete_auth`,
         );
         expect(privs).toMatchObject({
