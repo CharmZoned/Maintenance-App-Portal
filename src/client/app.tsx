@@ -99,8 +99,10 @@ function activeFor(route: Route, staffShell: boolean): string {
   // Payments are Home CTAs in Figma — keep Home nav highlight.
   if (route.name === "payments" || route.name === "payments-ledger") return "home";
   // Landlord rent roll / payment history sit under Home in Figma (LR / LRH).
-  // Staff has no payment-history page — keep their Rent nav if they hit the URL.
-  if (route.name === "rent-history") return staffShell ? "rent" : "home";
+  // Staff has no payment-history page: the staff shell renders Not found for it, so
+  // highlight nothing (same as any not-found route). Tenant and maintenance
+  // audiences are clamped off this route, so Home is only ever the landlord shell's.
+  if (route.name === "rent-history") return staffShell ? "not-found" : "home";
   if (route.name === "rent" && !staffShell) return "home";
   return route.name;
 }

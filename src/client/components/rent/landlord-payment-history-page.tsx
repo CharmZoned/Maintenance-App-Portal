@@ -12,9 +12,106 @@ import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import { listPaymentsForChargeIds } from "@/components/payments/load-tenant-payments";
 import { PAYMENTS_AWAITING_VERIFICATION_LIMIT, type PaymentAwaitingVerification } from "@/lib/data";
-import { buildLandlordPaymentHistoryModel } from "@/lib/landlord-rent";
+import { buildLandlordPaymentHistoryModel, paymentHistoryScreenState } from "@/lib/landlord-rent";
 import { officeMessageHref } from "@/lib/messages";
 import type { Lease, Payment, RentCharge } from "@/types";
+
+type ListLeases = (params: { tenant_id: number }) => Promise<Lease[]>;
+type ListCharges = (period: string | undefined, opts: { lease_ids: number[] }) => Promise<RentCharge[]>;
+
+export type PaymentHistoryData =
+  | { missing: true }
+  | {
+      missing: false;
+      lease: Lease | null;
+      charges: RentCharge[];
+      paymentsByCharge: Map<number, Payment[]>;
+      /** null = the awaiting-verification read failed (KPI shows unknown, not $0). */
+      awaiting: PaymentAwaitingVerification[] | null;
+      awaitingTruncated: boolean;
+    };
+
+/**
+ * Loads one tenant's rent history. Lease, charge and payment failures reject (the
+ * page shows Try again). A failed awaiting-verification read does not: charges and
+ * payments still load and `awaiting` is null.
+ */
+export async function loadPaymentHistoryData(input: {
+  tenantId: number;
+  listLeases: ListLeases;
+  listCharges: ListCharges;
+  listPayments?: (chargeIds: number[]) => Promise<Map<number, Payment[]>>;
+  listAwaiting?: () => Promise<PaymentAwaitingVerification[]>;
+}): Promise<PaymentHistoryData> {
+  const { tenantId } = input;
+  const leases = await input.listLeases({ tenant_id: tenantId });
+  const active = leases.find((l) => l.status === "active") ?? leases[0] ?? null;
+  const leaseIds = [...new Set(leases.map((l) => l.id))];
+  if (leaseIds.length === 0) return { missing: true };
+  // Scope to this tenant when enrich has tenant_id; otherwise keep lease-scoped charges.
+  const charges = (await input.listCharges(undefined, { lease_ids: leaseIds })).filter(
+    (c) =>
+      leaseIds.includes(c.lease_id) &&
+      (c.tenant_id == null ||
+        c.tenant_id === tenantId ||
+        leases.some((l) => l.id === c.lease_id && l.primary_tenant_id === tenantId)),
+  );
+  const paymentsByCharge = await (input.listPayments ?? listPaymentsForChargeIds)(charges.map((c) => c.id));
+  let awaiting: PaymentAwaitingVerification[] | null;
+  let awaitingTruncated = false;
+  try {
+    const listAwaiting =
+      input.listAwaiting ?? (async () => (await import("@/lib/data")).listPaymentsAwaitingVerification());
+    const all = await listAwaiting();
+    awaitingTruncated = all.length >= PAYMENTS_AWAITING_VERIFICATION_LIMIT;
+    awaiting = all.filter((row) => row.tenant_id === tenantId);
+  } catch {
+    awaiting = null;
+  }
+  return { missing: false, lease: active, charges, paymentsByCharge, awaiting, awaitingTruncated };
+}
+
+/** Error / missing bodies for the history page (split out so the branch order is render-tested). */
+export function PaymentHistoryStatus({
+  screen,
+  onRetry,
+  navigate,
+}: {
+  screen: "error" | "missing";
+  onRetry: () => void;
+  navigate: (to: string) => void;
+}) {
+  if (screen === "error") {
+    return (
+      <StatusBanner
+        title="We couldn't load this payment history."
+        body="Check your connection and try again."
+        actions={
+          <>
+            <Button type="button" variant="secondary" size="touch" onClick={onRetry}>
+              Try again
+            </Button>
+            <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
+              Message Landlord Gopher
+            </Button>
+          </>
+        }
+      />
+    );
+  }
+  return (
+    <StatusBanner
+      title="Payment history isn't available for this tenant."
+      body="They may not have a lease on one of your properties, or rent has not been recorded yet."
+      actions={
+        <Button type="button" variant="secondary" size="touch" onClick={() => navigate("/rent")}>
+          Back to rent roll
+        </Button>
+      }
+    />
+  );
+}
+
 export function LandlordPaymentHistoryPage({
   tenantId,
   navigate,
@@ -40,44 +137,22 @@ export function LandlordPaymentHistoryPage({
       setMissing(false);
       setLoadError(null);
       try {
-        const leases = await listLeases({ tenant_id: tenantId });
-        const active = leases.find((l) => l.status === "active") ?? leases[0] ?? null;
-        const leaseIds = [...new Set(leases.map((l) => l.id))];
-        if (leaseIds.length === 0) {
-          if (!cancelled) {
-            setMissing(true);
-            setCharges([]);
-            setLease(null);
-            setPaymentsByCharge(new Map());
-            setAwaiting([]);
-            setAwaitingTruncated(false);
-          }
+        const data = await loadPaymentHistoryData({ tenantId, listLeases, listCharges });
+        if (cancelled) return;
+        if (data.missing) {
+          setMissing(true);
+          setCharges([]);
+          setLease(null);
+          setPaymentsByCharge(new Map());
+          setAwaiting([]);
+          setAwaitingTruncated(false);
           return;
         }
-        const nextCharges = (await listCharges(undefined, { lease_ids: leaseIds })).filter(
-          (c) => c.tenant_id === tenantId || c.lease_id === active?.id || leaseIds.includes(c.lease_id),
-        );
-        // Scope to this tenant when enrich has tenant_id; otherwise keep lease-scoped charges.
-        const scoped = nextCharges.filter(
-          (c) => c.tenant_id == null || c.tenant_id === tenantId || leases.some((l) => l.id === c.lease_id && l.primary_tenant_id === tenantId),
-        );
-        const payments = await listPaymentsForChargeIds(scoped.map((c) => c.id));
-        let nextAwaiting: PaymentAwaitingVerification[] | null = [];
-        let truncated = false;
-        try {
-          const data = await import("@/lib/data");
-          const all = await data.listPaymentsAwaitingVerification();
-          truncated = all.length >= PAYMENTS_AWAITING_VERIFICATION_LIMIT;
-          nextAwaiting = all.filter((row) => row.tenant_id === tenantId);
-        } catch {
-          nextAwaiting = null;
-        }
-        if (cancelled) return;
-        setLease(active);
-        setCharges(scoped);
-        setPaymentsByCharge(payments);
-        setAwaiting(nextAwaiting);
-        setAwaitingTruncated(truncated);
+        setLease(data.lease);
+        setCharges(data.charges);
+        setPaymentsByCharge(data.paymentsByCharge);
+        setAwaiting(data.awaiting);
+        setAwaitingTruncated(data.awaitingTruncated);
       } catch (err) {
         if (cancelled) return;
         const message = (err as Error).message;
@@ -119,6 +194,8 @@ export function LandlordPaymentHistoryPage({
     });
   }, [missing, loading, charges, lease, tenantName, paymentsByCharge, awaiting, awaitingTruncated, settings.currency]);
 
+  const screen = paymentHistoryScreenState({ loading, error, missing, hasModel: model != null });
+
   return (
     <PageShell
       title={
@@ -133,36 +210,17 @@ export function LandlordPaymentHistoryPage({
         Back to Rent
       </Button>
 
-      {loading ? (
+      {screen === "loading" ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading payment history">
           <div className="h-24 animate-pulse rounded-sm bg-muted" />
           <div className="h-28 animate-pulse rounded-sm bg-muted" />
           <div className="h-64 animate-pulse rounded-sm bg-muted" />
         </div>
-      ) : error ? (
-        <StatusBanner
-          title="We couldn't load this payment history."
-          body="Check your connection and try again."
-          actions={
-            <>
-              <Button type="button" variant="secondary" size="touch" onClick={() => setReloadKey((k) => k + 1)}>
-                Try again
-              </Button>
-              <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
-                Message Landlord Gopher
-              </Button>
-            </>
-          }
-        />
-      ) : missing || !model ? (
-        <StatusBanner
-          title="Payment history isn't available for this tenant."
-          body="They may not have a lease on one of your properties, or rent has not been recorded yet."
-          actions={
-            <Button type="button" variant="secondary" size="touch" onClick={() => navigate("/rent")}>
-              Back to rent roll
-            </Button>
-          }
+      ) : screen !== "ready" || !model ? (
+        <PaymentHistoryStatus
+          screen={screen === "error" ? "error" : "missing"}
+          onRetry={() => setReloadKey((k) => k + 1)}
+          navigate={navigate}
         />
       ) : (
         <div className="space-y-6">

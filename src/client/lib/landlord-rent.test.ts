@@ -309,6 +309,142 @@ describe("landlord rent view models", () => {
     expect(model.balanceBadge?.label).toBe("Balance due");
   });
 
+  it("shows Partial (not Paid) for a part-paid charge that is not yet late", () => {
+    const partial = charge({
+      id: 9,
+      period: "2026-12",
+      due_date: "2026-12-01",
+      amount: 1450,
+      amount_paid: 500,
+      status: "partial",
+    });
+    const history = buildLandlordPaymentHistoryModel({
+      now,
+      tenantName: "Tina Renter",
+      unitLabel: "1A",
+      propertyName: "Maple Court",
+      lease: null,
+      charges: [partial],
+      paymentsByCharge: new Map([[9, [payment({ id: 302, charge_id: 9, amount: 500 })]]]),
+      awaiting: [],
+    });
+    expect(history.rows[0]?.status.label).toBe("Partial");
+    expect(history.rows[0]?.amountLine).toBe("$500.00 paid · $950.00 left");
+
+    const roll = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [partial],
+      paymentsByCharge: new Map([[9, [payment({ id: 302, charge_id: 9, amount: 500 })]]]),
+      awaiting: [],
+      period: "2026-12",
+    });
+    expect(roll.rows[0]?.status.label).toBe("Partial");
+    expect(roll.kpis[2]?.value).toBe("$950");
+  });
+
+  it("shows the recorded payment and the awaiting amount together in How paid", () => {
+    const part = charge({ id: 2, amount_paid: 725, status: "overdue" });
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [part],
+      paymentsByCharge: new Map([[2, [payment({ id: 101, charge_id: 2, amount: 725, method: "ach", reference: "ACH-20481" })]]]),
+      awaiting: [
+        {
+          id: 9,
+          charge_id: 2,
+          tenant_id: 5,
+          amount: 725,
+          method: "zelle",
+          reported_at: "2026-11-13T18:00:00Z",
+          charge: part,
+        },
+      ],
+      period: "2026-11",
+    });
+    const howPaid = model.rows[0]?.howPaid ?? "";
+    expect(howPaid).toContain("ACH bank transfer");
+    expect(howPaid).toContain("Ref ••0481");
+    expect(howPaid).toContain("Zelle · sent");
+    expect(howPaid).toContain("awaiting verification");
+    // Collected counts only verified money; the pending Zelle is shown, not summed in.
+    expect(model.kpis[1]?.value).toBe("$725");
+    expect(model.rows[0]?.paidLine).toBe("$725 (+ $725 awaiting verification)");
+  });
+
+  it("scopes awaiting to the property filter and flags a truncated queue", () => {
+    const other = property({ id: 2, name: "Oak Row" });
+    const otherCharge = charge({ id: 40, property_id: 2, property_name: "Oak Row", unit_id: 20, amount_paid: 0, status: "open" });
+    const awaiting: PaymentAwaitingVerification[] = [
+      { id: 1, charge_id: 1, tenant_id: 5, amount: 300, method: "zelle", reported_at: "2026-11-03T12:00:00Z", charge: charge({ amount_paid: 0, status: "open" }) },
+      { id: 2, charge_id: 40, tenant_id: 8, amount: 900, method: "zelle", reported_at: "2026-11-04T12:00:00Z", charge: otherCharge },
+    ];
+    const base = {
+      now,
+      properties: [property(), other],
+      units: [unit(), unit({ id: 20, property_id: 2, name: "1" })],
+      charges: [charge({ amount_paid: 0, status: "open" }), otherCharge],
+      paymentsByCharge: new Map<number, Payment[]>(),
+      awaiting,
+      period: "2026-11",
+    };
+    const filtered = buildLandlordRentRollModel({ ...base, propertyFilterId: 1 });
+    expect(filtered.kpis[3]?.value).toBe("$300");
+    expect(filtered.awaitingCount).toBe(1);
+
+    const all = buildLandlordRentRollModel({ ...base, awaitingTruncated: true });
+    expect(all.kpis[3]?.value).toBe("$1,200");
+    expect(all.kpis[3]?.caption).toContain("truncated at 100");
+  });
+
+  it("keeps property-tab row count and Expected in agreement for two charges on one unit", () => {
+    const model = buildLandlordPropertyRentModel({
+      now,
+      property: property(),
+      units: [unit()],
+      charges: [
+        charge({ id: 60, lease_id: 1, amount: 700, amount_paid: 700, tenant_id: 4 }),
+        charge({ id: 61, lease_id: 2, amount: 750, amount_paid: 0, status: "open", tenant_id: 5 }),
+      ],
+      paymentsByCharge: new Map(),
+      awaiting: [],
+      period: "2026-11",
+    });
+    expect(model.rows).toHaveLength(2);
+    expect(model.rows.every((r) => !r.vacant && r.chargeId != null)).toBe(true);
+    expect(model.kpis[0]?.value).toBe("$1,450");
+    expect(model.kpis[1]?.value).toBe("$700");
+    expect(model.kpis[2]?.value).toBe("$750");
+  });
+
+  it("limits history awaiting to the current month and shows unknown when the read failed", () => {
+    const old = charge({ id: 3, period: "2026-10", due_date: "2026-10-01", amount_paid: 0, status: "overdue" });
+    const base = {
+      now,
+      tenantName: "Tina Renter",
+      unitLabel: "1A",
+      propertyName: "Maple Court",
+      lease: null,
+      charges: [charge(), old],
+      paymentsByCharge: new Map<number, Payment[]>(),
+    };
+    const scoped = buildLandlordPaymentHistoryModel({
+      ...base,
+      awaiting: [
+        { id: 4, charge_id: 3, tenant_id: 5, amount: 1450, method: "zelle", reported_at: "2026-10-05T12:00:00Z", charge: old },
+      ],
+    });
+    expect(scoped.kpis[2]?.value).toBe("$0.00");
+    const unknown = buildLandlordPaymentHistoryModel({ ...base, awaiting: null });
+    expect(unknown.kpis[2]?.value).toBe("—");
+    expect(unknown.kpis[2]?.caption).toBe("Couldn't load");
+    // Charges still render when only the awaiting read failed.
+    expect(unknown.rows).toHaveLength(2);
+  });
+
   it("orders payment history page branches error before missing", () => {
     expect(paymentHistoryScreenState({ loading: false, error: "offline", missing: false, hasModel: false })).toBe(
       "error",
