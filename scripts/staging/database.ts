@@ -140,6 +140,24 @@ export function seedDbOver(client: Queryable): SeedDb {
  */
 const DATA_SCHEMAS = "('public', 'private')";
 
+/**
+ * Sequences in the app schemas that nothing else owns: not a `serial` or
+ * identity column's (deptype a / i), and not an extension's (deptype e).
+ * TRUNCATE ... RESTART IDENTITY does not reset these, and `supabase db reset`
+ * does not drop them, so both the data reset (ALTER SEQUENCE ... RESTART) and
+ * the rebuild (DROP SEQUENCE, scripts/staging/rebuild.ts) handle them here.
+ * One query for both keeps the two in step. Names come back quoted by %I.
+ */
+export const STANDALONE_SEQUENCES_SQL = `select format('%I.%I', n.nspname, c.relname) as name
+   from pg_class c
+   join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ${DATA_SCHEMAS}
+    and c.relkind = 'S'
+    and not exists (
+      select 1 from pg_depend d
+       where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype in ('a', 'i', 'e'))
+  order by 1`;
+
 /** Ordinary tables in the data schemas, discovered at run time, quoted and schema-qualified. */
 export async function listDataTables(client: Queryable): Promise<string[]> {
   const found = await rows<{ name: string }>(
@@ -214,15 +232,7 @@ export async function resetDatabase(client: Queryable): Promise<ResetSummary> {
     const sequences = (
       await rows<{ name: string }>(
         client,
-        `select format('%I.%I', n.nspname, c.relname) as name
-           from pg_class c
-           join pg_namespace n on n.oid = c.relnamespace
-          where n.nspname in ${DATA_SCHEMAS}
-            and c.relkind = 'S'
-            and not exists (
-              select 1 from pg_depend d
-               where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype in ('a', 'i', 'e'))
-          order by 1`,
+        STANDALONE_SEQUENCES_SQL,
       )
     ).map((r) => r.name);
     for (const sequence of sequences) {

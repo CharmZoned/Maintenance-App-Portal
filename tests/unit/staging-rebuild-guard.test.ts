@@ -1,3 +1,4 @@
+import { PGlite } from "@electric-sql/pglite";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,8 @@ import {
   checkRebuildTarget,
   cliDbUrl,
   diffMigrations,
+  dropLeftovers,
+  LEFTOVER_SEQUENCES_SQL,
   main,
   repoMigrationVersions,
   resetCommand,
@@ -105,7 +108,10 @@ function fakeDeps(options: {
   expected?: string[];
   actual?: string[];
   history?: Array<{ version: string; statements: number }>;
+  leftovers?: string[];
+  leftoverError?: boolean;
 }) {
+  const sql: string[] = [];
   const calls: Array<{ command: string; args: string[] }> = [];
   const runCli: CliRunner = (command, args) => {
     calls.push({ command, args });
@@ -121,11 +127,18 @@ function fakeDeps(options: {
     openDb: async () => {
       opened++;
       return {
-        async query(sql: string) {
-          if (sql.includes("supabase_migrations.schema_migrations")) return { rows: history, rowCount: history.length };
-          if (sql.includes("as line")) {
+        async query(text: string) {
+          sql.push(text.trim());
+          if (text === LEFTOVER_SEQUENCES_SQL) {
+            if (options.leftoverError) throw new Error("permission denied");
+            const rows = (options.leftovers ?? []).map((name) => ({ name }));
+            return { rows, rowCount: rows.length };
+          }
+          if (text.startsWith("drop ")) return { rows: [], rowCount: 0 };
+          if (text.includes("supabase_migrations.schema_migrations")) return { rows: history, rowCount: history.length };
+          if (text.includes("as line")) {
             // Hand the whole snapshot back on the first (table) query, nothing for the rest.
-            const lines = sql.includes("rls=%s") ? actual.map((line) => ({ line: line.replace(/^table /, "") })) : [];
+            const lines = text.includes("rls=%s") ? actual.map((line) => ({ line: line.replace(/^table /, "") })) : [];
             return { rows: lines, rowCount: lines.length };
           }
           return { rows: [{ n: 0 }], rowCount: 1 };
@@ -134,7 +147,7 @@ function fakeDeps(options: {
       };
     },
   };
-  return { deps, calls, opened: () => opened };
+  return { deps, calls, sql, opened: () => opened };
 }
 
 describe("staging rebuild: the drop runs only behind the guard", () => {
@@ -182,7 +195,48 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
   test("a failed CLI run fails the rebuild and skips verify", async () => {
     const fake = fakeDeps({ cliStatus: 1 });
     expect(await main("rebuild", goodEnv(), fake.deps)).toBe(1);
-    expect(fake.opened()).toBe(0);
+    // One connection for the leftover clean-up, none for verify.
+    expect(fake.opened()).toBe(1);
+  });
+
+  test("drops sequences the CLI reset leaves behind, before the CLI runs", async () => {
+    const fake = fakeDeps({ leftovers: ["public.maintenance_request_number_seq"] });
+    expect(await main("rebuild", goodEnv(), fake.deps)).toBe(0);
+    expect(fake.sql.filter((sql) => sql.startsWith("drop "))).toEqual([
+      "drop sequence if exists public.maintenance_request_number_seq cascade",
+    ]);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  test("the leftover query picks only sequences nothing owns, in public and private", async () => {
+    const pg = new PGlite();
+    try {
+      await pg.exec(`
+        create schema private;
+        create sequence public.standalone_seq;
+        create sequence private.private_standalone_seq;
+        create table public.with_serial (id serial primary key);
+        create table public.with_identity (id bigint generated always as identity primary key);
+        create sequence public.extension_seq;
+        alter extension plpgsql add sequence public.extension_seq;
+      `);
+      const names = (await pg.query<{ name: string }>(LEFTOVER_SEQUENCES_SQL)).rows.map((row) => row.name);
+      expect(names).toEqual(["private.private_standalone_seq", "public.standalone_seq"]);
+
+      // And the drop it feeds leaves the owned ones (and their tables) working.
+      const client = { query: async (text: string) => ({ rows: (await pg.query(text)).rows, rowCount: 0 }) };
+      expect(await dropLeftovers(client)).toEqual(names);
+      expect((await pg.query(LEFTOVER_SEQUENCES_SQL)).rows).toEqual([]);
+      await pg.exec(`insert into public.with_serial default values; insert into public.with_identity default values;`);
+    } finally {
+      await pg.close();
+    }
+  });
+
+  test("a failed clean-up stops the rebuild before the CLI runs", async () => {
+    const fake = fakeDeps({ leftoverError: true });
+    expect(await main("rebuild", goodEnv(), fake.deps)).toBe(1);
+    expect(fake.calls).toEqual([]);
   });
 
   test("the CLI's output is printed with the password blanked", async () => {
