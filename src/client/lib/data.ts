@@ -132,6 +132,24 @@ async function selectAllPages<T>(
   return out;
 }
 
+/**
+ * Lookup read for an `.in()` list, split into IN_FILTER_CHUNK-sized requests so
+ * long id lists never overflow the URL. Errors yield no rows for that chunk —
+ * this is for display-only enrichment (names, labels), never for money totals.
+ */
+async function selectInChunks<T>(
+  ids: number[],
+  fetchChunk: (chunk: number[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  const out: T[] = [];
+  for (let i = 0; i < unique.length; i += IN_FILTER_CHUNK) {
+    const { data } = await fetchChunk(unique.slice(i, i + IN_FILTER_CHUNK));
+    out.push(...(data ?? []));
+  }
+  return out;
+}
+
 async function assertOk<T>(result: { data: T; error: { message: string } | null }): Promise<T> {
   if (result.error) throwSb(result.error);
   return result.data;
@@ -320,35 +338,50 @@ export async function deleteProperty(id: number): Promise<void> {
 // ── Units ─────────────────────────────────────────────────────────
 
 export async function listUnits(propertyId?: number): Promise<Unit[]> {
-  let q = supabase.from("Units").select("*").order("unit_label");
-  if (propertyId) q = q.eq("property_id", propertyId);
-  const { data: units, error } = await q;
-  if (error) throwSb(error);
+  // Paged so a large portfolio is never silently cut at the REST row cap; the
+  // id tiebreaker keeps page boundaries stable. Lookups below are chunked so the
+  // portfolio-wide call (no propertyId) stays one bulk read, not one per property.
+  const units = await selectAllPages<Tables<"Units">>((from, to) => {
+    let q = supabase.from("Units").select("*").order("unit_label").order("id", { ascending: true });
+    if (propertyId) q = q.eq("property_id", propertyId);
+    return q.range(from, to);
+  });
 
-  const propIds = [...new Set((units ?? []).map((u) => u.property_id))];
-  const { data: props } = propIds.length
-    ? await supabase.from("Properties").select("id, property_name, color, street_address, city").in("id", propIds)
-    : { data: [] as { id: number; property_name: string | null; color: string; street_address: string; city: string }[] };
+  const propIds = [...new Set(units.map((u) => u.property_id))];
+  const props = await selectInChunks<{
+    id: number;
+    property_name: string | null;
+    color: string;
+    street_address: string;
+    city: string;
+  }>(propIds, (chunk) =>
+    supabase.from("Properties").select("id, property_name, color, street_address, city").in("id", chunk),
+  );
+  const propMap = new Map(props.map((p) => [p.id, p]));
 
-  const propMap = new Map((props ?? []).map((p) => [p.id, p]));
-
-  const unitIds = (units ?? []).map((u) => u.id);
-  const { data: leases } = unitIds.length
-    ? await supabase
+  const leases = await selectInChunks<{
+    id: number;
+    unit_id: number;
+    primary_tenant_id: number | null;
+    status: string;
+  }>(
+    units.map((u) => u.id),
+    (chunk) =>
+      supabase
         .from("Leases")
         .select("id, unit_id, primary_tenant_id, status")
-        .in("unit_id", unitIds)
-        .eq("status", "active")
-    : { data: [] as { id: number; unit_id: number; primary_tenant_id: number | null; status: string }[] };
+        .in("unit_id", chunk)
+        .eq("status", "active"),
+  );
 
-  const leaseByUnit = new Map((leases ?? []).map((l) => [l.unit_id, l]));
-  const tenantIds = [...new Set((leases ?? []).map((l) => l.primary_tenant_id).filter(Boolean))] as number[];
-  const { data: tenants } = tenantIds.length
-    ? await supabase.from("Tenants").select("id, first_name, last_name").in("id", tenantIds)
-    : { data: [] as { id: number; first_name: string; last_name: string }[] };
-  const tenantMap = new Map((tenants ?? []).map((t) => [t.id, t]));
+  const leaseByUnit = new Map(leases.map((l) => [l.unit_id, l]));
+  const tenantIds = [...new Set(leases.map((l) => l.primary_tenant_id).filter(Boolean))] as number[];
+  const tenants = await selectInChunks<{ id: number; first_name: string; last_name: string }>(tenantIds, (chunk) =>
+    supabase.from("Tenants").select("id, first_name, last_name").in("id", chunk),
+  );
+  const tenantMap = new Map(tenants.map((t) => [t.id, t]));
 
-  return (units ?? []).map((u) => {
+  return units.map((u) => {
     const p = propMap.get(u.property_id);
     const lease = leaseByUnit.get(u.id);
     const t = lease?.primary_tenant_id ? tenantMap.get(lease.primary_tenant_id) : undefined;

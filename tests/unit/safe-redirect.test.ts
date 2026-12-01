@@ -152,7 +152,8 @@ describe("clampPathForAudience / resolveReadyLanding", () => {
     expect(clampPathForAudience("/payments", "tenant")).toBe("/payments");
     expect(clampPathForAudience("/payments/ledger", "tenant")).toBe("/payments/ledger");
     expect(clampPathForAudience("/rent", "tenant")).toBe(ROLE_HOME.tenant);
-    expect(clampPathForAudience("/rent", "landlord")).toBe(ROLE_HOME.landlord);
+    expect(clampPathForAudience("/rent", "landlord")).toBe("/rent");
+    expect(clampPathForAudience("/rent/history/5", "landlord")).toBe("/rent/history/5");
     expect(clampPathForAudience("/properties/3", "landlord")).toBe("/properties/3");
     expect(clampPathForAudience("/documents", "landlord")).toBe("/documents");
     expect(clampPathForAudience("/home", "landlord")).toBe("/home");

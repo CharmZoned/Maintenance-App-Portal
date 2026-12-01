@@ -147,6 +147,25 @@ describe("buildNotifications — the bell, from real events", () => {
     ]);
   });
 
+  it("names the owner when a landlord writes on a request thread", () => {
+    const fromOwner: InboxConversation = {
+      key: "wo:5",
+      kind: "request",
+      requestId: 5,
+      unread: true,
+      last: { at: H(1), body: "Please keep me posted", authorRole: "landlord", authorUserId: "u-lena", authorTenantId: null, authorStaffId: null },
+    };
+    expect(build(tina, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
+      "The owner replied on your request “Kitchen tap”",
+    ]);
+    expect(build(sam, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
+      "The owner wrote on your job “Kitchen tap”",
+    ]);
+    expect(build(admin, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
+      "The owner wrote on “Kitchen tap”",
+    ]);
+  });
+
   it("keeps status rows read once opened or covered by Mark all read, and new ones unread", () => {
     const statusEvents = [event(1, 5, "Closed", 10), event(2, 5, "Scheduled", 30), event(3, 5, "In Progress", 50)];
     const items = build(tina, {

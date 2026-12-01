@@ -17,6 +17,8 @@ import { TenantsList } from "./components/tenants/tenants-list";
 import { TenantPage } from "./components/tenants/tenant-page";
 import { LeasesPage } from "./components/leases/leases-page";
 import { RentPage } from "./components/rent/rent-page";
+import { LandlordRentRollPage } from "./components/rent/landlord-rent-roll-page";
+import { LandlordPaymentHistoryPage } from "./components/rent/landlord-payment-history-page";
 import { MaintenancePage } from "./components/maintenance/maintenance-page";
 import { LandlordReportIssuePage } from "./components/maintenance/landlord-report-issue-page";
 import { MyJobsPage } from "./components/maintenance/my-jobs-page";
@@ -97,6 +99,12 @@ function activeFor(route: Route, staffShell: boolean): string {
   if (route.name === "account") return "account";
   // Payments are Home CTAs in Figma — keep Home nav highlight.
   if (route.name === "payments" || route.name === "payments-ledger") return "home";
+  // Landlord rent roll / payment history sit under Home in Figma (LR / LRH).
+  // Staff has no payment-history page: the staff shell renders Not found for it, so
+  // highlight nothing (same as any not-found route). Tenant and maintenance
+  // audiences are clamped off this route, so Home is only ever the landlord shell's.
+  if (route.name === "rent-history") return staffShell ? "not-found" : "home";
+  if (route.name === "rent" && !staffShell) return "home";
   return route.name;
 }
 
@@ -475,6 +483,10 @@ export function App() {
             {route.name === "home" && <LandlordHomePage navigate={navigate} />}
             {route.name === "properties" && <LandlordPropertiesPage navigate={navigate} />}
             {route.name === "property" && <LandlordPropertyPage id={route.id} navigate={navigate} />}
+            {route.name === "rent" && <LandlordRentRollPage search={search} navigate={navigate} />}
+            {route.name === "rent-history" && (
+              <LandlordPaymentHistoryPage tenantId={route.tenantId} navigate={navigate} />
+            )}
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
@@ -570,6 +582,9 @@ export function App() {
               <LeasesPage navigate={navigate} search={search} replace={replace} />
             )}
             {route.name === "rent" && <RentPage search={search} replace={replace} />}
+            {route.name === "rent-history" && (
+              <Placeholder title="Not found" message="That page doesn't exist." />
+            )}
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
