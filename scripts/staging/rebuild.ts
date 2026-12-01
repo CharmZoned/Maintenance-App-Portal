@@ -26,7 +26,7 @@
  * opened. The connection string and its password are never printed.
  */
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openDatabase, STANDALONE_SEQUENCES_SQL, type Queryable } from "./database";
@@ -171,17 +171,42 @@ export function diffMigrations(repo: string[], recorded: string[]): MigrationDif
  *    sequences `'S'`, so it drops none; tables take their own sequences with
  *    them. Seen 2026-11-24 (`maintenance_request_number_seq`). Same query as the
  *    data reset uses (see STANDALONE_SEQUENCES_SQL).
- *  - Storage buckets. It never touches the storage schema, and
+ *  - Storage buckets. It never touches the storage schema. Seen 2026-12-01:
  *    20261114002715_public_unit_listings inserts `listing-photos` without
- *    ON CONFLICT. Seen 2026-12-01. Only EMPTY buckets are removed: a bucket
- *    holding files keeps them (its migration upserts it), and "Reset staging
+ *    ON CONFLICT, so the bucket still being there fails the migration.
+ *
+ * Storage clean-up, in one transaction:
+ *  - A bucket whose migration inserts it without ON CONFLICT
+ *    (PLAIN_INSERT_BUCKETS) is removed even when it holds files, objects and
+ *    all. A SQL delete of storage.objects removes the rows only, not the
+ *    backing files in the storage service; on staging that is acceptable.
+ *  - Any other bucket is removed only when it holds no objects. A bucket
+ *    holding files keeps them: its migration upserts it, and "Reset staging
  *    data" empties every bucket through the Storage API.
+ *  - Unfinished multipart uploads reference their bucket without ON DELETE
+ *    CASCADE, so those rows go first for every bucket being removed.
  */
 export const LEFTOVER_SEQUENCES_SQL = STANDALONE_SEQUENCES_SQL;
 
-export const DELETE_EMPTY_BUCKETS_SQL = `delete from storage.buckets b
-  where not exists (select 1 from storage.objects o where o.bucket_id = b.id)
-  returning b.id`;
+/**
+ * Buckets a migration inserts without ON CONFLICT. A unit test checks this
+ * list against supabase/migrations/, so a new such migration fails the tests
+ * until it is added here.
+ */
+export const PLAIN_INSERT_BUCKETS: readonly string[] = ["listing-photos"];
+
+/** Buckets the clean-up removes. $1 = PLAIN_INSERT_BUCKETS. */
+const BUCKETS_TO_REMOVE = `select b.id from storage.buckets b
+  where b.id = any($1::text[])
+     or not exists (select 1 from storage.objects o where o.bucket_id = b.id)`;
+
+export const MULTIPART_TABLES_SQL = `select
+  to_regclass('storage.s3_multipart_uploads_parts') is not null as parts,
+  to_regclass('storage.s3_multipart_uploads') is not null as uploads`;
+export const DELETE_MULTIPART_PARTS_SQL = `delete from storage.s3_multipart_uploads_parts where bucket_id in (${BUCKETS_TO_REMOVE})`;
+export const DELETE_MULTIPART_UPLOADS_SQL = `delete from storage.s3_multipart_uploads where bucket_id in (${BUCKETS_TO_REMOVE})`;
+export const DELETE_PLAIN_INSERT_OBJECTS_SQL = `delete from storage.objects where bucket_id = any($1::text[])`;
+export const DELETE_BUCKETS_SQL = `delete from storage.buckets where id in (${BUCKETS_TO_REMOVE}) returning id`;
 
 /**
  * Storage refuses a DELETE on its tables unless `storage.allow_delete_query`
@@ -192,6 +217,8 @@ export const ALLOW_STORAGE_DELETE_SQL = "select set_config('storage.allow_delete
 export interface Leftovers {
   sequences: string[];
   buckets: string[];
+  /** Object rows removed from PLAIN_INSERT_BUCKETS. */
+  objects: number;
 }
 
 /** Drop what `supabase db reset` leaves behind. Returns what was dropped. */
@@ -200,16 +227,40 @@ export async function dropLeftovers(client: Queryable): Promise<Leftovers> {
   const sequences = rows.map((row) => String(row.name));
   for (const name of sequences) await client.query(`drop sequence if exists ${name} cascade`);
 
+  const plain = [...PLAIN_INSERT_BUCKETS];
   await client.query("begin");
   try {
     await client.query(ALLOW_STORAGE_DELETE_SQL);
-    const deleted = (await client.query(DELETE_EMPTY_BUCKETS_SQL)).rows as Array<{ id: unknown }>;
+    const [tables] = (await client.query(MULTIPART_TABLES_SQL)).rows as Array<{ parts?: unknown; uploads?: unknown }>;
+    if (tables?.parts) await client.query(DELETE_MULTIPART_PARTS_SQL, [plain]);
+    if (tables?.uploads) await client.query(DELETE_MULTIPART_UPLOADS_SQL, [plain]);
+    const objects = (await client.query(DELETE_PLAIN_INSERT_OBJECTS_SQL, [plain])).rowCount ?? 0;
+    const deleted = (await client.query(DELETE_BUCKETS_SQL, [plain])).rows as Array<{ id: unknown }>;
     await client.query("commit");
-    return { sequences, buckets: deleted.map((row) => String(row.id)).sort() };
+    return { sequences, buckets: deleted.map((row) => String(row.id)).sort(), objects };
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * Bucket ids that a migration inserts into storage.buckets without ON CONFLICT.
+ * Reads the first quoted value of each `insert into storage.buckets ... values (`
+ * statement. Pure apart from reading the files.
+ */
+export function plainInsertBucketsIn(migrationsDir: string): string[] {
+  const found = new Set<string>();
+  for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql"))) {
+    const sql = readFileSync(join(migrationsDir, file), "utf8");
+    for (const match of sql.matchAll(/insert\s+into\s+storage\.buckets\b[^;]*;/gi)) {
+      const statement = match[0];
+      if (/on\s+conflict/i.test(statement)) continue;
+      const id = /values\s*\(\s*'([^']+)'/i.exec(statement)?.[1];
+      if (id) found.add(id);
+    }
+  }
+  return [...found].sort();
 }
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "supabase", "migrations");
@@ -277,10 +328,11 @@ export async function main(mode: string | undefined, env: RebuildEnv, deps: Rebu
     let cleaner: Awaited<ReturnType<RebuildDeps["openDb"]>> | null = null;
     try {
       cleaner = await deps.openDb(db, caCert);
-      const { sequences, buckets } = await dropLeftovers(cleaner);
+      const { sequences, buckets, objects } = await dropLeftovers(cleaner);
       say("\nClearing what the CLI reset does not remove:");
       say(`  sequences nothing owns: ${sequences.length ? sequences.join(", ") : "none"}`);
-      say(`  empty storage buckets:  ${buckets.length ? buckets.join(", ") : "none"}`);
+      say(`  storage buckets:        ${buckets.length ? buckets.join(", ") : "none"}`);
+      if (objects > 0) say(`  object rows removed from ${PLAIN_INSERT_BUCKETS.join(", ")}: ${objects}`);
     } catch (error) {
       say(`\nRebuild staging database: FAILED while clearing leftovers - ${messageOf(error)}`);
       return 1;
