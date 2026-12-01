@@ -724,6 +724,20 @@ describe("landlord mobile home", () => {
     expect(html).not.toContain("No unread conversations");
   });
 
+  it("counts only urgent-priority open requests in the mobile urgent chip", () => {
+    const model = mobileModel({
+      orders: [
+        order({ id: 1, title: "Gas smell", status: "open", priority: "urgent", created_at: "2026-11-15T12:00:00Z" }),
+        order({ id: 2, title: "Outlet sparks", status: "open", priority: "high", created_at: "2026-11-14T12:00:00Z" }),
+        order({ id: 3, title: "Broken lock", status: "open", priority: "high", created_at: "2026-11-13T12:00:00Z" }),
+      ],
+    });
+    expect(model.attentionUrgent).toBe(1);
+    const html = renderMobile(model, 0);
+    expect(html).toContain("1 urgent");
+    expect(html).not.toContain("3 urgent");
+  });
+
   it("caps the mobile property preview at three while retaining its true total", () => {
     const model = mobileModel({ properties: Array.from({ length: 5 }, (_, i) => property({ id: i + 1, name: `Property ${i + 1}` })) });
     const html = renderMobile(model, 0);

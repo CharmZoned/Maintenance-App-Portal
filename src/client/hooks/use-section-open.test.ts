@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ViewerScopeProvider, type ViewerScope } from "./use-viewer-scope";
 import { sectionStorageKey } from "./use-section-open";
 import { CollapsibleSection } from "@/components/patterns/collapsible-section";
-import { UpdatedAgo } from "@/components/patterns/updated-ago";
+import { UpdatedAgo, updatedAgoText } from "@/components/patterns/updated-ago";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -76,4 +76,16 @@ it("ages the supplied successful-load timestamp rather than creating a new times
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(host.textContent).toBe("Updated 3 min ago");
   expect(host.querySelector("time")?.dateTime).toBe("2026-12-01T14:58:00.000Z");
+});
+
+it("formats freshness across seconds, minutes, hours, yesterday, and older dates", () => {
+  const now = new Date("2026-12-01T12:00:00Z");
+  expect(updatedAgoText(new Date("2026-12-01T11:59:30Z"), now)).toBe("Updated just now");
+  expect(updatedAgoText(new Date("2026-12-01T11:57:00Z"), now)).toBe("Updated 3 min ago");
+  expect(updatedAgoText(new Date("2026-12-01T09:00:00Z"), now)).toBe("Updated 3 h ago");
+  expect(updatedAgoText(new Date("2026-11-30T10:00:00Z"), now)).toBe("Updated yesterday");
+  const older = new Date("2026-11-16T12:00:00Z");
+  expect(updatedAgoText(older, now)).toBe(
+    `Updated ${older.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`,
+  );
 });

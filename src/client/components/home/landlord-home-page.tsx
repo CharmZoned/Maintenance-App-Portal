@@ -300,7 +300,7 @@ export function buildReadyHome(input: {
     ],
     attention: attentionAll.slice(0, ATTENTION_CAP),
     attentionAll,
-    attentionUrgent: openOrders.filter((order) => order.priority === "urgent" || order.priority === "high").length,
+    attentionUrgent: openOrders.filter((order) => order.priority === "urgent").length,
     attentionPartial: orders == null || charges == null || leases == null || documents == null,
     properties: input.properties.map((property) =>
       propertyCard(property, {
@@ -417,8 +417,11 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         pending,
         marketed: null,
       });
-      // Only a successful data response advances freshness; failed sections stay unavailable.
-      if ([openOrders, billed, charges, leases, documents, pending, inbox].some((value) => value !== null)) {
+      // "Updated" means the numbers on screen are fresh. Only stamp a load in
+      // which every read succeeded; after a partial failure the last full
+      // load's time stays (or nothing shows), and each card says what failed.
+      const reads = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox];
+      if (reads.every((read) => read != null)) {
         setUpdatedAt(Date.now());
       }
       setBundleLoading(false);

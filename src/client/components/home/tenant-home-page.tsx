@@ -8,14 +8,15 @@ import { CompactKpiGrid } from "@/components/patterns/compact-kpi-grid";
 import { UpdatedAgo } from "@/components/patterns/updated-ago";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useViewerScope } from "@/hooks/use-viewer-scope";
-import { useSectionOpen } from "@/hooks/use-section-open";
 import { EMERGENCY_LINE } from "@/components/patterns/support-contact-notice";
 import { TenantSubmitDialog } from "@/components/maintenance/tenant-submit-dialog";
+import { withFrom } from "@/lib/back-link";
 import {
   countPropertyDocuments,
   listChargesForTenantLeases,
 } from "@/lib/data";
 import { isOpenRequest, unitPropertyLabel, toRequestStatus, requestNextStep } from "@/lib/request-status";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn, formatDate, formatMoney, toIsoDate } from "@/lib/utils";
 import type { RentCharge, TenantHomeContext, WorkOrder } from "@/types";
 import illustrativePhoto from "@/assets/tenant-home-illustrative.jpg";
@@ -309,7 +310,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
   docCount: number; updatedAt: number | null; unreadMessages: number | undefined;
   messagesSummary: string; documentsSummary: string; onRequest: () => void; navigate: (href: string) => void;
 }) {
-  const support = useSectionOpen("tenant-support", false);
+  const officePhone = SUPPORT_CONTACT.officePhone;
   const summary = rent ?? RENT_UNAVAILABLE;
   const active = [...orders].filter(isOpenRequest).sort((a, b) => {
     const priority = { urgent: 4, high: 3, normal: 2, low: 1 };
@@ -337,14 +338,18 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
         <span className="text-xs text-muted-foreground">{openCount} open</span>
       </div>
       {active.length ? <ul className="divide-y divide-border">
-        {active.map(order => <li key={order.id}>
-          <a href={`/maintenance/${order.id}`} onClick={e => {
-            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigate(`/maintenance/${order.id}`); }
-          }} className="flex min-h-11 flex-col gap-1 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="break-words text-sm font-medium">{order.title}</span>
-            <span className="text-xs text-muted-foreground">{[toRequestStatus(order), requestNextStep(order)].filter(Boolean).join(" · ")}</span>
-          </a>
-        </li>)}
+        {active.map(order => {
+          const href = withFrom(`/maintenance/${order.id}`);
+          return <li key={order.id}>
+            <a href={href} onClick={e => {
+              if (e.defaultPrevented || e.button !== 0) return;
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigate(href); }
+            }} className="flex min-h-11 flex-col gap-1 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="break-words text-sm font-medium">{order.title}</span>
+              <span className="text-xs text-muted-foreground">{[toRequestStatus(order), requestNextStep(order)].filter(Boolean).join(" · ")}</span>
+            </a>
+          </li>;
+        })}
       </ul> : <p className="py-3 text-sm text-muted-foreground">No open requests. We’re here when you need a repair.</p>}
       {openCount > 2 ? <ShowAllLink total={openCount} href="/maintenance" onNavigate={navigate} /> : null}
     </section>
@@ -355,17 +360,19 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
       status={unreadMessages ? <SectionStatusChip>{unreadMessages} unread</SectionStatusChip> : undefined}>
       <UpdatesCard messagesSummary={messagesSummary} documentsSummary={documentsSummary} onMessages={() => navigate("/messages")} onDocuments={() => navigate("/documents")} />
     </CollapsibleSection>
-    <div>
-      <button type="button" className="min-h-11 rounded-sm text-sm font-medium text-primary focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => { support.setOpen(true); requestAnimationFrame(() => document.getElementById("tenant-support")?.scrollIntoView({ block: "nearest" })); }}>
-        Need urgent help? View contact options
-      </button>
-      <CollapsibleSection sectionId="tenant-support" title="Support" summary="Office and after-hours contact details"
-        open={support.open} onOpenChange={support.setOpen}>
-        <SupportContactNotice variant="list" />
-        <p className="mt-3 text-xs text-muted-foreground">{EMERGENCY_LINE} For an urgent repair, call rather than waiting for a portal reply.</p>
-      </CollapsibleSection>
-    </div>
+    <CollapsibleSection sectionId="tenant-support" title="Support"
+      summary="Urgent repair? Call the office, don't wait for a portal reply. Immediate danger? Call emergency services first."
+      actions={officePhone.configured && officePhone.href ? (
+        <a
+          href={officePhone.href}
+          className="inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-brand-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Call office
+        </a>
+      ) : null}>
+      <SupportContactNotice variant="list" />
+      <p className="mt-3 text-xs text-muted-foreground">{EMERGENCY_LINE} For an urgent repair, call rather than waiting for a portal reply.</p>
+    </CollapsibleSection>
   </div>;
 }
 

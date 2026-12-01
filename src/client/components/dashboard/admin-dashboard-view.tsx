@@ -101,7 +101,7 @@ export function AdminDashboardView({
           <MobileAdminDashboard model={state.model} onNavigate={onNavigate} />
         ) : (
           <>
-            {isPhone ? null : <KpiGrid tiles={state.model.kpis} onNavigate={onNavigate} />}
+            <KpiGrid tiles={state.model.kpis} onNavigate={onNavigate} />
 
             <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:min-h-[30rem] xl:flex-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,19rem)] 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,22rem)] xl:items-stretch xl:gap-4">
               <div className="flex min-w-0 flex-col gap-6 xl:contents">
@@ -117,7 +117,6 @@ export function AdminDashboardView({
                   defaultHiddenKinds={preview?.calendarHiddenKinds}
                   defaultSelectedDay={preview?.calendarSelectedDay}
                 />
-                {isPhone ? <KpiGrid tiles={state.model.kpis} onNavigate={onNavigate} /> : null}
               </div>
 
               <SnapshotCard
