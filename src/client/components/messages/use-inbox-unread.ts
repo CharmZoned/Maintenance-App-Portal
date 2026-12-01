@@ -72,7 +72,12 @@ export function useInboxUnread({
     window.addEventListener("focus", onChange);
     return () => {
       cancelled = true;
-      if (pending) lastLoad.current = null;
+      if (pending) {
+        // A cancelled first read for this viewer must be retried from scratch.
+        // A cancelled background refresh keeps the last known count on screen
+        // and is only marked stale, so the next run refreshes it.
+        lastLoad.current = lastLoad.current?.key === key ? { key, at: 0 } : null;
+      }
       window.removeEventListener(INBOX_CHANGED_EVENT, onChange);
       window.removeEventListener("focus", onChange);
     };

@@ -46,6 +46,13 @@ function MobileAttention({ attention, onNavigate }: { attention: AttentionModel 
 /** Selected-day events and a short upcoming list share the page's scrolling. */
 function MobileCalendar({ calendar, onNavigate }: { calendar: DashboardCalendarModel } & Nav) {
   const [selectedDay, setSelectedDay] = useState(calendar.today);
+  const [shownToday, setShownToday] = useState(calendar.today);
+  // Past midnight the dashboard moves "today" forward. Follow it when the
+  // person was looking at today; keep a day they picked themselves.
+  if (shownToday !== calendar.today) {
+    setShownToday(calendar.today);
+    if (selectedDay === shownToday) setSelectedDay(calendar.today);
+  }
   const dateId = useId();
   const events = [...calendar.events].sort((a, b) => a.day.localeCompare(b.day));
   const todayEvents = events.filter(event => event.day === calendar.today);

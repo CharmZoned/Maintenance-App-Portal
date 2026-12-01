@@ -48,7 +48,10 @@ export function CollapsibleSection({ sectionId, title, count, summary, status, a
   const generatedId = useId();
   const contentId = `section-content-${generatedId}`;
   const headingId = `section-heading-${generatedId}`;
-  const saved = useSectionOpen(sectionId, defaultOpen);
+  // A section that renders open because it can't collapse yet (e.g. an empty
+  // queue) must not close by itself once it gains a toggle. Seed it open; a
+  // saved choice from an explicit toggle still wins.
+  const saved = useSectionOpen(sectionId, collapsible ? defaultOpen : true);
   const open = !collapsible || (controlledOpen ?? saved.open);
   const change = onOpenChange ?? saved.setOpen;
   const heading = <>

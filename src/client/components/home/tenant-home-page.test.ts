@@ -72,6 +72,20 @@ describe("tenant mobile home data and disclosure", () => {
     expect(host.textContent).toContain("no live payments");
   });
 
+  it("does not stamp Home as updated when the rent ledger fails", async () => {
+    mocks.charges.mockRejectedValue(new Error("offline"));
+    await render();
+    expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("Unavailable");
+    expect(host.textContent).toContain("Not updated yet");
+    expect(host.textContent).not.toMatch(/Updated (just now|\d+ min ago)/);
+  });
+
+  it("stamps Home as updated once rent has loaded", async () => {
+    await render();
+    expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("$700");
+    expect(host.textContent).toContain("Updated just now");
+  });
+
   it("does not display reassuring zero KPIs when the home load fails", async () => {
     mocks.home.mockRejectedValue(new Error("Home unavailable"));
     await render();

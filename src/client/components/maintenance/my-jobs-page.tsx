@@ -357,10 +357,10 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
   );
 }
 
-/** Earliest pending visit, including today; paused/completed work and offers are not visits to attend. */
+/** Earliest pending visit, including today and the one in progress; paused/completed work and offers are not visits to attend. */
 export function nextPendingJob(orders: readonly WorkOrder[], now: Date): WorkOrder | undefined {
   return orders.filter(order => {
-    if (isJobOffer(order) || (order.status !== "scheduled" && order.status !== "open")) return false;
+    if (isJobOffer(order) || (order.status !== "scheduled" && order.status !== "open" && order.status !== "in_progress")) return false;
     const visit = visitInfo(order, now);
     return visit !== null && !visit.missed;
   }).sort((a, b) => (timeOf(a.scheduled_at) ?? Infinity) - (timeOf(b.scheduled_at) ?? Infinity))[0];

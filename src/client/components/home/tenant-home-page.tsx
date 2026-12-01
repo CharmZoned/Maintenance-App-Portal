@@ -114,8 +114,10 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
           if (!cancelled) setDocCount(count);
         }
         if (cancelled) return;
-        setUpdatedAt(Date.now());
 
+        // "Updated" covers the whole Home, rent included: stamp only once the
+        // ledger has loaded (or when there is no lease to load). After a
+        // ledger failure the last full load's time stays.
         // Rent is loaded separately so a ledger failure does not blank Home.
         if (ctx?.tenant_id != null) {
           if (!cancelled) setRentLoading(true);
@@ -135,6 +137,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         } else if (!cancelled) {
           setRent(RENT_UNAVAILABLE);
           setRentLoading(false);
+          setUpdatedAt(Date.now());
         }
       } catch (err) {
         if (!cancelled) {

@@ -45,3 +45,22 @@ it("does not reuse another account's fresh count in the same role", async () => 
   await act(async () => finishSecond(1));
   expect(host.textContent).toBe("1");
 });
+
+it("keeps a known count when navigation interrupts a background refresh, then refreshes it", async () => {
+  let finishRefresh!: (value: number) => void;
+  let finishRetry!: (value: number) => void;
+  mocks.count
+    .mockResolvedValueOnce(6)
+    .mockReturnValueOnce(new Promise<number>(resolve => { finishRefresh = resolve; }))
+    .mockReturnValueOnce(new Promise<number>(resolve => { finishRetry = resolve; }));
+  await render("/home");
+  expect(host.textContent).toBe("6");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await render("/maintenance");
+  expect(host.textContent).toBe("6");
+  expect(mocks.count).toHaveBeenCalledTimes(3);
+  await act(async () => finishRefresh(99));
+  expect(host.textContent).toBe("6");
+  await act(async () => finishRetry(4));
+  expect(host.textContent).toBe("4");
+});

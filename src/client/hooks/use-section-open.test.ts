@@ -43,6 +43,18 @@ describe("section preferences", () => {
     expect(content().hidden).toBe(true);
   });
 
+  it("stays open when a section that could not collapse gains a toggle, with nothing saved", async () => {
+    const show = (collapsible: boolean, open: boolean) => act(async () => root.render(createElement(ViewerScopeProvider, { value: base },
+      createElement(CollapsibleSection, { sectionId: "attention", title: "Attention", collapsible, defaultOpen: open,
+        children: createElement("a", { href: "/request" }, "Open request") }))));
+    await show(false, false);
+    expect(host.textContent).toContain("Open request");
+    await show(true, true);
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(content().hidden).toBe(false);
+    expect(localStorage.length).toBe(0);
+  });
+
   it("isolates choices by account, role, page, and section", async () => {
     await render();
     await act(async () => toggle().click());
