@@ -120,7 +120,17 @@ export class AuthApi {
     return rows[0];
   }
 
-  private async session(user: UserRow) {
+  /**
+   * The access-token claims a password sign-in would grant this login (after
+   * the project's custom_access_token_hook), or null when there is no such
+   * login. Used by the test-only /__emulator/sql-as route.
+   */
+  async claimsForEmail(email: string): Promise<JwtClaims | null> {
+    const user = await this.byEmail(email);
+    return user ? this.claims(user) : null;
+  }
+
+  private async claims(user: UserRow): Promise<JwtClaims> {
     const now = Math.floor(Date.now() / 1000);
     let claims: JwtClaims = {
       iss: `${this.publicUrl()}/auth/v1`,
@@ -145,6 +155,12 @@ export class AuthApi {
       [JSON.stringify({ user_id: user.id, claims, authentication_method: "password" })],
     );
     if (hook[0]?.event?.claims) claims = hook[0].event.claims;
+    return claims;
+  }
+
+  private async session(user: UserRow) {
+    const now = Math.floor(Date.now() / 1000);
+    const claims = await this.claims(user);
     const refresh_token = randomBytes(12).toString("base64url");
     this.refreshTokens.set(refresh_token, user.id);
     return {

@@ -1,0 +1,4 @@
+{
+  "$comment": "SECURITY DEFINER functions in public / private that the anon role may execute, keyed by schema.name(identity args). Each needs a reason. Today: none.",
+  "functions": {}
+}

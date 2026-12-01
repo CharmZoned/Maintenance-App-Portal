@@ -1,0 +1,13 @@
+{
+  "$comment": "Every public table or view with a money column (tests/catalogue/catalogue.ts: MONEY_COLUMN or RENT_COLUMN) must be listed here with a one-line reason, and must have FORCE ROW LEVEL SECURITY (tables) or security_invoker = true (views). A new money table fails [CAT] money-guards until someone reviews who can read it and adds it here. Stale entries fail too.",
+  "tables": {
+    "RentCharges": "Rent ledger (amount, amount_paid). Admin writes via record_payment; tenant reads own lease, landlord reads own units.",
+    "Payments": "Rent payments (amount). Admin-only writes through record_payment; tenant reads own, landlord reads own units.",
+    "PaymentIntents": "Tenant self-serve payment intents (amount), e.g. Zelle pending verification. Tenant own rows, admin all.",
+    "Leases": "Lease terms (monthly_rent, deposit, late_fee, rent_due_day). Admin, the lease's tenants and the unit's landlord.",
+    "Units": "Unit market_rent (asking rent). Portfolio row readable by admin, the owning landlord, tenants and assigned workers.",
+    "MaintenanceRequestWorkerPrices": "Worker pay per job (amount). Admin and the assigned or pool-eligible worker only; never tenant or landlord.",
+    "MaintenanceRequestLandlordPrices": "Landlord price per job (amount). Admin and the owning landlord only; never tenant or worker.",
+    "website_listings": "View: asking rent (market_rent) of units marked listed, intentionally public for the marketing site; security_invoker."
+  }
+}

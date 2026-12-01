@@ -13,7 +13,10 @@ export default defineConfig({
     alias: { "@": path.resolve(__dirname, "./src/client") },
   },
   test: {
-    include: ["tests/{unit,requirements,workflows}/**/*.test.ts", "src/**/*.test.ts"],
+    include: [
+      "tests/{unit,requirements,workflows,harness,catalogue,migrations,concurrency}/**/*.test.ts",
+      "src/**/*.test.ts",
+    ],
     environment: "node",
     globalSetup: ["tests/support/global-setup.ts"],
     // One shared database → one test file at a time.
