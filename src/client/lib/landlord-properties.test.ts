@@ -348,3 +348,43 @@ describe("landlord property card", () => {
     expect(PROPERTIES_EMPTY.title).toContain("No properties are linked");
   });
 });
+
+describe("property rent totals add up in cents (D8)", () => {
+  it("sums ten-cent charges exactly and shows the cents", () => {
+    const charges = Array.from({ length: 1000 }, (_, i) =>
+      charge({ id: 100 + i, amount: 0.1, amount_paid: 0.1, status: "paid" }),
+    );
+    charges.push(
+      charge({ id: 2, unit_id: 11, unit_name: "1B", amount: 0.2, amount_paid: 0.1, status: "overdue", due_date: "2026-11-08" }),
+    );
+    const model = buildPropertyDetailModel({
+      now,
+      property: property(),
+      units: [unit(), unit({ id: 11, name: "1B", active_tenant_name: "Raj Patel" })],
+      charges,
+      leases: [],
+      workOrders: [],
+      documents: [],
+    });
+    expect(model.rent.headline).toBe("$100.10 of $100.20 collected");
+  });
+
+  it("card fact: collected, total and late balance are exact", () => {
+    const [card] = buildPortfolioCards({
+      now,
+      unitsLoaded: true,
+      properties: [property()],
+      units: [unit(), unit({ id: 11, name: "1B", active_tenant_name: "Raj Patel" })],
+      charges: [
+        charge({ id: 1, amount: 0.1, amount_paid: 0.1, status: "paid" }),
+        charge({ id: 2, unit_id: 11, amount: 0.2, amount_paid: 0, status: "overdue", due_date: "2026-11-08" }),
+        charge({ id: 3, unit_id: 11, amount: 0.1, amount_paid: 0, status: "overdue", due_date: "2026-11-08" }),
+      ],
+      workOrders: [],
+      documents: [],
+    });
+    expect(card?.facts.find((fact) => fact.label === "Rent · November")?.value).toBe(
+      "$0.10 of $0.40 collected · $0.30 late",
+    );
+  });
+});

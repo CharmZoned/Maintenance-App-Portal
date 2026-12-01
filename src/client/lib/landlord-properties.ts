@@ -5,6 +5,7 @@ import {
 import { BILLED_LABEL, billedSpend, billedSpendText } from "@/lib/billed-spend";
 import { threadsFromWorkOrders } from "@/lib/messages";
 import { formatActivityStamp, priorityLevel, requestNextStep, toRequestStatus } from "@/lib/request-status";
+import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { daysBetween, formatMoney, toIsoDate } from "@/lib/utils";
 import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 
@@ -482,15 +483,18 @@ function classifyRent(charges: RentCharge[], now: Date): RentClass {
   let total = 0;
   let lateBalance = 0;
   let outstanding = 0;
+  // Totals accumulate in integer cents (D8) and become dollars in the return.
   for (const charge of active) {
-    const balance = Math.max(0, charge.amount - charge.amount_paid);
-    collected += charge.amount_paid;
-    total += charge.amount;
-    outstanding += balance;
+    const amount = toCents(charge.amount) ?? 0;
+    const paid = toCents(charge.amount_paid) ?? 0;
+    const balance = Math.max(0, amount - paid);
+    collected = sumCents([collected, paid]);
+    total = sumCents([total, amount]);
+    outstanding = sumCents([outstanding, balance]);
     const late = isLate(charge, today);
     if (late) {
       lateCount += 1;
-      lateBalance += balance;
+      lateBalance = sumCents([lateBalance, balance]);
     } else if (charge.status === "partial") {
       partialCount += 1;
     } else if (charge.status === "paid" || balance <= 0) {
@@ -504,7 +508,15 @@ function classifyRent(charges: RentCharge[], now: Date): RentClass {
   else if (partialCount > 0) status = "partial";
   else if (openCount > 0) status = "due";
   else if (paidCount > 0) status = "paid";
-  return { status, lateCount, partialCount, collected, total, lateBalance, outstanding };
+  return {
+    status,
+    lateCount,
+    partialCount,
+    collected: centsToDollars(collected),
+    total: centsToDollars(total),
+    lateBalance: centsToDollars(lateBalance),
+    outstanding: centsToDollars(outstanding),
+  };
 }
 
 function isLate(charge: RentCharge, today: string): boolean {
