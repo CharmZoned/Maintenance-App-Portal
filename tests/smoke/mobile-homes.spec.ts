@@ -75,21 +75,26 @@ for (const role of roles) {
         await expect(page.locator("[data-compact-kpis]")).toBeVisible();
       }
       if (role !== "admin") {
-        // Phone menu: opens from the header, lists the role's pages, navigates and closes.
+        // Phone menu: a dropdown from the header sized to the role's pages (not a
+        // full-height panel); navigates and closes.
         const menuButton = page.getByRole("button", { name: /^Open navigation menu/ });
         await menuButton.click();
-        const drawer = page.getByRole("dialog", { name: "Navigation" });
-        await expect(drawer).toBeVisible();
-        await page.waitForTimeout(300); // let the slide-in finish for the capture
+        const menu = page.getByRole("menu", { name: "Navigation" });
+        await expect(menu).toBeVisible();
+        const box = (await menu.boundingBox())!;
+        expect(box.height).toBeLessThan(375);
+        expect(box.width).toBeLessThan(300);
+        await page.waitForTimeout(300); // let the open animation finish for the capture
         await page.screenshot({ path: path.join(folder, `${role}-menu.png`) });
-        await drawer.getByRole("link", { name: /^Messages/ }).click();
-        await expect(drawer).toHaveCount(0);
+        await menu.getByRole("menuitem", { name: /^Messages/ }).click();
+        await expect(menu).toHaveCount(0);
         await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");
         await page.goBack();
         await expect(page.locator("[data-compact-kpis]")).toBeVisible();
         await menuButton.click();
+        await expect(menu).toBeVisible();
         await page.keyboard.press("Escape");
-        await expect(drawer).toHaveCount(0);
+        await expect(menu).toHaveCount(0);
         await expect(menuButton).toBeFocused();
       }
       if (role === "maintenance") {

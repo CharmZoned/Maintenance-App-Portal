@@ -4,8 +4,6 @@ import { PORTAL_BRAND, type PortalNavItem } from "@/lib/portal-nav";
 /**
  * Desktop AppNav rail — 275px, brand row 56px, 28px items, brand count pills
  * (Figma 01 Chrome). Active state uses sidebar-accent, never brand hue.
- * `stacked` is the phone drawer (portal-nav-drawer): always a column, with
- * 44px touch targets.
  */
 export function PortalNav({
   items,
@@ -13,14 +11,12 @@ export function PortalNav({
   homeHref,
   onNavigate,
   className,
-  stacked = false,
 }: {
   items: PortalNavItem[];
   active: string;
   homeHref: string;
   onNavigate: (href: string) => void;
   className?: string;
-  stacked?: boolean;
 }) {
   return (
     <aside
@@ -35,10 +31,7 @@ export function PortalNav({
           e.preventDefault();
           onNavigate(homeHref);
         }}
-        className={cn(
-          "flex h-toolbar shrink-0 items-center gap-2 border-b border-sidebar-border px-4",
-          stacked && "pr-14",
-        )}
+        className="flex h-toolbar shrink-0 items-center gap-2 border-b border-sidebar-border px-4"
       >
         <span className="app-icon size-5 rounded-xs text-[0.625rem] font-semibold" aria-hidden>
           LG
@@ -47,12 +40,7 @@ export function PortalNav({
       </a>
       <nav
         aria-label="Primary"
-        className={cn(
-          "flex gap-1 p-2",
-          stacked
-            ? "flex-1 flex-col overflow-y-auto"
-            : "overflow-x-auto md:flex-1 md:flex-col md:overflow-y-auto",
-        )}
+        className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-y-auto"
       >
         {items.map((item) => {
           const isActive = item.id === active;
@@ -68,8 +56,7 @@ export function PortalNav({
                 onNavigate(item.href);
               }}
               className={cn(
-                "flex shrink-0 items-center justify-between gap-2 rounded-sm pl-2 pr-4 text-sm font-medium text-foreground",
-                stacked ? "min-h-11 w-full" : "h-nav-item md:w-full",
+                "flex h-nav-item shrink-0 items-center justify-between gap-2 rounded-sm pl-2 pr-4 text-sm font-medium text-foreground md:w-full",
                 isActive ? "bg-sidebar-accent" : "hover:bg-sidebar-accent/70",
               )}
             >

@@ -2,7 +2,7 @@ export { PortalNav } from "./portal-nav";
 export { NotificationBell } from "./notification-bell";
 export { AccountMenu } from "./account-menu";
 export { PortalWorkspace } from "./portal-workspace";
-export { PortalNavDrawer } from "./portal-nav-drawer";
+export { PortalNavMenu } from "./portal-nav-menu";
 export { AdminWorkspace } from "./admin-workspace";
 export { AdminPageShell } from "./admin-page-shell";
 export { useAdminNavCounts, type AdminNavCounts } from "./use-admin-nav-counts";
