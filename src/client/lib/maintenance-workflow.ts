@@ -105,7 +105,7 @@ export type WaitingOn = (typeof WAITING_ON)[number];
 export const TENANT_WAITING_ON = ["office", "worker"] as const;
 export type TenantWaitingOn = (typeof TENANT_WAITING_ON)[number];
 /** Role-safety rule (§1): a worker never sees `landlord`. */
-export const WORKER_WAITING_ON = ["office", "worker", "tenant"] as const;
+export const WORKER_WAITING_ON = ["office"] as const; // contract amendment 1 §6.4: office or null only
 export type WorkerWaitingOn = (typeof WORKER_WAITING_ON)[number];
 
 export const INFO_PARTIES = ["tenant", "worker", "landlord"] as const;

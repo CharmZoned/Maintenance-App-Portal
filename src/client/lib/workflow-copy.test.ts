@@ -102,7 +102,7 @@ describe("worker copy never mentions the landlord or owner (exhaustive)", () => 
         checked += 1;
       }
     }
-    expect(checked).toBeGreaterThan(100_000);
+    expect(checked).toBeGreaterThan(50_000);
     for (const stage of WORK_STAGES) expect(stageLabel(stage, "worker")).not.toMatch(WORKER_FORBIDDEN);
   });
 });
