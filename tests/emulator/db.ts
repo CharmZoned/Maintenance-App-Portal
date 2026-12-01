@@ -28,6 +28,36 @@ function sqlFiles(dir: string): string[] {
     .sort();
 }
 
+type PlanStep = AppliedMigration & { path: string };
+
+/** Every migration step in order: the emulator baseline, then supabase/migrations. */
+export function migrationPlan(): PlanStep[] {
+  return [
+    ...sqlFiles(BASELINE_DIR).map((file) => ({ source: "baseline" as const, file, path: join(BASELINE_DIR, file) })),
+    ...sqlFiles(MIGRATIONS_DIR).map((file) => ({ source: "repo" as const, file, path: join(MIGRATIONS_DIR, file) })),
+  ];
+}
+
+/** The numeric version prefix of a migration file name ("20261201120000_x.sql" -> "20261201120000"). */
+export function migrationVersion(file: string): string {
+  return file.split("_")[0];
+}
+
+/**
+ * Where `createUpTo` stops:
+ *   { before: "20261201120000" } applies every repo migration whose version is lower;
+ *   { through: "20261201120000" } also applies the ones with that version prefix.
+ * The baseline always applies.
+ */
+export type MigrationStop = { before: string } | { through: string };
+
+function stopsHere(step: PlanStep, stop: MigrationStop): boolean {
+  if (step.source === "baseline") return false;
+  const version = migrationVersion(step.file);
+  if ("before" in stop) return version >= stop.before;
+  return version > stop.through && !version.startsWith(stop.through);
+}
+
 /**
  * A real Postgres (PGlite, in-process) carrying the project's schema:
  *   1. tests/emulator/baseline/*  — emulator-only platform shim (auth/storage helpers)
@@ -35,32 +65,62 @@ function sqlFiles(dir: string): string[] {
  *
  * New files dropped into supabase/migrations are picked up automatically.
  * Pre-portal setup scripts live in migrations (not duplicated in baseline).
+ *
+ * For migration-on-existing-data tests, `createUpTo` stops part-way through the
+ * history; load a fixture with `admin`, then `applyRemaining` (or `applyThrough`).
  */
 export class EmulatorDb {
   private constructor(
     private readonly pg: PGlite,
     readonly migrations: AppliedMigration[],
+    private pending: PlanStep[],
   ) {}
 
   static async create(): Promise<EmulatorDb> {
+    const db = new EmulatorDb(await EmulatorDb.boot(), [], migrationPlan());
+    await db.applyRemaining();
+    return db;
+  }
+
+  /** Baseline plus the repo migrations up to `stop`; the rest wait for `applyRemaining` / `applyThrough`. */
+  static async createUpTo(stop: MigrationStop): Promise<EmulatorDb> {
+    const plan = migrationPlan();
+    const cut = plan.findIndex((step) => stopsHere(step, stop));
+    const head = cut === -1 ? plan : plan.slice(0, cut);
+    const tail = cut === -1 ? [] : plan.slice(cut);
+    const db = new EmulatorDb(await EmulatorDb.boot(), [], [...head, ...tail]);
+    await db.applySteps(head.length);
+    return db;
+  }
+
+  private static async boot(): Promise<PGlite> {
     const pg = new PGlite();
     await pg.waitReady;
-    const applied: AppliedMigration[] = [];
-    const plan: Array<AppliedMigration & { path: string }> = [
-      ...sqlFiles(BASELINE_DIR).map((file) => ({
-        source: "baseline" as const,
-        file,
-        path: join(BASELINE_DIR, file),
-      })),
-      ...sqlFiles(MIGRATIONS_DIR).map((file) => ({
-        source: "repo" as const,
-        file,
-        path: join(MIGRATIONS_DIR, file),
-      })),
-    ];
-    for (const step of plan) {
+    return pg;
+  }
+
+  /** Migrations not applied yet (only non-empty after `createUpTo`). */
+  get pendingMigrations(): AppliedMigration[] {
+    return this.pending.map(({ source, file }) => ({ source, file }));
+  }
+
+  /** Apply every migration not applied yet. Returns what was applied. */
+  async applyRemaining(): Promise<AppliedMigration[]> {
+    return this.applySteps(this.pending.length);
+  }
+
+  /** Apply pending migrations whose version is at or below `version` (prefix match included). */
+  async applyThrough(version: string): Promise<AppliedMigration[]> {
+    const cut = this.pending.findIndex((step) => stopsHere(step, { through: version }));
+    return this.applySteps(cut === -1 ? this.pending.length : cut);
+  }
+
+  private async applySteps(count: number): Promise<AppliedMigration[]> {
+    const steps = this.pending.slice(0, count);
+    const done: AppliedMigration[] = [];
+    for (const step of steps) {
       try {
-        await pg.exec(readFileSync(step.path, "utf8"));
+        await this.pg.exec(readFileSync(step.path, "utf8"));
       } catch (err) {
         const e = err as PgError;
         throw new Error(
@@ -68,9 +128,12 @@ export class EmulatorDb {
             (e.detail ? `\n  detail: ${e.detail}` : ""),
         );
       }
-      applied.push({ source: step.source, file: step.file });
+      this.pending = this.pending.slice(1);
+      const applied = { source: step.source, file: step.file };
+      this.migrations.push(applied);
+      done.push(applied);
     }
-    return new EmulatorDb(pg, applied);
+    return done;
   }
 
   /** Superuser query — the equivalent of the Supabase SQL editor. */
@@ -95,6 +158,26 @@ export class EmulatorDb {
       );
       return fn(tx);
     }) as Promise<T>;
+  }
+
+  /**
+   * One SQL statement as a database role with JWT claims (what `asRole` sets
+   * up), returning its rows. Commits unless `rollback` is set. Used by the
+   * test-only /__emulator/sql-as route: it lets tests probe joins and views
+   * under RLS, which the REST emulator's select syntax cannot express.
+   */
+  async queryAs<T = Record<string, unknown>>(
+    role: DbRole,
+    claims: JwtClaims,
+    sql: string,
+    params: unknown[] = [],
+    opts: { rollback?: boolean } = {},
+  ): Promise<T[]> {
+    return this.asRole(role, claims, async (tx) => {
+      const res = await tx.query<T>(sql, params);
+      if (opts.rollback) await tx.rollback();
+      return res.rows;
+    });
   }
 
   /** Wipe all data (schema, policies and storage buckets stay). */

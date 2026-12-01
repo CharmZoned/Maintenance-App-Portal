@@ -31,7 +31,28 @@ export const PERSONAS = {
   landlord: { email: "landlord@test.local", label: "Landlord (Lena Owner)" },
   landlord2: { email: "landlord2@test.local", label: "Landlord (Oscar Elsewhere, Birch House)" },
   pending: { email: "pending@test.local", label: "Pending worker (Pat New)" },
+  /**
+   * A second admin login. Seeded SUSPENDED by default, so the standard world
+   * keeps exactly one approved admin (the last-admin guard tests rely on it).
+   * `seedWorld(..., { secondAdmin: true })`, `resetWorld({ secondAdmin: true })`
+   * or `approveSecondAdmin()` in tests/support/harness.ts turn it on.
+   */
+  admin2: { email: "admin2@test.local", label: "Second admin (Abe Office)" },
+  /** An approved worker whose trades differ from Sam's and Riley's (doors, windows, exterior). */
+  worker3: { email: "worker3@test.local", label: "Worker (Wes Hinge)" },
 } as const;
+
+/**
+ * Each worker persona's trades (Staff.services), pairwise disjoint. The demo
+ * world always sets them; the standard world leaves every Staff.services empty
+ * (tests set the trades they need) unless seeded with `{ trades: true }`.
+ * worker3's trades also avoid the demo world's pooled jobs (Plumbing, Electrical).
+ */
+export const WORKER_TRADES = {
+  worker: ["Plumbing", "Appliance", "General repair"],
+  worker2: ["Electrical", "Heating / AC"],
+  worker3: ["Locks / keys / doors", "Windows", "Exterior / yard"],
+} as const satisfies Partial<Record<keyof typeof PERSONAS, readonly string[]>>;
 
 export type PersonaKey = keyof typeof PERSONAS;
 
@@ -50,6 +71,13 @@ export interface SeedOptions {
   password?: string;
   /** Also load the demo extras (richer data for dev:local and staging). Default false. */
   demo?: boolean;
+  /**
+   * Approve the `admin2` login as a second admin. Default false: admin2 exists
+   * but is suspended, so the world has exactly one approved admin.
+   */
+  secondAdmin?: boolean;
+  /** Give worker, worker2 and worker3 their WORKER_TRADES. Implied by `demo`. Default false. */
+  trades?: boolean;
 }
 
 /** The demo maintenance requests, one per situation a screen has to show. */
@@ -115,7 +143,7 @@ export interface World {
   property: { id: number; name: string };
   otherProperty: { id: number; name: string };
   units: { a: { id: number; label: string }; b: { id: number; label: string }; other: { id: number; label: string } };
-  staff: { worker: { id: number }; worker2: { id: number }; pending: { id: number } };
+  staff: { worker: { id: number }; worker2: { id: number }; worker3: { id: number }; pending: { id: number } };
   tenants: { tenant: { id: number }; tenant2: { id: number } };
   vendor: { id: number };
   /** Present only when seeded with `{ demo: true }`. */
@@ -191,6 +219,7 @@ export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions
   const worker = await staff("Sam", "Fixit", PERSONAS.worker.email, "Maintenance technician");
   const worker2 = await staff("Riley", "Wrench", PERSONAS.worker2.email, "Maintenance technician");
   const pendingStaff = await staff("Pat", "New", PERSONAS.pending.email, "Maintenance technician");
+  const worker3 = await staff("Wes", "Hinge", PERSONAS.worker3.email, "Maintenance technician");
   // docs/supabase-schema.md, "Bootstrap first admin", step 2: a Staff row with the admin's email.
   await staff("Ada", "Admin", PERSONAS.admin.email, "Operations manager");
 
@@ -223,11 +252,18 @@ export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions
   // Bootstrap exactly as docs/supabase-schema.md describes, then approve everyone
   // except the "pending" persona (left in the approval queue on purpose).
   await db.admin(`select private.assign_admin($1)`, [PERSONAS.admin.email]);
+  // admin2 has no portfolio match, so sign-up queued it as a pending worker;
+  // promote it the same way, then park it (suspended) unless asked for.
+  await db.admin(`select private.assign_admin($1)`, [PERSONAS.admin2.email]);
+  if (!options.secondAdmin) {
+    await db.admin(`update public.user_roles set account_status = 'suspended' where user_id = $1`, [users.admin2.id]);
+  }
   await db.admin(
     `update public.user_roles set account_status = 'approved' where user_id = any($1::uuid[])`,
     [`{${[
       users.worker.id,
       users.worker2.id,
+      users.worker3.id,
       users.tenant.id,
       users.tenant2.id,
       users.landlord.id,
@@ -247,11 +283,19 @@ export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions
       b: { id: unitB, label: "2B" },
       other: { id: unitOther, label: "Main" },
     },
-    staff: { worker: { id: worker }, worker2: { id: worker2 }, pending: { id: pendingStaff } },
+    staff: { worker: { id: worker }, worker2: { id: worker2 }, worker3: { id: worker3 }, pending: { id: pendingStaff } },
     tenants: { tenant: { id: tenant1 }, tenant2: { id: tenant2 } },
     vendor: { id: vendor },
   };
 
+  if (options.trades || options.demo) {
+    for (const key of ["worker", "worker2", "worker3"] as const) {
+      await db.admin(`update public."Staff" set services = $2::text[] where id = $1`, [
+        world.staff[key].id,
+        pgArray([...WORKER_TRADES[key]]),
+      ]);
+    }
+  }
   if (options.demo) world.demo = await seedDemoExtras(db, world);
   return world;
 }
@@ -319,15 +363,12 @@ async function seedDemoExtras(db: SeedDb, world: World): Promise<DemoWorld> {
 
   // ── Profiles ────────────────────────────────────────────────────────
   // A worker with no services listed sees no pooled jobs, so both get a trade.
-  const workerProfile = (staffId: number, company: string, phone: string, services: string[]) =>
-    db.admin(`update public."Staff" set company_name = $2, phone = $3, services = $4::text[] where id = $1`, [
-      staffId,
-      company,
-      phone,
-      pgArray(services),
-    ]);
-  await workerProfile(staff.worker.id, "Fixit Home Repair", "(410) 555-0171", ["Plumbing", "Appliance", "General repair"]);
-  await workerProfile(staff.worker2.id, "Wrench Electric & HVAC", "(410) 555-0188", ["Electrical", "Heating / AC"]);
+  // (seedWorld has already set each worker's WORKER_TRADES.)
+  const workerProfile = (staffId: number, company: string, phone: string) =>
+    db.admin(`update public."Staff" set company_name = $2, phone = $3 where id = $1`, [staffId, company, phone]);
+  await workerProfile(staff.worker.id, "Fixit Home Repair", "(410) 555-0171");
+  await workerProfile(staff.worker2.id, "Wrench Electric & HVAC", "(410) 555-0188");
+  await workerProfile(staff.worker3.id, "Hinge & Pane Services", "(410) 555-0195");
 
   const tenantContact = (tenantId: number, phone: string, emergency: string) =>
     db.admin(

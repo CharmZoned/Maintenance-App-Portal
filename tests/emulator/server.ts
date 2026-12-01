@@ -3,7 +3,8 @@
  * talks to (/rest/v1, /auth/v1, /storage/v1) on top of an in-process Postgres
  * that carries the project's real schema, RLS policies and triggers.
  *
- * Extra /__emulator/* routes exist for tests only (reset, seed, SQL, outbox).
+ * Extra /__emulator/* routes exist for tests only (reset, seed, SQL, SQL as a
+ * signed-in persona, outbox).
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthApi } from "./auth";
@@ -21,9 +22,35 @@ export interface Emulator {
   serviceRoleKey: string;
   db: EmulatorDb;
   auth: AuthApi;
-  /** Wipe all data; optionally load the standard test world (`seed`), plus the demo extras (`demo`). */
-  reset(opts?: { seed?: boolean; demo?: boolean }): Promise<World | null>;
+  /**
+   * Wipe all data; optionally load the standard test world (`seed`), plus the
+   * demo extras (`demo`), with `admin2` approved as a second admin (`secondAdmin`)
+   * and the worker personas' trades set (`trades`).
+   */
+  reset(opts?: ResetOptions): Promise<World | null>;
   close(): Promise<void>;
+}
+
+export interface ResetOptions {
+  seed?: boolean;
+  demo?: boolean;
+  secondAdmin?: boolean;
+  /** Give the worker personas their trades (WORKER_TRADES in seed.ts). */
+  trades?: boolean;
+}
+
+/**
+ * Body of POST /__emulator/sql-as. Exactly one of `email` (a seeded login: the
+ * claims a password sign-in would get, custom access token hook included) or
+ * `anon: true` (the public anon key, no user).
+ */
+export interface SqlAsBody {
+  email?: string;
+  anon?: boolean;
+  query: string;
+  params?: unknown[];
+  /** Roll the transaction back instead of committing (probe a write without keeping it). */
+  rollback?: boolean;
 }
 
 const CORS = {
@@ -83,12 +110,16 @@ export async function startEmulator(opts: { port?: number; quiet?: boolean } = {
   const rest = new RestApi(db);
   const storage = new StorageApi(db);
 
-  const reset = async (o: { seed?: boolean; demo?: boolean } = {}): Promise<World | null> => {
+  const reset = async (o: ResetOptions = {}): Promise<World | null> => {
     await db.reset();
     auth.reset();
     storage.reset();
     if (!o.seed) return null;
-    const world = await seedWorld(db, auth, { demo: o.demo === true });
+    const world = await seedWorld(db, auth, {
+      demo: o.demo === true,
+      secondAdmin: o.secondAdmin === true,
+      trades: o.trades === true,
+    });
     // The demo photo and document rows get their committed files - the same
     // mapping the staging reset uploads - so thumbnails and Download work locally.
     if (world.demo) {
@@ -130,13 +161,35 @@ export async function startEmulator(opts: { port?: number; quiet?: boolean } = {
         return sendJson(res, 200, { ok: true, migrations: db.migrations });
       }
       if (route === "/reset" && method === "POST") {
-        const body = (jsonBody() ?? {}) as { seed?: boolean; demo?: boolean };
+        const body = (jsonBody() ?? {}) as ResetOptions;
         return sendJson(res, 200, { world: await reset(body) });
       }
       if (route === "/sql" && method === "POST") {
         const body = jsonBody() as { query: string; params?: unknown[] };
         try {
           return sendJson(res, 200, { rows: await db.admin(body.query, body.params ?? []) });
+        } catch (e) {
+          const pg = e as { code?: string; message: string };
+          return sendJson(res, 400, { code: pg.code ?? null, message: pg.message });
+        }
+      }
+      if (route === "/sql-as" && method === "POST") {
+        const body = (jsonBody() ?? {}) as SqlAsBody;
+        let role: DbRole;
+        let claims: JwtClaims | null;
+        if (body.anon === true && !body.email) {
+          role = "anon";
+          claims = { role: "anon" };
+        } else if (typeof body.email === "string" && body.anon !== true) {
+          role = "authenticated";
+          claims = await auth.claimsForEmail(body.email);
+          if (!claims) return sendJson(res, 404, { code: "EMU404", message: `No login with email ${body.email}` });
+        } else {
+          return sendJson(res, 400, { code: "EMU400", message: "sql-as needs exactly one of email or anon: true" });
+        }
+        try {
+          const rows = await db.queryAs(role, claims, body.query, body.params ?? [], { rollback: body.rollback === true });
+          return sendJson(res, 200, { rows });
         } catch (e) {
           const pg = e as { code?: string; message: string };
           return sendJson(res, 400, { code: pg.code ?? null, message: pg.message });

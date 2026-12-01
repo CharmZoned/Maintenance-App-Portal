@@ -5,16 +5,52 @@
 Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 
 The workflow runs on every PR into `staging` or `main`, and every push to `staging`
-or `main`. It has two jobs: `typecheck / build / test` runs every time;
-`release source` runs only on a pull request into `main`.
+or `main`. It has four jobs:
 
-**`typecheck / build / test`** (unchanged):
+| Job (name in the Checks UI) | Runs | Required |
+|---|---|---|
+| `typecheck / build / test` | always | **yes** |
+| `browser smoke (emulator)` | always | not yet (see below) |
+| `concurrency (postgres 17)` | always | **no** |
+| `release source` | PRs into `main` only | **yes** (on `main`) |
 
-1. `pnpm typecheck` (in parallel with build)
-2. `pnpm build`
-3. `pnpm test` (emulator suite — **must exit 0**; R6 notification cases may be `test.todo` until WS-L)
+**`typecheck / build / test`:**
 
-**`release source`** (new):
+1. `pnpm typecheck`, `pnpm typecheck:tests` (test code, `tests/tsconfig.json`) and
+   `pnpm build`, in parallel. The step fails if any of the three fails.
+   `typecheck:tests` was added in Wave 1 (WS-7); before that, type errors in
+   `tests/**`, `scripts/**` and the Playwright/Vitest configs only surfaced locally.
+2. Production bundle excludes the staging quick sign-in (ADR-0006).
+3. `pnpm test` (emulator suite — **must exit 0**; R6 notification cases may be `test.todo` until WS-L).
+   It includes the `[HAR]` harness, `[CAT]` catalogue guards and `[MIG]`
+   migration-on-existing-data suites. The `[CON]` concurrency suite is skipped
+   here (no `DATABASE_URL`); it runs in its own job.
+
+**`browser smoke (emulator)`** (BUILD_PLAN 3.8; previously missing from this doc):
+
+- `pnpm test:smoke` against the local emulator and a `VITE_APP_ENV=local` build
+  (`playwright.smoke.config.ts`, `tests/smoke/`): each quick sign-in lands on its
+  role's home and every role's main screens load. Nothing reaches staging; the same
+  specs run against deployed staging in `staging-smoke.yml`.
+- Uploads failure screenshots as the `smoke-results` artifact.
+- It always reports, so it can be made required; it is not in the table below yet.
+
+**`concurrency (postgres 17)`** (new in Wave 1, WS-7; plan §18.3, Appendix B #4):
+
+- A `postgres:17` service container. `pnpm test:concurrency` (`tests/concurrency/`)
+  creates a throwaway database from `tests/emulator/baseline/00000000000000_platform_shim.sql`
+  (with `CREATE ROLE` made idempotent) plus every `supabase/migrations` file, then runs
+  genuinely parallel transactions on separate connections: two workers accepting one
+  pooled job, same-key and different-key `record_payment` races. PGlite (the emulator)
+  runs one connection, so these races cannot be tested there.
+- `CONCURRENCY_REQUIRED=1` makes a missing `DATABASE_URL` a failure instead of a skip.
+- **Not required.** Keep it non-required until it has been green on PRs for a while;
+  then it can be added to the table below.
+- Locally: `DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres pnpm test:concurrency`
+  (any Postgres 15+ where the user can create databases and roles). Without
+  `DATABASE_URL` the suite is skipped with a message, so `pnpm test` stays green.
+
+**`release source`**:
 
 - Fails any pull request into `main` whose source is not the `staging` branch of
   this repository. `main` only receives the release PR from `staging`
@@ -26,7 +62,9 @@ The workflow **no longer skips docs-only changes** (the old `paths-ignore` filte
 Markdown / `docs/**` is removed). A required status check that never runs leaves a PR
 unmergeable, so required checks must always report.
 
-Job names shown in the Checks UI: **`typecheck / build / test`** and **`release source`**.
+Job names shown in the Checks UI: **`typecheck / build / test`**, **`browser smoke (emulator)`**,
+**`concurrency (postgres 17)`** and **`release source`**. Only the ones in the table under
+"Make the checks required" are required.
 > **2026-11-19:** `Supabase Preview` currently reports "skipped" on every pull request, which counts as passing. It validates nothing until **Automatic branching** is turned on in the Supabase GitHub integration. Requiring it is harmless; do not rely on it.
 
 A third check, **`Supabase Preview`**, is reported by the Supabase GitHub integration, not
@@ -63,6 +101,11 @@ Until this is set, the workflow still runs on PRs but merge is not blocked by Gi
 
 - Only require checks that always report. Do not put a path filter back on the workflow while its jobs are required.
 - Do **not** require Playwright (`pnpm test:browser`) or the full dashboard run in this gate — those are slower / optional.
+- Do **not** require `concurrency (postgres 17)` yet (see above).
+- The phone viewport (`pnpm test:browser:phone`, Playwright project `phone`, 390×844,
+  touch) is not in CI and not in `pnpm test:browser`: on 2026-12-01 it had 16 failures,
+  9 passes and 8 not run on today's screens (UX follow-ups; see the WS-7 report). Add it
+  to CI as non-required once the four-role `wf6` e2e lands (plan §18.5).
 - R6 notification todos stay as `test.todo` until **WS-L**; they must not fail CI.
 - Action versions are pinned by commit SHA in the workflow (not floating `@v4` tags alone).
 - Related Auth owner click (leaked-password + min length): [`docs/ops/auth-password-policy.md`](./auth-password-policy.md).
