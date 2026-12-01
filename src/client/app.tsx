@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { reportLocation } from "@clawnify/app/client";
 import { useAppState } from "./hooks/use-app-state";
 import { useAuth } from "./hooks/use-auth";
 import { useRouter, type Route } from "./hooks/use-router";
 import { AppContext } from "./context";
+import { ViewerScopeContext } from "./hooks/use-viewer-scope";
 import { ErrorBanner } from "./components/error-banner";
 import { NoticeBanner } from "./components/notice-banner";
 import { MAIN_CONTENT_ID } from "./lib/focus-return";
@@ -142,6 +143,13 @@ export function App() {
           tenantId: auth.gate.role.tenant_id ?? null,
         }
       : { userId: null, staffId: null, tenantId: null };
+  // Keys per-person, per-role UI preferences (collapsed home sections).
+  const viewerUserId = auth.gate.state === "ready" ? auth.gate.user.id : null;
+  const viewerRole = auth.gate.state === "ready" ? auth.gate.role.role : null;
+  const viewerScope = useMemo(
+    () => (viewerUserId && viewerRole ? { userId: viewerUserId, role: viewerRole } : null),
+    [viewerUserId, viewerRole],
+  );
   const { path, search, route, navigate, replace } = useRouter();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifUnread, setNotifUnread] = useState(false);
@@ -652,6 +660,7 @@ export function App() {
 
   return withStagingChrome(
     <AppContext.Provider value={state}>
+      <ViewerScopeContext.Provider value={viewerScope}>
       <ShellChromeProvider value={chrome}>
         <a
           href={`#${MAIN_CONTENT_ID}`}
@@ -700,6 +709,7 @@ export function App() {
           <NoticeBanner />
         </div>
       </ShellChromeProvider>
+      </ViewerScopeContext.Provider>
     </AppContext.Provider>,
   );
 }
