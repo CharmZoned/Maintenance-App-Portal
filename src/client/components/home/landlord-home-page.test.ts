@@ -436,25 +436,22 @@ describe("LandlordHomePage states", () => {
   });
 
   it("shows the portfolio error copy and a retry", () => {
-    // LandlordHomePage uses wall-clock `new Date()` (no injected now).
-    const liveMonthYear = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
     const html = visibleText(renderPage({ loading: false, error: "offline", properties: [] }));
     expect(html).toContain(
       "We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher.",
     );
     expect(html).toContain("Retry");
-    expect(html).toContain(liveMonthYear);
+    expect(html).toContain(monthYear);
     expect(html).not.toContain("No properties are linked");
   });
 
   it("shows the empty portfolio copy without a report action", () => {
-    const liveMonthYear = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
     const html = visibleText(renderPage({ loading: false, error: null, properties: [] }));
     expect(html).toContain("No properties are linked to your account yet.");
     expect(html).toContain(
       "Landlord Gopher links your properties once your management agreement is set up. Message us and we'll get you connected.",
     );
-    expect(html).toContain(`No properties linked yet · ${liveMonthYear}`);
+    expect(html).toContain(`No properties linked yet · ${monthYear}`);
     expect(html).not.toContain("Report an issue");
   });
 });
