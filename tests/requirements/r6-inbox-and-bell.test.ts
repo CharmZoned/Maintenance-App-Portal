@@ -90,11 +90,15 @@ describe("[R6] Inbox read state for tenants, landlords and technicians", () => {
     expect((await loadInbox(sam)).find((c) => c.key === key)?.unread).toBe(false);
   });
 
-  test("a landlord's inbox is their office thread only", async () => {
+  test("a landlord's inbox includes their office thread and owned-property request threads", async () => {
     await signInApp("landlord");
     const lena = await viewerFor("landlord");
     const inbox = await loadInbox(lena);
-    expect(inbox.every((c) => c.kind === "office" && c.threadUserId === lena.userId)).toBe(true);
+    expect(inbox.some((c) => c.kind === "office" && c.threadUserId === lena.userId)).toBe(true);
+    expect(inbox.every((c) => c.kind === "office" || c.kind === "request")).toBe(true);
+    // Owned Maple Court request with messages — not any arbitrary request row.
+    expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.inProgress.id)).toBe(true);
+    expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.otherProperty.id)).toBe(false);
   });
 });
 

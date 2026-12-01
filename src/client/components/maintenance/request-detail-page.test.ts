@@ -187,14 +187,15 @@ describe("one request page for every role", () => {
     expect(started).toBeGreaterThan(message);
   });
 
-  it("landlord: Emergency everywhere, status events only, no composer or actions", () => {
-    const html = render({ role: "landlord", order: order({ priority: "urgent" }) });
+  it("landlord: Emergency everywhere, tenant_visible thread + composer, no actions", () => {
+    const html = render({ role: "landlord", order: order({ priority: "urgent" }), onSend: () => undefined });
     expect(html).toContain("Emergency");
     expect(html).not.toContain("Urgent");
-    expect(html).not.toContain("The drip is getting worse.");
+    expect(html).toContain("The drip is getting worse.");
     expect(html).not.toContain("Office only: waiting on the owner.");
-    expect(html).not.toContain("<textarea");
-    expect(html).not.toContain(">Send<");
+    expect(html).toContain('aria-label="Message"');
+    expect(html).toContain(">Send<");
+    expect(html).not.toContain("Internal only");
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain('type="file"');
     // In progress: the landlord price is still an estimate, so no cost is shown.

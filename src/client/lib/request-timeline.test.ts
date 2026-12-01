@@ -46,7 +46,7 @@ function msg(
   id: number,
   at: string,
   body: string,
-  author: { role: string; staff?: number; tenant?: number },
+  author: { role: string; staff?: number; tenant?: number; user?: string },
   visibility: MaintenanceComment["visibility"] = "tenant_visible",
 ): MaintenanceComment {
   return {
@@ -57,6 +57,7 @@ function msg(
     author_role: author.role,
     author_staff_id: author.staff ?? null,
     author_tenant_id: author.tenant ?? null,
+    author_user_id: author.user ?? null,
     created_at: at,
   };
 }
@@ -275,13 +276,42 @@ describe("people, role tags and visibility", () => {
     expect(entries[2].actor).toMatchObject({ name: "Landlord Gopher", role: "Landlord Gopher" });
   });
 
-  it("landlords get status events only", () => {
+  it("landlords get tenant_visible messages and status events, never internals", () => {
     const history = [
       ev("Open", "Open", "2026-11-14T10:00:00Z", "admin", "Offered to workers", 200),
       ev("Scheduled", "In Progress", "2026-11-17T08:00:00Z", "maintenance", null, 201),
     ];
     const entries = buildTimeline(wo(), history, comments, people, "landlord", opts);
-    expect(entries.map((e) => e.key)).toEqual(["reported", "status-201"]);
+    expect(entries.map((e) => e.key)).toEqual(["reported", "message-2", "message-3", "status-201"]);
+    expect(entries.some((e) => e.internal)).toBe(false);
+    expect(entries.find((e) => e.key === "message-3")?.actor).toMatchObject({
+      name: "Landlord Gopher",
+      role: "Landlord Gopher",
+    });
+  });
+
+  it("landlords read their own comments as You", () => {
+    const mine = msg(4, "2026-11-15T12:00:00Z", "Please keep me posted.", {
+      role: "landlord",
+      user: "landlord-user-1",
+    });
+    const entries = buildTimeline(
+      wo(),
+      [],
+      [mine],
+      {
+        ...people,
+        viewerUserId: "landlord-user-1",
+        nameForUserId: (id) => (id === "landlord-user-1" ? "Lena Owner" : null),
+      },
+      "landlord",
+      opts,
+    );
+    expect(entries.find((e) => e.key === "message-4")?.actor).toMatchObject({
+      name: "You",
+      role: "Landlord",
+      initials: "LO",
+    });
   });
 
   it("falls back to role phrases, never ids", () => {

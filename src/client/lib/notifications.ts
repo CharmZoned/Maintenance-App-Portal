@@ -151,6 +151,18 @@ function messageItem(
       const mine = request?.assigned_staff_id != null && request.assigned_staff_id === viewer.staffId;
       return { ...base, sentence: `${who} wrote on ${mine ? "your job " : ""}${title}` };
     }
+    case "landlord": {
+      // Same office label tenants see — admin authors read as Landlord Gopher.
+      const who =
+        author === "admin"
+          ? "Landlord Gopher"
+          : author === "tenant"
+            ? "The tenant"
+            : author === "maintenance"
+              ? "The technician"
+              : "Someone";
+      return { ...base, sentence: `${who} wrote on ${title}` };
+    }
     default: {
       const who = author === "tenant" ? "The tenant" : author === "maintenance" ? "The technician" : "Someone";
       return { ...base, sentence: `${who} wrote on ${title}` };

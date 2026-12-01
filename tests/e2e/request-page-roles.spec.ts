@@ -1,7 +1,7 @@
 /**
  * The one request page (/maintenance/:id), per role, on the demo world.
  *
- *   Landlord: same page, "Emergency" everywhere, status events only, no composer.
+ *   Landlord: same page, "Emergency" everywhere, tenant_visible thread + composer.
  *   Worker:   a pooled job opens with its address. Self-claim off (launch): read
  *             only, no Accept job. Self-claim on: an Accept job button.
  *   Worker:   a job they may not see is "isn't available" with a way back to My jobs.
@@ -50,7 +50,7 @@ test.describe("Request page · per role", () => {
     await expect(page.getByRole("heading", { name: EMERGENCY })).toBeVisible();
     await expect(page.getByText("Emergency").first()).toBeVisible();
     await expect(page.getByText("Urgent")).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "Message" }), "no landlord messaging (SOW)").toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByText("Landlord conversation")).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Actions" })).toHaveCount(0);
   });

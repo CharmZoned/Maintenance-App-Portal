@@ -199,9 +199,10 @@ Internal staff notes for a work order (WS-E). PK `maintenance_request_id` → `M
 
 Property (and optional unit) file metadata. Visibility CHECK: `tenant | staff | landlord` (default `staff`). Path shape `{property_id}/{filename}`.  
 **LD-29:** `category` CHECK `lease|addendum|notice|other` (default `other`) for tenant portal chips.  
-**LD-30:** `submit_tenant_property_document` RPC — tenant metadata-first upload forced to `visibility=tenant` on own unit; storage INSERT allows uploader JWT when row exists.
+**LD-30:** `submit_tenant_property_document` RPC — tenant metadata-first upload forced to `visibility=tenant` on own unit; storage INSERT allows uploader JWT when row exists.  
+**LP-B2:** `submit_landlord_property_document` RPC — landlord metadata-first share on owned property/unit with `visibility` `landlord`|`tenant` only; storage INSERT + own-row DELETE for the uploader JWT. Admin/tenant ACL unchanged.
 
-**Phase 5:** Admin-only visibility mark (trigger + INSERT/UPDATE policies; tenant self-upload exception for `visibility=tenant`). Hierarchical SELECT via `private.can_select_property_document`. Staff/admin manage via `private.can_manage_property_documents`. FORCE RLS. Storage bucket `property-documents` (private, 20 MB). `unit_id` ON DELETE CASCADE (unit-scoped docs must not widen ACL via SET NULL).
+**Phase 5:** Admin-only visibility mark (trigger + INSERT/UPDATE policies; tenant self-upload exception for `visibility=tenant`; landlord share exception for `landlord`|`tenant`). Hierarchical SELECT via `private.can_select_property_document`. Staff/admin manage via `private.can_manage_property_documents`. FORCE RLS. Storage bucket `property-documents` (private, 20 MB). `unit_id` ON DELETE CASCADE (unit-scoped docs must not widen ACL via SET NULL).
 
 ### `PaymentIntents` / `PaymentProcessorEvents` / `PropertyZelleInstructions` / `PaymentReceipts`
 
@@ -241,6 +242,7 @@ Website contact form (`uuid` id). RLS on, **no policies** — intentional so onl
 | `public.initiate_tenant_payment(...)` | LD-27: tenant creates PaymentIntent; does not post Payments |
 | `public.report_zelle_sent` / `confirm_zelle_payment` | LD-27: tenant awaiting-verification → admin settle |
 | `public.submit_tenant_property_document(...)` | LD-30: tenant document metadata insert |
+| `public.submit_landlord_property_document(...)` | LP-B2: landlord document metadata insert (owned property; landlord\|tenant visibility) |
 
 **Realtime (LD-30 + worker pool):** `supabase_realtime` publishes `MaintenanceRequests`, `MaintenanceRequestComments`, and `OfficeMessages`.
 
@@ -251,7 +253,7 @@ Website contact form (`uuid` id). RLS on, **no policies** — intentional so onl
 | Bucket | Public | Limit | Notes |
 |--------|--------|-------|-------|
 | `maintenance-photos` | private | 10 MB | Path prefix = request id; policies mirror maintenance ACL |
-| `property-documents` | private | 20 MB | Path prefix = property id; SELECT via document row + visibility ACL; INSERT/UPDATE/DELETE require existing `PropertyDocuments.storage_path` (WS-E; upload inserts metadata first); tenant uploader allowed for own tenant-visible rows |
+| `property-documents` | private | 20 MB | Path prefix = property id; SELECT via document row + visibility ACL; INSERT/UPDATE/DELETE require existing `PropertyDocuments.storage_path` (WS-E; upload inserts metadata first); tenant uploader allowed for own tenant-visible rows; landlord uploader allowed for own landlord\|tenant rows (LP-B2) |
 | `payment-receipts` | private | 10 MB | Path `receipts/{payment_id}/…`; SELECT via payment lease ACL; staff/admin insert after metadata row |
 
 ---

@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
 import type { AppStateValue } from "@/hooks/use-app-state";
+import { workOrderThreadTitle } from "@/lib/messages";
 import { formatMoney } from "@/lib/utils";
 import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 import {
@@ -141,7 +142,22 @@ function renderReady(
   );
 }
 
+/**
+ * The page reads the real clock (`new Date()`), so pin it to `now` while rendering.
+ * Without this the month in the subtitle follows today's date and the
+ * `monthYear` assertions fail once the calendar leaves November 2026.
+ */
 function renderPage(state: Partial<AppStateValue>) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    return renderPageAtCurrentTime(state);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+function renderPageAtCurrentTime(state: Partial<AppStateValue>) {
   return renderToStaticMarkup(
     createElement(AppContext.Provider, {
       value: state as AppStateValue,
@@ -471,12 +487,20 @@ describe("LandlordHomePage states", () => {
 });
 
 describe("landlord home review fixes", () => {
-  it("shows the owner's office conversation with the shared unread count — not request rows", () => {
+  it("shows office + request threads with the shared unread count, rolled onto properties", () => {
+    const boiler = order({
+      id: 4,
+      title: "Boiler",
+      status: "open" as const,
+      created_at: "2026-11-04T08:00:00",
+      property_id: 1,
+      request_number: "MR-000004",
+    });
     const base = {
       now,
       name: "Lena",
       properties: [maple],
-      orders: [order({ id: 4, title: "Open request", status: "open" as const, created_at: "2026-11-04T08:00:00", property_id: 1 })],
+      orders: [boiler],
       charges: [],
       leases: [],
       units: [],
@@ -502,19 +526,51 @@ describe("landlord home review fixes", () => {
           },
           unread: true,
         },
+        {
+          key: "wo:4",
+          kind: "request",
+          requestId: 4,
+          last: {
+            at: "2026-11-16T09:00:00Z",
+            body: "The drip is worse.",
+            authorRole: "tenant",
+            authorUserId: "u-tina",
+            authorTenantId: 1,
+            authorStaffId: null,
+          },
+          unread: true,
+        },
       ],
     });
     expect(unread.messages.unavailable).toBe(false);
-    expect(unread.messages.unread).toBe(1);
+    expect(unread.messages.unread).toBe(2);
     expect(unread.messages.threads).toMatchObject([
-      { id: "office:u-lena", name: "Landlord Gopher office", preview: "Landlord Gopher: It was $120.", unread: true },
+      {
+        id: "wo:4",
+        name: workOrderThreadTitle(boiler),
+        icon: "wrench",
+        unread: true,
+      },
+      {
+        id: "office:u-lena",
+        name: "Landlord Gopher office",
+        preview: "Landlord Gopher: It was $120.",
+        icon: "user",
+        unread: true,
+      },
     ]);
-    // No per-property message counts: an owner's one conversation is with the office.
-    expect(unread.properties.every((property) => property.unread === 0)).toBe(true);
+    expect(unread.messages.threads[0]?.name).toBe("MR-000004 · Boiler");
+    // Unread request threads roll up onto the owning property card.
+    expect(unread.properties).toMatchObject([{ id: 1, unread: 1 }]);
 
     const empty = buildReadyHome({ ...base, inbox: [] });
     expect(empty.messages.unread).toBe(0);
-    expect(empty.messages.threads).toMatchObject([{ id: "office:u-lena", time: "", unread: false }]);
+    // Open silent requests still list (same as Messages), with the work-order title.
+    expect(empty.messages.threads).toMatchObject([
+      { id: "office:u-lena", time: "", icon: "user", unread: false },
+      { id: "wo:4", name: workOrderThreadTitle(boiler), icon: "wrench", unread: false },
+    ]);
+    expect(empty.properties.every((property) => property.unread === 0)).toBe(true);
   });
 
   it("treats a failed request load as unavailable instead of an empty inbox", () => {

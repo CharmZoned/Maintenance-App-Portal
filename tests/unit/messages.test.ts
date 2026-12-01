@@ -156,13 +156,13 @@ describe("portalInboxThreads — tenant, landlord and technician inbox", () => {
     expect(threads.find((t) => t.id === "wo:40")).toMatchObject({ unread: true, title: "Request 40" });
   });
 
-  it("gives landlords their office thread only", () => {
+  it("gives landlords their office thread and request conversations", () => {
     const threads = portalInboxThreads({
       viewer: { role: "landlord", userId: "u-lena" },
       workOrders: [wo({ id: 2, title: "Boiler" })],
       inbox: [requestConversation(2, last({ at: "2026-11-14T12:00:00.000Z" }), true)],
     });
-    expect(threads.map((t) => t.id)).toEqual(["office:u-lena"]);
+    expect(threads.map((t) => t.id)).toEqual(["wo:2", "office:u-lena"]);
   });
 });
 
@@ -190,12 +190,25 @@ describe("resolvePortalMessagesLink", () => {
     });
   });
 
-  it("sends landlords' request links to the request page", () => {
+  it("opens landlords' request links in Messages when listed, else unavailable", () => {
     const lena = { role: "landlord" as const, userId: "u-lena" };
     const own = portalInboxThreads({ viewer: lena, workOrders: [], inbox: [] });
-    expect(resolvePortalMessagesLink("?thread=wo:9", own, lena)).toEqual({ kind: "redirect", to: "/maintenance/9" });
-    expect(resolvePortalMessagesLink("?request=9", own, lena)).toEqual({ kind: "redirect", to: "/maintenance/9" });
+    expect(resolvePortalMessagesLink("?thread=wo:9", own, lena)).toEqual({ kind: "unavailable" });
+    expect(resolvePortalMessagesLink("?request=9", own, lena)).toEqual({ kind: "unavailable" });
     expect(resolvePortalMessagesLink("?thread=office:u-lena", own, lena)).toMatchObject({ kind: "open" });
+
+    const withRequest = portalInboxThreads({
+      viewer: lena,
+      workOrders: [wo({ id: 9, title: "Leak" })],
+      inbox: [
+        requestConversation(9, last({ at: "2026-11-15T12:00:00.000Z", body: "Hi", authorRole: "tenant", authorUserId: "u-tina", authorTenantId: 1 })),
+      ],
+    });
+    expect(resolvePortalMessagesLink("?request=9", withRequest, lena)).toEqual({
+      kind: "open",
+      threadId: "wo:9",
+      draft: null,
+    });
   });
 });
 

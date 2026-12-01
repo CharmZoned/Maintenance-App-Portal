@@ -770,6 +770,44 @@ describe("[R4] Maintenance requests", () => {
       await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
     });
 
+    test("a landlord replies on an owned-property request", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
+      const comment = await data.addMaintenanceComment(id, "Thanks — please keep me posted.");
+      expect(comment).toMatchObject({
+        visibility: "tenant_visible",
+        author_role: "landlord",
+        author_user_id: world.users.landlord.id,
+      });
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
+
+      await signInApp("tenant");
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
+    });
+
+    test("a landlord cannot post an internal note", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
+      await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
+    });
+
+    test("a landlord cannot comment on a request for a property they do not own", async () => {
+      const [row] = await sql<{ id: number }>(
+        `insert into public."MaintenanceRequests"
+           (title, description, category, unit_id, property_id, submitted_by_tenant_id)
+         values ('Not yours', 'Seeded on Birch House', 'General repair', $1, $2, $3) returning id`,
+        [world.units.other.id, world.otherProperty.id, world.tenants.tenant.id],
+      );
+      const foreignId = Number(row.id);
+      await signInApp("landlord");
+      await expect(data.addMaintenanceComment(foreignId, "Should not land.")).rejects.toThrow();
+      expect(await data.listMaintenanceComments(foreignId)).toEqual([]);
+    });
+
     test("a comment cannot be posted under someone else's name", async () => {
       const id = await seedRequest();
       const client = await clientFor("tenant");

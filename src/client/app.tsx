@@ -482,7 +482,12 @@ export function App() {
               <LandlordReportIssuePage search={search} navigate={navigate} />
             )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} viewerUserId={viewerIds.userId} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerUserId={viewerIds.userId}
+                viewerDisplayName={displayName}
+              />
             )}
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />
