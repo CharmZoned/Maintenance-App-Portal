@@ -194,8 +194,8 @@ describe("buildInbox", () => {
       expect(requestReadThreadsFor("landlord")).toEqual(["shared"]);
     });
 
-    it("landlords have no request conversations", () => {
-      expect(hasRequestConversations("landlord")).toBe(false);
+    it("portal roles include request conversations", () => {
+      expect(hasRequestConversations("landlord")).toBe(true);
       expect(hasRequestConversations("tenant")).toBe(true);
       expect(hasRequestConversations("maintenance")).toBe(true);
     });

@@ -62,9 +62,9 @@ import {
  * TODO(data-gap): no support-contact record and no property photo column.
  * TODO(data-gap): no document-share event for this read-only role, so the
  * success banner (document shared) has nothing live to show.
- * Messages: the owner's conversations are their office thread (request
- * messaging with owners is out of scope), read with the shared inbox rule —
- * so this card, the Messages badge and the Messages page show one number.
+ * Messages: office thread plus request conversations, read with the shared
+ * inbox rule — so this card, the Messages badge and the Messages page show
+ * one number.
  */
 
 const LEASE_SOON_DAYS = 60;
@@ -239,6 +239,21 @@ export function buildReadyHome(input: {
     names.length <= 2 ? names.join(" · ") : `${names.slice(0, 2).join(" · ")} · +${names.length - 2}`;
 
   const lateByProperty = lateCounts(charges ?? [], input.now);
+  // Unread request threads roll up onto the owning property (same inbox rule).
+  const unreadByProperty = new Map<number, number>();
+  if (orders != null && input.inbox) {
+    const propertyByRequest = new Map(
+      orders
+        .filter((order) => order.property_id != null)
+        .map((order) => [order.id, order.property_id as number]),
+    );
+    for (const conversation of input.inbox) {
+      if (conversation.kind !== "request" || !conversation.unread) continue;
+      const propertyId = propertyByRequest.get(conversation.requestId);
+      if (propertyId == null) continue;
+      unreadByProperty.set(propertyId, (unreadByProperty.get(propertyId) ?? 0) + 1);
+    }
+  }
 
   return {
     greeting: greetingTitle(input.now, input.name),
@@ -288,8 +303,7 @@ export function buildReadyHome(input: {
       propertyCard(property, {
         open: (orders ?? []).filter((order) => order.property_id === property.id && isOpenRequest(order)).length,
         late: lateByProperty.get(property.id) ?? 0,
-        // Owners have no per-property conversations (their one thread is with the office).
-        unread: 0,
+        unread: unreadByProperty.get(property.id) ?? 0,
         ordersKnown: orders != null,
         chargesKnown: charges != null,
       }),

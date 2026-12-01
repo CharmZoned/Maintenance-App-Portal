@@ -457,7 +457,7 @@ describe("LandlordHomePage states", () => {
 });
 
 describe("landlord home review fixes", () => {
-  it("shows the owner's office conversation with the shared unread count — not request rows", () => {
+  it("shows office + request threads with the shared unread count, rolled onto properties", () => {
     const base = {
       now,
       name: "Lena",
@@ -488,19 +488,35 @@ describe("landlord home review fixes", () => {
           },
           unread: true,
         },
+        {
+          key: "wo:4",
+          kind: "request",
+          requestId: 4,
+          last: {
+            at: "2026-11-16T09:00:00Z",
+            body: "The drip is worse.",
+            authorRole: "tenant",
+            authorUserId: "u-tina",
+            authorTenantId: 1,
+            authorStaffId: null,
+          },
+          unread: true,
+        },
       ],
     });
     expect(unread.messages.unavailable).toBe(false);
-    expect(unread.messages.unread).toBe(1);
+    expect(unread.messages.unread).toBe(2);
     expect(unread.messages.threads).toMatchObject([
+      { id: "wo:4", unread: true },
       { id: "office:u-lena", name: "Landlord Gopher office", preview: "Landlord Gopher: It was $120.", unread: true },
     ]);
-    // No per-property message counts: an owner's one conversation is with the office.
-    expect(unread.properties.every((property) => property.unread === 0)).toBe(true);
+    // Unread request threads roll up onto the owning property card.
+    expect(unread.properties).toMatchObject([{ id: 1, unread: 1 }]);
 
     const empty = buildReadyHome({ ...base, inbox: [] });
     expect(empty.messages.unread).toBe(0);
     expect(empty.messages.threads).toMatchObject([{ id: "office:u-lena", time: "", unread: false }]);
+    expect(empty.properties.every((property) => property.unread === 0)).toBe(true);
   });
 
   it("treats a failed request load as unavailable instead of an empty inbox", () => {

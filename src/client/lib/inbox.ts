@@ -283,11 +283,11 @@ export function loadAdminInbox(): Promise<InboxConversation[]> {
 }
 
 /**
- * Request threads in Messages. Landlords still use the request-detail timeline
- * for that conversation (D5); inbox listing of those threads is a separate
- * Messages unlock (D3) and stays off here.
+ * Portal Messages inboxes (tenant / landlord / technician) include request
+ * threads alongside the office DM. Admin uses a separate office inbox loader.
+ * D5 already unlocked the request-detail conversation; D3 lists those threads here.
  */
-export const hasRequestConversations = (role: AppRole) => role !== "landlord";
+export const hasRequestConversations = (_role: AppRole) => true;
 
 /**
  * `withBodies: false` reads the same rows without message text — enough for

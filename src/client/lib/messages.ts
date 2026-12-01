@@ -194,9 +194,6 @@ export function threadsFromWorkOrders(
  * threads they take part in, from the shared inbox rule (lib/inbox.ts) — so
  * the header count equals the nav badge, the bell and the landlord Home card.
  *
- * - Landlords get no request threads here (D5 conversation is on request
- *   detail; D3 Messages listing is separate); their request links open the
- *   request page instead.
  * - A request with messages is always listed. One with none is listed only
  *   while it is open (somewhere to start talking); closed and silent ones are
  *   left out, so finished work does not crowd the inbox.
@@ -409,8 +406,7 @@ export function resolveStaffMessagesDeepLink(
  * What a `/messages` URL asks a tenant, landlord or technician inbox to do.
  *   - open        — select `threadId`; `draft` is the office-message helper's
  *                   prefilled text (`officeMessageHref`), applied once
- *   - redirect    — when a role has no request conversations, request links
- *                   go to the request page (landlords today)
+ *   - redirect    — reserved when a role has no request conversations
  *   - unavailable — the link names a conversation this user cannot open (not
  *                   theirs, not visible, or malformed): say so, never fake one
  *   - none        — no conversation named
