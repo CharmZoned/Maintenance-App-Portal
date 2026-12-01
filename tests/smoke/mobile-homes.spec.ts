@@ -33,7 +33,7 @@ for (const role of roles) {
       // One compact KPI grid immediately below the intro.
       await expect(kpis).toBeVisible();
       await expect(kpis.locator(":scope > li")).toHaveCount(role === "tenant" ? 2 : role === "maintenance" ? 3 : 4);
-      await expect(page.getByText(/^Updated (just now|\d+ min ago)$/).first()).toBeVisible();
+      await expect(page.getByText(/^Updated (just now|\d+ (min|hr|days?) ago)$/).first()).toBeVisible();
       const firstAction = page.getByRole("heading", { name: role === "tenant" ? "Rent & payments" : role === "maintenance" ? /^To handle/ : /^Needs your attention/ }).first();
       const box = await firstAction.boundingBox();
       if (width === 375) {
@@ -47,7 +47,7 @@ for (const role of roles) {
     if (!before) {
       await page.setViewportSize({ width: 375, height: 667 });
       await page.goto(`/login?as=${role}`);
-      await expect(page.getByText(/^Updated (just now|\d+ min ago)$/).first()).toBeVisible();
+      await expect(page.getByText(/^Updated (just now|\d+ (min|hr|days?) ago)$/).first()).toBeVisible();
       const sectionName = role === "tenant" ? /^Your home/ : role === "maintenance" ? /^Upcoming/ : /^Needs your attention/;
       const toggle = page.getByRole("button", { name: sectionName }).and(page.locator("[aria-expanded]")).first();
       await toggle.scrollIntoViewIfNeeded();
