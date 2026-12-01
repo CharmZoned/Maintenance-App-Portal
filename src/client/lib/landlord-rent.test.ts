@@ -453,3 +453,69 @@ describe("landlord rent view models", () => {
     expect(paymentHistoryScreenState({ loading: false, error: null, missing: false, hasModel: true })).toBe("ready");
   });
 });
+
+describe("money totals add up in cents (D8)", () => {
+  const tenCents = (id: number) =>
+    charge({ id, lease_id: id, tenant_id: id, amount: 0.1, amount_paid: 0, status: "open", due_date: "2026-11-20" });
+
+  it("rent roll: 0.10 + 0.20 is $0.30, and cents are not rounded away", () => {
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [
+        charge({ id: 1, amount: 0.1, amount_paid: 0.1, status: "paid", tenant_id: 1 }),
+        charge({ id: 2, amount: 0.2, amount_paid: 0.2, status: "paid", tenant_id: 2 }),
+        charge({ id: 3, amount: 1450.5, amount_paid: 725.25, status: "partial", due_date: "2026-11-20", tenant_id: 3 }),
+      ],
+      paymentsByCharge: new Map(),
+      awaiting: [
+        { id: 1, charge_id: 3, tenant_id: 3, amount: 0.1, method: "zelle", reported_at: "2026-11-10T12:00:00Z", charge: charge({ id: 3 }) },
+        { id: 2, charge_id: 3, tenant_id: 3, amount: 0.2, method: "zelle", reported_at: "2026-11-11T12:00:00Z", charge: charge({ id: 3 }) },
+      ],
+      period: "2026-11",
+    });
+    expect(model.kpis[0]?.value).toBe("$1,450.80");
+    expect(model.kpis[1]?.value).toBe("$725.55");
+    expect(model.kpis[2]?.value).toBe("$725.25");
+    expect(model.kpis[3]?.value).toBe("$0.30");
+  });
+
+  it("rent roll: a thousand ten-cent charges total exactly $100", () => {
+    const charges = Array.from({ length: 1000 }, (_, i) => tenCents(1000 + i));
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges,
+      paymentsByCharge: new Map(),
+      awaiting: [],
+      period: "2026-11",
+    });
+    expect(model.kpis[0]?.value).toBe("$100");
+    expect(model.kpis[2]?.value).toBe("$100");
+  });
+
+  it("payment history: balance and paid this month are exact, large totals included", () => {
+    const history = buildLandlordPaymentHistoryModel({
+      now,
+      tenantName: "Tina Renter",
+      unitLabel: "1A",
+      propertyName: "Maple Court",
+      lease: null,
+      charges: [
+        charge({ id: 1, amount: 0.3, amount_paid: 0.1, status: "partial", due_date: "2026-11-20" }),
+        charge({ id: 2, amount: 0.3, amount_paid: 0.2, status: "partial", due_date: "2026-11-20" }),
+        charge({ id: 3, amount: 9_999_999.99, amount_paid: 9_999_999.99, status: "paid" }),
+      ],
+      paymentsByCharge: new Map(),
+      awaiting: [
+        { id: 1, charge_id: 1, tenant_id: 5, amount: 0.1, method: "zelle", reported_at: "2026-11-10T12:00:00Z", charge: charge({ id: 1 }) },
+        { id: 2, charge_id: 2, tenant_id: 5, amount: 0.2, method: "zelle", reported_at: "2026-11-11T12:00:00Z", charge: charge({ id: 2 }) },
+      ],
+    });
+    expect(history.kpis[0]?.value).toBe("$0.30");
+    expect(history.kpis[1]?.value).toBe("$10,000,000.29");
+    expect(history.kpis[2]?.value).toBe("$0.30");
+  });
+});

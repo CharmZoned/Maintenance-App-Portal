@@ -2,6 +2,7 @@ import {
   PAYMENTS_AWAITING_VERIFICATION_LIMIT,
   type PaymentAwaitingVerification,
 } from "@/lib/data";
+import { centsToDollars, formatCents, sumCents, toCents } from "@/lib/money";
 import { daysBetween, formatMoney, formatPeriod, toIsoDate } from "@/lib/utils";
 import type { Lease, Payment, Property, RentCharge, Unit } from "@/types";
 
@@ -313,13 +314,14 @@ export function buildLandlordPaymentHistoryModel(input: {
   const currency = input.currency ?? "USD";
   const period = toIsoDate(now).slice(0, 7);
   const monthCharges = input.charges.filter((c) => c.period === period && c.status !== "waived");
-  const outstanding = monthCharges.reduce((sum, c) => sum + Math.max(0, c.amount - c.amount_paid), 0);
-  const paidThisMonth = monthCharges.reduce((sum, c) => sum + c.amount_paid, 0);
+  // Sums in integer cents (D8); dollars again only for display.
+  const outstanding = centsToDollars(sumCents(monthCharges.map(balanceCents)));
+  const paidThisMonth = centsToDollars(sumCents(monthCharges.map((c) => cents(c.amount_paid))));
   const awaiting =
     input.awaiting == null
       ? null
       : input.awaiting.filter((row) => row.charge?.period === period || monthCharges.some((c) => c.id === row.charge_id));
-  const awaitingTotal = (awaiting ?? []).reduce((sum, a) => sum + a.amount, 0);
+  const awaitingTotal = sumDollars((awaiting ?? []).map((a) => a.amount));
   const nextDue = nextRentDue(input.charges, input.lease, now);
 
   const paidUp = outstanding <= 0 && monthCharges.length > 0;
@@ -344,7 +346,7 @@ export function buildLandlordPaymentHistoryModel(input: {
       .slice()
       .sort((a, b) => (b.paid_at || "").localeCompare(a.paid_at || ""));
     const pending = awaitingByCharge.get(charge.id) ?? null;
-    const remaining = Math.max(0, charge.amount - charge.amount_paid);
+    const remaining = centsToDollars(balanceCents(charge));
     const paidAmount = charge.amount_paid;
     const amountLine =
       payments.length === 0 && !pending
@@ -483,7 +485,7 @@ function buildRowsForUnits(input: {
         unit?.active_tenant_name?.trim() ||
         "—";
       const status = chargeStatusChip(charge, input.now);
-      const remaining = Math.max(0, charge.amount - charge.amount_paid);
+      const remaining = centsToDollars(balanceCents(charge));
       let statusDetail: string | null = null;
       if (status.label.startsWith("Late") && remaining > 0) {
         statusDetail = `${formatMoney(remaining, input.currency)} outstanding`;
@@ -494,7 +496,7 @@ function buildRowsForUnits(input: {
 
       let paidLine = formatMoney(charge.amount_paid, input.currency);
       if (pending.length > 0) {
-        const pendingSum = pending.reduce((s, p) => s + p.amount, 0);
+        const pendingSum = sumDollars(pending.map((p) => p.amount));
         paidLine = `${paidLine} (+ ${formatMoney(pendingSum, input.currency)} awaiting verification)`;
       }
 
@@ -568,11 +570,12 @@ function summarizeCharges(
   let lateDays = 0;
   const today = toIsoDate(now);
 
+  // Accumulate integer cents (D8); converted back to dollars in the return.
   for (const charge of active) {
-    expected += charge.amount;
-    collected += charge.amount_paid;
-    const balance = Math.max(0, charge.amount - charge.amount_paid);
-    outstanding += balance;
+    expected = sumCents([expected, cents(charge.amount)]);
+    collected = sumCents([collected, cents(charge.amount_paid)]);
+    const balance = balanceCents(charge);
+    outstanding = sumCents([outstanding, balance]);
     if (balance <= 0 || charge.status === "paid") paidCount += 1;
     if (isLate(charge, today) && balance > 0) {
       const days = Math.max(1, daysBetween(charge.due_date, today));
@@ -583,7 +586,7 @@ function summarizeCharges(
     }
   }
 
-  const awaitingTotal = awaiting.reduce((sum, a) => sum + a.amount, 0);
+  const awaitingTotal = sumDollars(awaiting.map((a) => a.amount));
   let awaitingCaption: string | null = null;
   if (awaiting[0]) {
     const who = personName(awaiting[0].charge?.tenant_first_name, awaiting[0].charge?.tenant_last_name);
@@ -591,16 +594,16 @@ function summarizeCharges(
   }
 
   return {
-    expected,
-    collected,
-    outstanding,
+    expected: centsToDollars(expected),
+    collected: centsToDollars(collected),
+    outstanding: centsToDollars(outstanding),
     paidCount,
     awaitingTotal,
     outstandingCaption:
       outstanding > 0 && lateUnit
         ? `${lateUnit} · ${plural(lateDays, "day")} late`
         : outstanding > 0
-          ? `${formatMoney(outstanding, currency)} still due`
+          ? `${formatCents(outstanding, currency)} still due`
           : null,
     awaitingCaption,
   };
@@ -753,8 +756,29 @@ function weekdayLong(iso: string): string {
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+/**
+ * Payment history is a ledger: its amounts always show two decimals so the
+ * column lines up ("$1,200.00"). The one sanctioned exception to formatMoney's
+ * whole-dollar rule (see utils.ts); amounts are still rounded to the cent first.
+ */
 function formatMoneyExact(n: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 2 }).format(n);
+  const c = toCents(n);
+  return c === null ? "—" : formatCents(c, currency, { alwaysShowCents: true });
+}
+
+/** A stored dollar amount as integer cents; a missing or unreadable amount counts as 0. */
+function cents(n: number | string | null | undefined): number {
+  return toCents(n) ?? 0;
+}
+
+/** What is still owed on a charge, in cents (never negative). */
+function balanceCents(charge: Pick<RentCharge, "amount" | "amount_paid">): number {
+  return Math.max(0, cents(charge.amount) - cents(charge.amount_paid));
+}
+
+/** Sum dollar amounts exactly (via integer cents) and return dollars. */
+function sumDollars(amounts: readonly (number | string | null | undefined)[]): number {
+  return centsToDollars(sumCents(amounts.map(cents)));
 }
 
 function nextRentDue(charges: RentCharge[], lease: Lease | null, now: Date): string | null {
