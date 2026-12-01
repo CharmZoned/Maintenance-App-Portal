@@ -38,7 +38,7 @@ The portal already has the skeleton of this workflow. The problem is that the mo
 3. **Integer cents (`bigint`) and basis points (`int`).** One canonical SQL pricing function does a single half-up rounding step. The TypeScript mirror is only for live preview and is parity-tested against the SQL function.
 4. **Sequential approval.** The landlord sees a price only after the worker accepts it. Phase 2 adds a per-landlord "auto-approve up to $X" limit to win back latency.
 5. **Every workflow write is a SECURITY DEFINER RPC.** Each one takes the expected row version plus an idempotency key and writes one append-only workflow event. That event is the audit trail and also the notification source.
-6. **Fix 10 existing security and integrity defects first ("Wave 0").** Several would become money leaks once prices are versioned.
+6. **Fix the existing security and integrity defects first ("Wave 0": D1–D6, D8, D9).** Several would become money leaks once prices are versioned. D7 is closed by the v2 design itself (§9). D10 is an owner decision.
 
 The plan delivers an **MVP in 4 waves**: hardening, data foundation, workflow and UI, then finance. Email and push, auto-approval limits, Stripe and payouts come later.
 
@@ -93,12 +93,12 @@ The orchestrator verified the top items directly in the migrations.
 
 | # | Defect | Evidence | Why it matters for v2 |
 |---|---|---|---|
-| D1 | The assigned worker (and landlord) can **overwrite or delete any stored photo** on a job, including tenant photos and prior-visit proof. The storage policy checks the request, not the uploader. | `20261114120000_maintenance_photos_storage_path_bind.sql:24-98` | Evidence for disputes and change orders can be destroyed |
+| D1 | The assigned worker can **overwrite or delete any stored photo** on a job, including tenant photos and prior-visit proof. The storage policy checks the request, not the uploader. (The landlord branches in this policy are dead code, because `can_upload_maintenance_photo` excludes landlords; remove them.) | `20261114120000_maintenance_photos_storage_path_bind.sql:24-98` | Evidence for disputes and change orders can be destroyed |
 | D2 | **Workers choose their own `services`**, and `services` decides which pool jobs, worker prices, addresses and photos they can see | `update_staff_profile`, `20261118190000:1000-1040`; `job_available_to_me` `:199-223` | Any worker can see every pooled job and price |
 | D3 | The assigned worker can still write `priority`, `vendor_id`, `property_id`, `started_at`, `closed_at`, `resolution_notes` and `hold_reason`, can **move Closed → In Progress/Open**, and can edit after close | `20261124120000:160-174` (the protected list ends there) | Undermines completion, billing grouping and the audit trail |
-| D4 | Status history and comments are **ON DELETE CASCADE**, and admins can hard-delete requests | `20261113210000:15-16` | Destroys the audit trail |
+| D4 | Status history, comments and photos are **ON DELETE CASCADE**, and admins can hard-delete requests | `20261113210000:15-16`; `20261109204421:127,145` | Destroys the audit trail |
 | D5 | `landlord_owns_request` and the request SELECT policy resolve ownership through `unit_id` only. **Property-level requests are invisible to the landlord.** | `20261118190000:226-239`; `landlord_owns_unit` `20261114233000` | Landlords could not see or approve them |
-| D6 | `internal` comments are visible to **whichever worker is currently assigned**, so after a reassignment worker B reads worker A's thread. Landlord comments go into the shared `tenant_visible` thread. | `20261113241000:366-378`; `20261130120000` | Negotiation text and compensation leak |
+| D6 | The comment SELECT policy lets any maintenance worker with request access read **every non-`tenant_visible` comment**. In practice, `internal` comments reach whichever worker is currently assigned, so after a reassignment worker B reads worker A's thread. Landlord comments go into the shared `tenant_visible` thread. | `20261113241000:55-67`; `20261130120000` | Negotiation text and compensation leak. Any new comment audience would also leak to workers until this policy is rewritten. |
 | D7 | The landlord price is visible the moment it is written and is mutable afterwards. `billed-spend` reads the live value. | `data.ts` `setRequestPrice`; `billed-spend.ts:25-42` | Approvals would bind to a number that can still change |
 | D8 | Money formatting and arithmetic: `formatMoney` drops cents, totals sum floats, and payment amounts are parsed with `parseFloat` | `utils.ts:40-43`, `billed-spend.ts:41`, `payment-dialog.tsx:65` | $240.50 shows as "$241" |
 | D9 | `Payments` has no idempotency key (double-click records a payment twice), and `delete_payment` is a hard delete | `20261113193000` | The finance design copies this pattern |
@@ -119,8 +119,9 @@ Also noted but **out of scope** for this plan (Stripe is on hold): the Stripe we
 ┌───────────────────────┴───────────────────────────────────────────────────────────────┴────────┐
 │ Postgres (SECURITY DEFINER RPCs, search_path '', actor from auth.uid() only)                   │
 │                                                                                                 │
-│  MaintenanceRequests  (operational: work_stage → legacy status; no money)                      │
-│      │ current_price_version_id / approved_price_version_id / is_emergency / row_version       │
+│  MaintenanceRequests  (operational: work_stage + legacy status set together; no money)         │
+│      │ 1:1 MaintenanceRequestWorkflow (ADMIN ONLY: version pointers, emergency scope,          │
+│      │     info_requested_from, approval summary)                                              │
 │      ▼                                                                                          │
 │  MaintenancePriceVersions + PriceLines   (ADMIN ONLY: cost, markup, landlord price, profit)    │
 │      ├─► MaintenanceJobOffers + OfferEvents      (WORKER-scoped: own comp only)                │
@@ -137,13 +138,34 @@ Also noted but **out of scope** for this plan (Stripe is on hold): the Stripe we
 **Architectural rules (shared contracts that no implementation agent may redefine):**
 
 1. **Money confinement.** No money column, and no money-bearing free text, goes on `MaintenanceRequests`, `MaintenanceRequestStatusHistory`, `tenant_visible` comments, `Staff`, or any table published to Realtime.
+   - v2 rows store only **coded** reasons on `MaintenanceRequests`: `hold_kind`, `cancel_code`, and a templated `resolution_notes`. Free text goes in audience-scoped side tables.
+   - Approval state (version pointers, `info_requested_from='landlord'`) also stays off the request row. The tenant must not learn that an owner approval is pending (decision #12).
 2. **RPC-only writes** for every v2 workflow and money table. INSERT/UPDATE/DELETE are revoked from `authenticated`, which covers admins too.
 3. **Actor from session.** RPCs never accept `p_landlord_id` or `p_staff_id` as identity. They use `private.current_*_id()`. Callers that don't own the row get a generic "not found".
-4. **Optimistic concurrency.** `MaintenanceRequests.row_version int` is bumped by a trigger. Every RPC takes `p_expected_version` and raises SQLSTATE `40001` (`superseded`) when it doesn't match. Price, offer and approval RPCs also take the id of the version they act on.
-5. **Idempotency.** Every mutating RPC takes `p_idempotency_key uuid`. `MaintenanceWorkflowEvents.idempotency_key` is UNIQUE; a replay returns the original result.
+4. **Optimistic concurrency.** `MaintenanceRequests.row_version int` is bumped by a trigger.
+   - Every RPC takes `p_expected_version`. On a mismatch it raises `P0001` with HINT `SUPERSEDED`. `40001` is not used, because real serialization failures share that code and should simply be retried.
+   - Price, offer and approval RPCs also take the id of the version they act on.
+5. **Idempotency.** Every mutating RPC takes `p_idempotency_key uuid`.
+   - Keys are stored in `private.rpc_idempotency (actor_user_id, rpc_name, key)`, which is the PK, plus `request_hash`, a **caller-shaped** `response jsonb`, and `created_at`.
+   - The key check runs **first**, before the version check, so a retry after a successful call returns the original response instead of `SUPERSEDED`.
+   - If the same key arrives with a different `request_hash`, the call raises `22023`.
+   - System events (sweeps, reminders) use a separate text `dedupe_key` UNIQUE on `MaintenanceWorkflowEvents`.
 6. **Single pricing function.** Every price is computed by `private.compute_maintenance_price(...)` (§11).
 7. **Immutability.** Price versions, approvals, issued invoices, and ledger and payout rows are never updated in place, except for the status-transition columns, which a state trigger checks. Corrections are new rows: a new version, a reversal or a credit.
-8. **Per-request gating.** `workflow_version smallint` (1 = legacy, 2 = v2). v2 RPCs reject v1 rows, and legacy direct writes are rejected on v2 rows. A server setting, `maintenance_workflow_v2_enabled`, decides which version new requests get. Build-time UI flags only switch screens.
+8. **Per-request gating.** `workflow_version smallint` (1 = legacy, 2 = v2). v2 RPCs reject v1 rows. Legacy direct writes are rejected on v2 rows by four mechanisms:
+   - A check in `protect_maintenance_request` that runs **before** the admin early return (`20261124120000:90`). Unless a v2 `lg.mr_flow` value is set, it denies direct changes to workflow columns on v2 rows, for admins too.
+   - A trigger on both legacy price tables that rejects writes for v2 rows. This also closes D7 for stale cached SPAs.
+   - v2 never sets `offered_at`, so the legacy pool and price visibility paths stay inert.
+   - Table-level `UPDATE` on `MaintenanceRequests` is revoked from `authenticated` and re-granted as a column list that excludes the v2 columns. A column-level REVOKE alone does nothing while a table-level grant exists.
+
+   A server setting, `maintenance_workflow_v2_enabled`, decides which version new requests get. Build-time UI flags only switch screens.
+9. **Flow flags for non-admin RPCs.** SECURITY DEFINER does not change `auth.uid()` or `current_role()`, so the existing triggers still judge the caller's role.
+   - Every v2 RPC sets one transaction-local `lg.mr_flow` value: `v2_accept`, `v2_schedule`, `v2_start`, `v2_hold`, `v2_complete`, `v2_cancel`, `v2_reopen`, and so on.
+   - Both `protect_maintenance_request` **and** `keep_visit_window` (`20261124093000:48-56`, which has no bypass today) shape-check that value, the way they already check `accept`/`release`.
+10. **Status is written explicitly, never derived by a trigger.** Postgres fires `UPDATE OF status` triggers only when `status` is in the statement's SET list. That covers the history logger, `reset_tenant_fix_on_reopen`, and the photo cutoff read by `work_photo_since`.
+    - Every v2 RPC therefore SETs `work_stage` **and** `status`, taking the value from the shared IMMUTABLE function `private.legacy_status_for_stage(stage)`.
+    - A validate-only trigger raises an error on any mismatch.
+    - When the stage changes but `status` does not (e.g. `work_completed → closed`, both `Closed`), the RPC writes the history row explicitly with a system note, so `buildTimeline` still shows the step.
 
 ---
 
@@ -189,7 +211,7 @@ sequenceDiagram
 ```
 
 **Emergency variant [R].**
-- An admin (never the tenant's priority alone) sets `is_emergency` with a reason. The worker may then dispatch and start "make-safe" work before landlord approval, up to an emergency cap (**[D]**, suggested $500).
+- An admin (never the tenant's priority alone) declares an emergency with a reason. This creates an `emergency` price version and an authorization window (`emergency_version_id`, `emergency_until`). The worker may then dispatch and start "make-safe" work before landlord approval, up to an emergency cap (**[D]**, suggested $500).
 - The landlord is notified immediately. The version is marked `emergency_pending_ratification`, and the landlord ratifies or disputes it afterwards.
 - Work beyond the cap or beyond make-safe goes through the normal change-order approval.
 
@@ -210,7 +232,7 @@ sequenceDiagram
 | work_stage | Meaning | Legacy `status` (trigger-maintained) |
 |---|---|---|
 | `submitted` | New, not yet triaged | Open |
-| `reviewing` | Admin triage/pricing/negotiation/approval in flight (`info_requested_from` ∈ tenant/worker/landlord/null) | Open |
+| `reviewing` | Admin triage/pricing/negotiation/approval in flight (who is being asked lives in the admin-only `MaintenanceRequestWorkflow.info_requested_from`) | Open |
 | `authorized` | All required approvals in (or emergency) and a worker is assigned | Open (assigned → UI "Assigned") |
 | `scheduled` | Visit booked (`MaintenanceVisits` row) | Scheduled |
 | `in_progress` | Work under way | In Progress |
@@ -219,7 +241,7 @@ sequenceDiagram
 | `closed` | Admin verified and closed (`admin_closed_at/by`) | Closed |
 | `cancelled` | Cancelled, with reason (and optional fee version) | Closed (`resolution_notes` = cancel reason) |
 
-New values never go into `status`: `mappers.ts:363-374` maps unknown values to `open`, so older clients would silently misrender them. One trigger is the only writer of `status` on v2 rows, and a CHECK enforces the mapping.
+New values never go into `status`: `mappers.ts:363-374` maps unknown values to `open`, so older clients would silently misrender them. Every v2 RPC sets `work_stage` and `status` together from `private.legacy_status_for_stage()`, and a validate-only trigger rejects mismatches (§3 rule 10).
 
 ```mermaid
 stateDiagram-v2
@@ -242,12 +264,21 @@ stateDiagram-v2
   reviewing --> cancelled : admin
   authorized --> cancelled : admin
   scheduled --> cancelled : admin (optional fee version)
+  in_progress --> cancelled : admin (fee/partial-work version)
+  on_hold --> cancelled : admin
+  authorized --> reviewing : reassign / landlord withdraws / re-price
+  scheduled --> reviewing : reassign (worker leaves)
+  in_progress --> reviewing : reassign (worker leaves mid-job; partial-work payout adjustment)
   cancelled --> [*]
   closed --> [*]
 ```
 
 Guards:
-- Hard DB CHECK: `work_stage IN ('scheduled','in_progress') ⇒ approved_price_version_id IS NOT NULL OR is_emergency`. A CHECK applies to admins too, unlike the protect trigger.
+- **Approval backstop.** A constraint trigger runs for **every** role, admins and service role included. It enforces `work_stage IN ('scheduled','in_progress') ⇒` one of:
+  - the admin-only `MaintenanceRequestWorkflow.approved_price_version_id` is not null, **or**
+  - an emergency authorization is active: `emergency_version_id` set and `emergency_until > now()`.
+- Emergency authorization is **scoped** to one version and a time window, so it can't permanently bypass approval for later change orders or reopens.
+- A plain CHECK can't be used, because the pointers live in a side table (rule 1).
 - Workers can never reach `closed`.
 - Reopen after the financial status has passed `invoiced` is admin-only.
 
@@ -258,7 +289,7 @@ Guards:
 | `worker_response` (on `MaintenanceJobOffers`) | `open → accepted | countered | declined | info_requested | withdrawn | expired | superseded` |
 | `landlord_response` (on `LandlordApprovals`) | `not_requested → pending → approved | rejected | info_requested | reconsideration_requested | withdrawn | expired | superseded`, plus `auto_approved_nte` (P2), `emergency_pending_ratification → ratified | disputed`, and `grandfathered` (backfill) |
 
-`MaintenanceRequests` holds only *pointers*: `current_price_version_id` and `approved_price_version_id`. A pointer reveals no amount, and the tenant-facing label is derived as a money-free projection.
+The admin-only 1:1 table `MaintenanceRequestWorkflow` holds the pointers `current_price_version_id` and `approved_price_version_id`. They use composite FKs `(version_id, request_id)`, so a pointer cannot reference another request's version. The tenant-facing label is derived as a money-free projection by `get_request_workflow()`.
 
 **"Material change" (triggers landlord re-approval) [R, thresholds D]:**
 - The landlord price rises above the last **approved** version by more than max($100, 10%). Comparing to the last approved version stops a series of small increases from slipping through.
@@ -271,7 +302,7 @@ Decreases only notify the landlord. A worker-comp change the admin absorbs (land
 
 The landlord side and the worker side are tracked separately. The single chain in the brief ("Unpaid → … → Settled") merges two independent ledgers.
 
-- `landlord_billing_status`: `not_billable | unbilled | invoiced | partially_paid | paid | overpaid | disputed | written_off`
+- `landlord_billing_status`: `not_billable | unbilled | invoiced | partially_paid | paid | credit_balance | disputed | written_off | legacy_unknown`. Overpayment is rejected, so a credit balance arises only from an explicit `credit` row.
 - `worker_payout_status`: `not_due | due | scheduled | paid | adjusted | clawback_pending`
 - `settlement_status`: `open | settled`. Settled means landlord paid ≥ invoice, payouts complete, and the request is closed.
 
@@ -285,7 +316,7 @@ These are derived from ledger SUMs inside the finance RPCs and cached in the adm
 
 | Information | Tenant | Worker | Landlord | Admin | Mechanism |
 |---|---|---|---|---|---|
-| Request details, photos, operational stage | own | assigned; pool = limited preview | own properties (unit **or property-level**, fixing D5) | all | existing row RLS |
+| Request details, photos, operational stage | own | assigned; **open offer to me or pool = limited preview** (no comments, no tenant contact; `has_open_offer_to_me()`) | own properties (unit **or property-level**, fixing D5) | all | existing row RLS |
 | Who acts next | money-free code | own code | own code | full | `get_request_workflow()` projection |
 | Worker comp (offers, counters, final) | — | **own offers/payouts only** | — | ✓ | `MaintenanceJobOffers` RLS `staff_id = current_staff_id()` |
 | Landlord price | — | — | own, **only once sent** (never drafts) | ✓ | `LandlordApprovals` / invoices RLS |
@@ -313,9 +344,9 @@ These are derived from ledger SUMs inside the finance RPCs and cached in the adm
 | Schedule / reschedule visit | | ✓ once authorized **[D]** | | ✓ |
 | Start / hold / resume / complete | | ✓ (assigned) | | ✓ (not complete) |
 | Propose change order | | ✓ | | ✓ |
-| Verify and close, reopen, cancel | tenant "not fixed" reopen (existing) | | | ✓ |
+| Verify and close, reopen, cancel | tenant "not fixed" reopen (existing RPC, v2 branch: only from `work_completed`, or `closed` within the warranty window; never `cancelled` or invoiced) | | | ✓ |
 | Issue invoice, record payment / refund / adjustment / payout | | | | ✓ |
-| Messaging channels | shared thread | shared + own worker↔office | shared **[D]** + landlord↔office | all |
+| Messaging channels | shared thread | shared + own `internal` (scoped by `audience_staff_id`) + own office thread (`OfficeMessages`, request-linked) | shared **[D]** + own office thread (request-linked) | all |
 
 ---
 
@@ -356,7 +387,7 @@ Dialogs stay at six fields or fewer; anything larger becomes a page section, or 
 | Admin | `/finance` reconciliation | new route (lazy-loaded) | A/R, payouts due, job profitability, exceptions |
 | Admin | Record landlord payment / refund / adjustment; record worker payout | new dialogs cloned from rent `PaymentDialog` | idempotency key per dialog open; cents input |
 | Admin | Markup rules settings | new settings section | default, per-category and per-landlord rules |
-| All | Message composer audience chip | modify | channels: shared (tenant + landlord + worker + office), worker↔office, landlord↔office, office notes |
+| All | Message composer audience chip | modify | channels: shared (tenant + landlord + worker + office), office↔this worker (`OfficeMessages` + request link), office↔landlord (`OfficeMessages` + request link), internal |
 
 **Frontend engineering notes:**
 - Split the 1,818-line `request-detail-page.tsx` *before* adding v2 cards. The existing render tests are the safety net.
@@ -365,7 +396,7 @@ Dialogs stay at six fields or fewer; anything larger becomes a page section, or 
   - `lib/maintenance-workflow.ts`: types, RPC wrappers and zod parsing. zod is already a dependency but unused.
   - `request/offer-composer.tsx`, `offer-card.tsx`, `approval-card.tsx`, `negotiation-history.tsx`, `change-order-*.tsx`, `finance-card.tsx`.
   - `components/finance/*`.
-  - A small `useResource` hook that refetches on focus/visibility and maps `40001` to the Superseded state.
+  - A small `useResource` hook that refetches on focus/visibility and maps HINT `SUPERSEDED` to the Superseded state (and retries a real `40001` once).
 
 ---
 
@@ -379,41 +410,58 @@ Dialogs stay at six fields or fewer; anything larger becomes a page section, or 
 - Uniqueness is enforced with partial unique indexes. Exclusion constraints are avoided because PGlite loads no extensions.
 - `types.supabase.ts` is hand-maintained and must be updated in the same PR as each migration.
 
-### 8.1 `MaintenanceRequests`: new non-money columns (expand only)
+### 8.1 `MaintenanceRequests` changes and the admin-only workflow side table
+
+The request row gets only **non-money, non-approval** columns, because tenants can read it, `select("*")` returns all of it, and Realtime broadcasts it with `REPLICA IDENTITY FULL`:
 
 ```sql
-workflow_version          smallint NOT NULL DEFAULT 1 CHECK (workflow_version IN (1,2)),
-work_stage                text CHECK (work_stage IN ('submitted','reviewing','authorized','scheduled',
-                            'in_progress','on_hold','work_completed','closed','cancelled')),
-info_requested_from       text CHECK (info_requested_from IN ('tenant','worker','landlord')),
-hold_kind                 text CHECK (hold_kind IN ('parts','access','change_order','other')),
-is_emergency              boolean NOT NULL DEFAULT false,
-emergency_declared_by     uuid REFERENCES auth.users, emergency_declared_at timestamptz,
-current_price_version_id  bigint REFERENCES "MaintenancePriceVersions"(id),   -- pointer only
-approved_price_version_id bigint REFERENCES "MaintenancePriceVersions"(id),   -- pointer only
-admin_closed_at timestamptz, admin_closed_by uuid REFERENCES auth.users,
-cancelled_at timestamptz, cancel_reason text,
-row_version               integer NOT NULL DEFAULT 0,      -- bumped by BEFORE UPDATE trigger
--- CHECKs:
-CONSTRAINT mr_v2_stage_present  CHECK (workflow_version = 1 OR work_stage IS NOT NULL),
-CONSTRAINT mr_v2_work_needs_approval CHECK (workflow_version = 1
-   OR work_stage NOT IN ('scheduled','in_progress') OR approved_price_version_id IS NOT NULL OR is_emergency)
+-- MaintenanceRequests (expand only)
+workflow_version  smallint NOT NULL DEFAULT 1 CHECK (workflow_version IN (1,2)),
+work_stage        text CHECK (work_stage IN ('submitted','reviewing','authorized','scheduled',
+                    'in_progress','on_hold','work_completed','closed','cancelled')),
+hold_kind         text CHECK (hold_kind IN ('parts','access','change_order','other')),
+cancel_code       text CHECK (cancel_code IN ('tenant_withdrew','duplicate','resolved_without_visit',
+                    'landlord_declined','other')),
+admin_closed_at   timestamptz, admin_closed_by uuid REFERENCES auth.users,
+cancelled_at      timestamptz,
+row_version       integer NOT NULL DEFAULT 0,          -- bumped by BEFORE UPDATE trigger
+CONSTRAINT mr_v2_stage_present CHECK (workflow_version = 1 OR work_stage IS NOT NULL)
+-- validate-only trigger: v2 ⇒ status = private.legacy_status_for_stage(work_stage)
+-- BEFORE INSERT trigger: forces workflow_version from the server setting and work_stage='submitted';
+--   a tenant can never insert stage, version or emergency fields (the tenant INSERT policy at
+--   20261118190000:143-166 does not constrain new columns).
 ```
 
-- A trigger, `private.sync_legacy_status`, is the only writer of `status` on v2 rows (mapping in §5.1).
-- The protect trigger adds every new column to its deny list for non-admin direct writes. A new column-level `REVOKE UPDATE` covers admins for the v2 workflow columns.
+```sql
+-- MaintenanceRequestWorkflow (1:1, ADMIN ONLY, written by v2 RPCs)
+request_id                PK/FK MaintenanceRequests,
+current_price_version_id  bigint, approved_price_version_id bigint,
+  -- composite FKs (version_id, request_id) → MaintenancePriceVersions(id, request_id)
+info_requested_from       text CHECK (... IN ('tenant','worker','landlord')),
+emergency_version_id      bigint, emergency_until timestamptz, emergency_reason text,
+emergency_declared_by     uuid, emergency_declared_at timestamptz,
+offered_staff_id          bigint REFERENCES "Staff",   -- drives the offer-preview read path (§6.1)
+cancel_note               text, hold_note text           -- free text lives here, not on the request row
+```
+
+- **Approval backstop** (constraint trigger, all roles; see §5.1).
+- **Offer preview access.** Today a worker can read a request only if they are assigned or it is in the pool (`20261118190000:347-359`). v2 adds `private.has_open_offer_to_me(request_id)`, a branch that grants a **limited** preview:
+  - the request row, photos, and `list_available_job_locations`-style address data;
+  - not comments, and not tenant contact.
+- `assigned_staff_id` is set **only at authorization**. Setting it earlier would expose the worker to the tenant through `tenant_can_see_staff` (`20261114233000:108-120`) and would give the worker UPDATE rights before approval.
+- **Grants.** Revoke table-level `UPDATE` on `MaintenanceRequests` from `authenticated`, then re-grant a column list that excludes the v2 columns (§3 rule 8). The protect trigger gains the v2 check before the admin early return, plus the `v2_*` flow flags (§3 rule 9).
 
 ### 8.2 Pricing and negotiation
 
 | Table | Key columns | Integrity | Readers |
 |---|---|---|---|
 | `MarkupRules` | `scope` (default / category / landlord / property), `category`, `landlord_id`, `property_id`, `markup_bps`, `min_bps`, `max_bps`, `active`, `created_by` | one active rule per scope key (partial unique) | admin |
-| `MaintenancePriceVersions` | `request_id`, `version_no`, `kind` (initial / worker_counter / admin_counter / change_order / reconsideration / emergency / final / legacy / warranty), `worker_comp_cents`, `materials_cents`, `pass_through_cents`, `tax_cents`, `markup_base_cents`, `markup_bps`, `markup_source`, `markup_cents`, `landlord_price_cents`, `is_override`, `override_reason`, `gross_profit_cents` (GENERATED), `status` (draft / proposed / approved / superseded / rejected), `supersedes_id`, `landlord_id_snapshot`, `scope_text_worker`, `scope_text_landlord`, `scope_hash`, `created_by`, `idempotency_key` | UNIQUE(request, version_no). Partial unique: one `approved`, one `draft`/`proposed`. A trigger allows only `status` / `approved_at` changes and only legal transitions. | **admin only** |
+| `MaintenancePriceVersions` | `request_id`, `version_no`, `kind` (initial / worker_counter / admin_counter / change_order / reconsideration / emergency / final / legacy / warranty / cancellation), the totals **derived from its lines** by `compute_maintenance_price` (`worker_comp_cents` = labor + trip, `materials_cents`, `pass_through_cents`, `discount_cents`, `fee_cents`, `tax_cents`, `markup_base_cents`), `markup_bps` (NULL allowed only for `kind = legacy`), `markup_source`, `markup_cents`, `landlord_price_cents`, `is_override`, `override_reason`, `override_approved_by` (second admin when outside the cap or margin < 0), `gross_profit_cents` (GENERATED), `status` (draft / proposed / approved / superseded / rejected), `supersedes_id`, `landlord_id_snapshot`, `scope_text_worker`, `scope_text_landlord`, `scope_hash`, `created_by`, `idempotency_key` | UNIQUE(request, version_no); UNIQUE(id, request_id) as the target of composite FKs. Partial unique: one `approved`, one `draft`/`proposed`. A trigger allows only `status` / `approved_at` changes and only legal transitions. | **admin only** |
 | `MaintenancePriceLines` | `version_id`, `kind` (labor / trip / materials / pass_through / tax / discount / cancellation_fee), `description`, `amount_cents`, `markup_applies`, `receipt_photo_id` | immutable | admin |
 | `MaintenanceJobOffers` | `request_id`, `price_version_id`, `staff_id` (NULL = pool; pool is phase 2), `worker_amount_cents` (snapshot), `status` (§5.2), `expires_at`, `responded_at`, `response_reason`, `idempotency_key` | one active offer per request (partial unique on open / countered / info_requested) | admin; `staff_id = current_staff_id()` |
 | `MaintenanceOfferEvents` | `offer_id`, `seq`, `kind` (offer / worker_counter / admin_counter / accept / decline / info_request / info_reply / withdraw / expire), `actor_role`, `worker_amount_cents`, `reason` | append-only, UNIQUE(offer, seq) | admin; the offer's worker |
-| `LandlordApprovals` | `request_id`, `price_version_id`, `landlord_id` (snapshot), `landlord_price_cents` (snapshot), `scope_text`, `status` (§5.2), `requested_at`, `responded_by/at`, `response_note`, `reconsider_target_cents`, `expires_at`, `idempotency_key` | one open approval per request (partial unique) | admin; `landlord_id = current_landlord_id()`, and only rows that are not drafts |
-| `MaintenanceChangeOrders` | `request_id`, `seq`, `requested_by_role`, `scope_change`, `worker_delta_cents` (signed), `materials_delta_cents`, `reason`, `is_material`, `status` (proposed / admin_accepted / rejected / withdrawn / applied), `resulting_price_version_id` | UNIQUE(request, seq) | admin; assigned worker (worker amounts only) |
+| `LandlordApprovals` | `request_id`, `price_version_id`, `landlord_id` (snapshot), `landlord_price_cents` (snapshot), `scope_text` (landlord-facing; the composer warns on `$`/number patterns and the admin confirms), `status` (§5.2), `requested_at`, `responded_by/at`, `response_note`, `reconsider_target_cents`, `expires_at`, `idempotency_key` | one open approval per request (partial unique) | admin; `landlord_id = current_landlord_id()`, and only rows that are not drafts |
+| `MaintenanceChangeOrders` | `request_id`, `seq`, `staff_id` (worker at the time), `requested_by_role`, `scope_change`, `worker_delta_cents` (signed), `materials_delta_cents`, `reason`, `is_material`, `status` (proposed / admin_accepted / rejected / withdrawn / applied), `resulting_price_version_id` | UNIQUE(request, seq) | admin; `staff_id = current_staff_id()` (scoped by staff, not "currently assigned", so it doesn't leak after reassignment) |
 | `MaintenanceVisits` | `request_id`, `visit_no`, `staff_id`, `window_start`, `window_end`, `status` (planned / done / missed / cancelled), `scheduled_by` | one planned visit per request | anyone who can select the request (no money) |
 
 ### 8.3 Finance (manual in the MVP, ready for Stripe Connect later)
@@ -424,7 +472,7 @@ CONSTRAINT mr_v2_work_needs_approval CHECK (workflow_version = 1
 | `LandlordTransactions` | `invoice_id`, `type` (payment / refund / credit / chargeback / chargeback_reversal / write_off), signed `amount_cents`, `method` (cash / check / ach / zelle / card / other), `received_at`, `reference`, `processor` (manual / stripe / stripe_connect), `processor_ref`, `reverses_id`, `recorded_by`, `idempotency_key` UNIQUE | UNIQUE(processor, processor_ref) WHERE processor_ref NOT NULL. Append-only; never deleted (fixes the D9 pattern). | admin; owning landlord |
 | `WorkerPayouts` + `WorkerPayoutItems` | payout: `staff_id`, `status` (pending / scheduled / paid / failed / void), `method`, `reference`, `paid_at`, `processor`, `processor_ref`, `idempotency_key`. Item: `payout_id`, `request_id`, `price_version_id`, `amount_cents`, `kind` (payout / adjustment / clawback) | each (request, price_version) is paid at most once across non-void payouts | admin; `staff_id = current_staff_id()` |
 | `FinancialAdjustments` | `request_id`, `side` (landlord / worker), signed `amount_cents`, `reason`, `approved_by` | append-only | admin |
-| `MaintenanceRequestFinancials` | PK `request_id`; cached `landlord_billing_status`, `worker_payout_status`, `settlement_status`, original/final snapshot cents, `settled_at` | written only by finance RPCs, guarded by a session flag | admin |
+| `MaintenanceRequestFinancials` | PK `request_id`; cached `landlord_billing_status` (§5.3, plus `legacy_unknown` for backfilled rows), `worker_payout_status`, `settlement_status`, original/final snapshot cents, `settled_at` | written only by finance RPCs, guarded by a session flag | admin |
 | `StaffPayoutAccounts` (phase 3) | `staff_id`, `processor_account_id`, `status` | | admin |
 | `ProcessorFees` (phase 3) | `transaction_id`, `fee_cents`, `borne_by` | | admin |
 
@@ -432,18 +480,23 @@ Payout data never goes on `Staff`: tenants and landlords can read `Staff` rows (
 
 ### 8.4 Audit, events and notifications
 
-- **`MaintenanceWorkflowEvents`**: `id`, `request_id`, `event_type`, `axis` (operational / approval / financial), `from_state`, `to_state`, `entity` + `entity_id`, `actor_user_id`, `actor_role`, `payload jsonb` (full detail, admin-only), `reason`, `idempotency_key` UNIQUE, `txid`, `created_at`.
+- **`MaintenanceWorkflowEvents`**: `id`, `request_id` (nullable for non-request events), `event_type`, `axis` (operational / approval / financial), `from_state`, `to_state`, `entity` + `entity_id`, `actor_user_id`, `actor_role`, `payload jsonb` (full detail, admin-only), `reason`, `dedupe_key text` UNIQUE (system events only; RPC idempotency lives in `private.rpc_idempotency`, §3 rule 5), `txid`, `created_at`.
+  - Multi-request actions such as a payout batch write one event per affected request.
   - Append-only with no grants. This table is the audit log **and** the notification source.
   - Not cascade-deleted. A v2 request cannot be hard-deleted; it can only be cancelled.
 - **`NotificationRecipients`**: `event_id`, `user_id`, `audience`, `title`, `body`, `href`, `read_at`. UNIQUE(event_id, user_id).
   - Text is **rendered per audience at insert time**, so a row never carries another audience's numbers.
   - Own-row RLS.
 - **`NotificationDeliveries`** (phase 2, email): `recipient_id`, `channel`, `status`, `attempts`, `next_attempt_at`, `idempotency_key` UNIQUE. Copies the `inquiry_email_outbox` design.
-- **Comments.** Add two audience values to `MaintenanceRequestComments.visibility`:
-  - `worker_office`, with a `staff_id` column: that worker plus admins. It survives reassignment without leaking, and pool workers can use it before accepting.
-  - `landlord_office`, with `landlord_id`: the owning landlord plus admins.
-
-  Then change `internal` to **admin-only** **[D]**, and backfill existing `internal` comments to `worker_office` keyed to the worker assigned when each comment was written. That fixes D6.
+- **Private negotiation channels: reuse `OfficeMessages`, not new comment audiences.**
+  - `OfficeMessages` already gives each worker and each landlord a private thread with "the office" (`20261118190000:1086-1096`).
+  - Add a nullable `maintenance_request_id` (plus a `request_href` deep link) so a message can be pinned to a request. Pre-accept questions, counters' context, landlord questions and reconsideration notes go there.
+  - This avoids adding `landlord_office` to `MaintenanceRequestComments`. The comment SELECT policy (D6) would otherwise expose it to workers.
+- **Comments: Wave 0 fix for D6.**
+  - Add `audience_staff_id` to `MaintenanceRequestComments`. It is set at insert to the assigned worker for `internal` comments.
+  - Rewrite the SELECT policy so a worker reads `internal` rows only where `audience_staff_id = current_staff_id()`.
+  - Backfill existing `internal` rows: the author's `staff_id` if a worker wrote it, otherwise the currently assigned worker. This is best effort and flagged **[D]**.
+  - Whether `internal` should eventually be admin-only is decision #11.
 
 ### 8.5 Entity relationships
 
@@ -480,11 +533,12 @@ erDiagram
 
 | Release | Migration(s) | Content | Old UI still works? |
 |---|---|---|---|
-| R0 (Wave 0) | `…_w0_storage_photo_uploader_bind`, `…_w0_worker_services_admin_only`, `…_w0_protect_trigger_close_gaps`, `…_w0_history_no_cascade`, `…_w0_landlord_owns_property_level`, `…_w0_comment_audiences`, `…_w0_payments_idempotency` | Hardening (D1–D6, D9) | yes (behaviour narrows only where it was a defect) |
+| R0 (Wave 0) | `…_w0_storage_photo_uploader_bind`, `…_w0_worker_services_admin_only`, `…_w0_protect_trigger_close_gaps`, `…_w0_history_no_cascade` (history, comments, photos), `…_w0_landlord_owns_property_level`, `…_w0_internal_comment_audience_staff`, `…_w0_payments_idempotency` | Hardening (D1–D6, D9). D8 (client money formatting) ships in the same release. | yes (behaviour narrows only where it was a defect) |
 | R1 (expand) | `…_v2_schema` (tables, columns, CHECKs added `NOT VALID`), `…_v2_pricing_fn`, `…_v2_rpcs`, `…_v2_events_notifications` | Everything new, gated off (server setting `maintenance_workflow_v2_enabled=false`) | yes |
-| R1 | `…_v2_backfill_legacy_prices` | Idempotent (`ON CONFLICT DO NOTHING`). Each priced request gets a `legacy` version v1 (`round(amount*100)::bigint`); `markup_bps` is derived only when both prices exist. No approvals are created; v1 rows stay `workflow_version = 1`. Finance rows get a `legacy_unknown` status; no receivables are invented. | yes |
+| R1 | `…_v2_backfill_legacy_prices` | Idempotent (`ON CONFLICT DO NOTHING`). Each priced request gets a `legacy` version v1 (`round(amount*100)::bigint`); `markup_bps` stays NULL for `kind = legacy`; the actual markup is shown only as a computed display value, since derived ratios can exceed 10000 or divide by zero. No approvals are created; v1 rows stay `workflow_version = 1`. Finance rows get `legacy_unknown`; no receivables are invented. | yes |
+| R1 | `…_v2_legacy_guards` | Trigger rejects legacy price-table writes and `offered_at` on v2 rows. v2 rows **never** write the legacy price tables (no projections), so pool or reassigned workers and landlords can't read v2 amounts through them. Landlord dashboards read v2 amounts through RPCs (WS-5). | yes |
 | R2 | (UI release) | Flag on in staging, then for **new** requests in production | v1 rows finish on old paths |
-| R3 (contract, after ≥ 2 weeks of production soak) | `…_v2_validate_checks`, `…_v2_revoke_direct_price_writes` | `VALIDATE CONSTRAINT`; revoke direct DML on the legacy price tables (they become RPC-maintained projections) | legacy direct paths gone |
+| R3 (contract, after ≥ 2 weeks of production soak) | `…_v2_validate_checks`, `…_v2_revoke_direct_price_writes` | `VALIDATE CONSTRAINT`; revoke direct DML on the legacy price tables, which become read-only history for v1 rows | legacy direct paths gone |
 | R4+ (later) | `…_drop_vendors`; legacy price tables → views | contract | — |
 
 **Rollback:**
@@ -509,7 +563,7 @@ Common signature tail: `p_expected_version int, p_idempotency_key uuid`.
 
 | SQLSTATE | Meaning |
 |---|---|
-| `40001` | superseded (stale version or pointer) |
+| `P0001` + HINT `SUPERSEDED` | stale `row_version` or version id (`40001` is reserved for real serialization failures; the client retries those once) |
 | `42501` | not allowed |
 | `P0002` | not found, also returned when the caller doesn't own the row |
 | `22023` | invalid input |
@@ -529,10 +583,12 @@ Common signature tail: `p_expected_version int, p_idempotency_key uuid`.
 
 | RPC | Actor | Preconditions → effects |
 |---|---|---|
-| `mr_v2_adopt(req)` | admin | v1 row in `Open` → `workflow_version=2`, `work_stage` derived (MVP: new requests are created v2 automatically) |
+| `mr_create_request(...)` | tenant / admin | Replaces direct INSERT for v2 (the admin `createWorkOrder` currently inserts and then prices directly, `data.ts:1632-1666`); keeps `client_submission_id` idempotency; a BEFORE INSERT trigger forces v2 defaults regardless of path |
+| `mr_v2_adopt(req)` | admin | v1 row in `Open` and unassigned → `workflow_version=2`, stage `submitted`/`reviewing` |
 | `mr_request_info(req, from_party, question)` / `mr_provide_info(req, answer)` | admin / the party asked | Sets or clears `info_requested_from`; the message goes to the right channel |
-| `mr_triage(req, priority, category, is_emergency, emergency_reason)` | admin | `submitted`/`reviewing`; emergency is audited |
-| `mr_create_offer(req, staff_id, lines jsonb, markup_bps?, landlord_override_cents?, override_reason?, scope_worker, scope_landlord, expires_at)` → `{version_id, offer_id}` | admin | Creates a price version (`proposed`) plus an offer; stage → `reviewing`. Supersedes any open offer. Override outside the policy band needs a reason; above cap or negative margin needs elevated approval **[D]**. |
+| `mr_triage(req, priority, category)` | admin | `submitted`/`reviewing` |
+| `mr_declare_emergency(req, reason, cap_lines jsonb, until)` | admin | Creates an `emergency` version (≤ cap) and sets `emergency_version_id`/`emergency_until`. Work may start; the landlord is notified to ratify. Audited. |
+| `mr_create_offer(req, staff_id, lines jsonb, markup_bps?, landlord_override_cents?, override_reason?, scope_worker, scope_landlord, expires_at)` → `{version_id, offer_id}` | admin | Creates a price version (`proposed`) plus an offer; stage → `reviewing`. Supersedes any open offer. Override outside the policy band needs a reason. Above the cap, or with a negative margin, the version stays `draft` until `mr_approve_override(version_id)` is called by a **different** admin; this sets `override_approved_by`. There is no "owner" role today. |
 | `mr_worker_respond(offer_id, action, counter_cents?, reason?)` | the offer's worker | `accept` → offer accepted, landlord approval auto-created (or, P2, NTE auto-approve). `counter` → new `worker_counter` version (reason required). `decline` → admin notified. `ask` → `worker_office` message. |
 | `mr_admin_respond(offer_id, action, comp_cents?, markup_bps?, reason?)` | admin | `accept_counter` / `counter` / `reject`; recalculates landlord price and profit |
 | `mr_reassign(req, staff_id, reason)` / `mr_withdraw_offer(req, reason)` | admin | Supersedes the offer. Landlord re-approval only if the price changes materially. |
@@ -543,11 +599,11 @@ Common signature tail: `p_expected_version int, p_idempotency_key uuid`.
 | `mr_decide_change_order(co_id, action, ...)` | admin | accept → new version / reject |
 | `mr_mark_work_complete(req, notes, final_lines jsonb)` | assigned worker | Reuses the `work_photo_since` proof rule → `work_completed`; a final-cost variance creates a `final` version for admin review |
 | `mr_verify_and_close(req, final_version_id, note)` | admin | → `closed`; locks the final version; financials `unbilled` |
-| `mr_reopen(req, reason)` | admin (tenant via the existing RPC) | New visit plus a warranty version (0 by default **[D]**) |
-| `mr_cancel(req, reason, fee_cents?)` | admin; tenant only while `submitted`/`reviewing` | → `cancelled`; optional fee version |
+| `mr_reopen(req, reason)` | admin; tenant through `reopen_maintenance_request_not_fixed`, which gets a v2 branch that calls this transition | From `work_completed`, or from `closed` within the warranty window (tenant), or any non-cancelled state (admin). Never from `cancelled`. Admin-only once invoiced. Creates a new `MaintenanceVisits` row (no reuse of the stale `scheduled_for`) and a warranty version (0 by default **[D]**). `confirm_maintenance_request_fixed` also gets a v2 branch (only from `work_completed`/`closed`). |
+| `mr_cancel(req, cancel_code, note, fee_cents?)` | admin; tenant only while `submitted`/`reviewing` | → `cancelled`; the note goes to the side table; optional `cancellation` version; open offers and approvals are withdrawn |
 | `fin_issue_invoice(req)` / `fin_void_invoice(inv, reason)` | admin | Invoice from the final version |
 | `fin_record_landlord_txn(inv, type, amount_cents, method, received_at, reference)` | admin | Locks the invoice; recomputes from SUM; rejects overpayment unless the type is `credit` |
-| `fin_record_payout(staff_id, items jsonb, method, paid_at, reference)` / `fin_record_adjustment(...)` | admin | Each item is paid at most once |
+| `fin_record_payout(staff_id, items jsonb, method, paid_at, reference)` / `fin_record_adjustment(...)` | admin | Each item is paid at most once; one workflow event per affected request |
 | `run_workflow_sweeps(p_now)` | service / cron | Idempotent expiry, reminder and overdue events (dedupe key `remind:{entity}:{id}:{threshold}`) |
 
 ---
@@ -558,10 +614,13 @@ Common signature tail: `p_expected_version int, p_idempotency_key uuid`.
 
 **Definitions:**
 ```
-cost_cents          = Σ lines(labor, trip, materials, pass_through)            -- what LG owes / passes through
-markup_base_cents   = Σ lines where markup_applies                            -- default: labor, trip, materials[D]; never pass_through/tax
+worker_comp_cents   = Σ lines(labor, trip)                                    -- what LG pays the worker
+cost_cents          = worker_comp + Σ lines(materials, pass_through)           -- what LG owes / passes through
+markup_base_cents   = Σ lines where markup_applies                            -- default: labor, trip, materials[D]; never pass_through/tax/fee
 markup_cents        = (markup_base_cents * markup_bps + 5000) / 10000           -- integer division ⇒ round half-up, ONE rounding step per version
-landlord_price_cents= cost_cents + markup_cents + tax_cents                   -- or override_cents if is_override
+fee_cents           = Σ lines(cancellation_fee)                               -- charged to landlord, not marked up
+discount_cents      = Σ lines(discount)  (stored positive, subtracted)        -- goodwill; reduces landlord price only
+landlord_price_cents= cost_cents + markup_cents + fee_cents − discount_cents + tax_cents   -- or override_cents if is_override
 gross_profit_cents  = landlord_price_cents − tax_cents − cost_cents
 effective_markup %  = gross_profit / markup_base        (admin display, 2dp half-up; NULL if base = 0)
 gross_margin %      = gross_profit / (landlord_price − tax) (admin display, 2dp half-up; NULL if price = 0)
@@ -633,7 +692,7 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 | Verified and closed / reopened / cancelled | T, L, W | none |
 | Invoice issued / payment recorded | L / L + A | L: own amounts |
 | Payout recorded | W | W: own payout |
-| Offer or approval expiring (T-24h) / expired | W or L, plus A on expiry | per audience |
+| Offer or approval expiring (at 50% of the window and at T-2h, per decision #8) / expired | W or L, plus A on expiry | per audience |
 | Overdue digest (no response, slipped schedule, unpaid invoice, payout pending) | A (daily) | A: full |
 
 **Mechanism:**
@@ -652,7 +711,7 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 | Money visible via `select *`, PostgREST embeds, Realtime payloads, or RPCs returning `MaintenanceRequests` | Money is confined to side tables (§3 rule 1). A catalogue test fails if any column matching `price\|cents\|markup\|profit\|payout\|amount` appears on a published or shared table. No money table is published to Realtime. |
 | Leaks through history notes, comments, notifications or email | Money-free system notes; structured proposals instead of chat; per-audience rendered notifications; scoped comment channels (D6 fix) |
 | Worker approves own counter, or counters someone else's offer | `mr_worker_respond` checks `offer.staff_id = current_staff_id()`; admin-only RPCs check `is_admin()`; offer state trigger |
-| Landlord approves a stale price | Approve only on `pending` with a matching `price_version_id`, under `FOR UPDATE`; version snapshot plus `scope_hash`; superseded → `40001` |
+| Landlord approves a stale price | Approve only on `pending` with a matching `price_version_id`, under `FOR UPDATE`; version snapshot plus `scope_hash`; superseded → HINT `SUPERSEDED` |
 | Replay or double submit | `idempotency_key` UNIQUE on events and ledger rows; decision only from `pending` |
 | IDOR via RPC parameters | Identity only from `auth.uid()`; ownership checked inside the lock; generic `P0002` |
 | Worker widens own visibility | D2 fix: `services` becomes admin-approved |
@@ -672,10 +731,10 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 |---|---|---|
 | Worker declines | Offer `declined` with reason; A notified; admin creates a new offer to another worker (same or re-priced version) | ✓ |
 | Offer expires | Sweep marks it `expired`; A notified; offer can be re-sent or reassigned | ✓ (sweep run manually or by cron) |
-| Counter on a superseded offer | `40001`; worker sees the Superseded state | ✓ |
+| Counter on a superseded offer | HINT `SUPERSEDED`; worker sees the Superseded state | ✓ |
 | Landlord rejects after worker accepted | Approval `rejected`; stage stays `reviewing`; A re-scopes, re-prices or cancels; worker told the job is on hold, and withdrawn if cancelled | ✓ |
 | Landlord asks for reconsideration | Target amount and reason go to A. A can absorb (lower markup, same comp, no worker step) or counter the worker; then a new approval | ✓ |
-| Landlord never responds | Reminder at T-24h, then escalation to A at expiry; A can call and record "approved by phone" with a note (audited) **[D]** | ✓ |
+| Landlord never responds | Reminders at 50% of the window and at T-2h, then escalation to A at expiry; A can call and record "approved by phone" with a note (audited) **[D]** | ✓ |
 | Emergency | Admin flag, make-safe cap, landlord notified immediately, ratification after | ✓ |
 | Scope change during work | Change order; material → `on_hold(change_order)` plus re-approval; non-material → admin accepts, landlord notified | ✓ |
 | Final cost differs from approved | `final` version; above threshold → landlord ratification before invoicing | ✓ |
@@ -684,7 +743,7 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 | Reopen after invoicing | Admin only; the invoice stays; extra charges only through a new change order and approval | ✓ |
 | Worker leaves mid-job | Admin reassigns; the new offer supersedes; the old worker's payout covers only work done (adjustment) | ✓ |
 | Multiple trades on one request | Out of MVP: one worker per request. Model it as child requests later. | later |
-| Concurrent admins | `row_version` → second writer gets `40001` → UI reloads | ✓ |
+| Concurrent admins | `row_version` → second writer gets HINT `SUPERSEDED` → UI reloads | ✓ |
 | Double tap / network retry | Idempotency key per dialog open; replay returns the original result | ✓ |
 | Property-level request (no unit) | Landlord ownership via `property_id` (D5 fix) | ✓ |
 | Property sold mid-job | Approvals and invoice keep `landlord_id_snapshot`; admin resolves manually | ✓ (snapshot) |
@@ -709,9 +768,9 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 | WS-3 Client data layer | Frontend | `lib/money.ts` (+ parity test), `lib/maintenance-workflow.ts` (zod), `useResource`, retire `setRequestPrice` for v2 | `src/client/lib/*` | WS-1 contracts (can start from signatures against stubs) |
 | WS-4a Request page refactor | Frontend | Split `request-detail-page.tsx` into `request/*` with no behaviour change | `components/maintenance/request*` | — (parallel with WS-1) |
 | WS-4b Role UIs | Frontend + UX | Admin composer, negotiation history, worker offer card and inbox, landlord approval, tenant stepper, `NextActionBanner`, change order, completion review | `components/maintenance/**`, `components/patterns/next-action-banner.tsx`, `my-jobs`, `landlord-*` | WS-2, WS-3, WS-4a |
-| WS-5 Finance | Finance + Frontend | Invoice, ledger and payout RPCs; `/finance`; dialogs; reports | `…_v2_finance`, `components/finance/**` | WS-2 |
+| WS-5 Finance | Finance + Frontend | Invoice, ledger and payout RPCs; `/finance`; dialogs; reports. Move "billed spend" (`billed-spend.ts:25-31`; consumers `landlord-home-page.tsx:1550`, `landlord-queue.ts:109`, `landlord-properties.ts:279`) to invoiced amounts for v2 rows, excluding `work_completed`/`cancelled` (decision #24). | `…_v2_finance`, `components/finance/**` | WS-2 |
 | WS-6 Notifications | Notifications | Bell switches to `NotificationRecipients`; sweep function; email outbox (dark) | `lib/notifications.ts`, `notifications-host.tsx`, `…_v2_notify_*` | WS-2 |
-| WS-7 QA harness | QA | Personas `landlord2`/`admin2`/`worker3`, `sql-as` route, catalogue guards, real-Postgres concurrency job, `createUpTo` migration harness, e2e `wf6` at 1280 and 390 px | `tests/**`, `.github/workflows/ci.yml` | starts immediately |
+| WS-7 QA harness | QA | Personas `landlord2`/`admin2`/`worker3`, `sql-as` route, catalogue guards, real-Postgres concurrency job, `createUpTo` migration harness, e2e `wf6` at 1280 and 390 px. v2 seed fixtures: one request in every `work_stage` and approval state, for the emulator, `scripts/staging/seed.ts` and the demo world. Today's seed writes legacy prices directly (`tests/emulator/seed.ts:491-495`). Regression tests for history rows, the tenant-fix reset and the photo rule on v2 rows (§3 rule 10). | `tests/**`, `.github/workflows/ci.yml` | starts immediately |
 | Review | Independent reviewer agents | Phase 5 adversarial review per wave | read-only | each wave |
 
 **Integration checkpoints:**
@@ -897,7 +956,7 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 |---|---|---|
 | 1 ⚠ | Approval order | **Sequential**: worker accepts first, then the landlord approves. NTE auto-approve in phase 2. |
 | 2 ⚠ | Is Landlord Gopher merchant of record (landlord pays LG, LG pays worker)? | Yes, as existing code comments imply. 1099 and tax implications go to the accountant. |
-| 3 ⚠ | Markup default, band, cap, and who overrides | 15% default; 10–20% band (reason outside it); 35% cap or negative margin needs a second admin or owner |
+| 3 ⚠ | Markup default, band, cap, and who overrides | 15% default; 10–20% band (reason outside it); 35% cap or negative margin needs a **second admin** to approve (`mr_approve_override`) |
 | 4 | Markup on materials? On trip charges? | Materials yes (configurable); trip yes; pass-through fees no; tax never |
 | 5 ⚠ | Material-change threshold | Landlord price up more than max($100, 10%) vs last approved; or any category/unit/trade change |
 | 6 ⚠ | Emergency: who declares, and the cap | Admin only; $500 make-safe cap (per-landlord override later); landlord ratifies after |
@@ -905,7 +964,7 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 | 8 | Offer and approval expiry, reminders | Offer 24h (4h for urgent); approval 48h (4h for urgent); reminder at 50% and T-2h; escalate to admins |
 | 9 | Targeted vs pool offers | Targeted in the MVP; pool later |
 | 10 | Can workers see counter history and the bidder count? | Own history yes; bidder count never |
-| 11 ⚠ | Landlord in the shared tenant thread? Make `internal` admin-only? | Keep landlord in the shared thread with a clear label; add a private landlord↔office channel; `internal` becomes admin-only, and worker talk moves to `worker_office` |
+| 11 ⚠ | Landlord in the shared tenant thread? Make `internal` admin-only? | Keep landlord in the shared thread with a clear label. Private landlord↔office and worker↔office talk uses request-linked `OfficeMessages`. `internal` comments are scoped per worker in Wave 0; making them admin-only later is optional. |
 | 12 | Tenant sees "awaiting owner approval"? | No: the tenant sees "Reviewing" or "Scheduling" |
 | 13 | Tenant sees worker name before authorization? | No; only after authorization |
 | 14 | Worker contact visible to tenants and landlords (disintermediation) | Hide email and company from tenant and landlord; keep first name; phone only on the visit day **[confirm]** |
@@ -925,3 +984,27 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 | 28 | Error reporting vendor (paid service) | Sentry-class with PII and money scrubbing |
 | 29 | Property sold mid-job | Snapshot the original landlord; admin resolves manually |
 | 30 | Phone or verbal landlord approval recorded by admin | Allowed, audited, with a note |
+
+---
+
+## Appendix A: independent plan review (2026-12-01)
+
+A fresh reviewer agent, not involved in drafting, checked this plan against the code. The orchestrator re-verified the critical items (the MR SELECT policy at `20261118190000:347-359`; `UPDATE OF status` triggers at `:603-606`; table-level grants at `20261114010000:7-14`). All findings were accepted and folded in above:
+
+| Finding | Disposition |
+|---|---|
+| **C1:** A trigger-derived `status` would skip `UPDATE OF status` triggers (history, tenant-fix reset, photo cutoff), and BEFORE-trigger name order runs the protect trigger first | §3 rule 10: RPCs set `status` explicitly; the trigger only validates |
+| **C2:** Non-admin RPCs are blocked by `protect_maintenance_request` and `keep_visit_window` | §3 rule 9: `v2_*` flow flags in both triggers |
+| **C3:** A worker with a targeted offer can't read the request; assigning early leaks worker identity to the tenant | §8.1 `has_open_offer_to_me()` preview branch; assign only at authorization |
+| **C4:** Existing tenant reopen/confirm RPCs conflict with v2 | §10 v2 branches with stage restrictions |
+| **M1:** Column REVOKE is a no-op under a table grant; admins bypass the protect trigger; single-column pointer FKs | §3 rule 8, §8.1 (grant column list, pre-bypass v2 check, composite FKs) |
+| **M2:** Legacy price tables would leak v2 amounts | §9 R1 `v2_legacy_guards`; no projections for v2 rows |
+| **M3:** New comment audiences would leak to workers; `OfficeMessages` already exists | §8.4: reuse `OfficeMessages` with a request link; Wave 0 `audience_staff_id` |
+| **M4:** Free text on the request row can carry money | §3 rule 1, §8.1 coded reasons; free text in the side table |
+| **M5:** Idempotency design holes | §3 rule 5: `private.rpc_idempotency` keyed by actor + rpc + key |
+| **M6:** Creation paths unconstrained | §8.1 BEFORE INSERT trigger; §10 `mr_create_request` |
+| **M7:** Backfill could violate the markup CHECK; `legacy_unknown` missing | §9 (NULL bps for legacy); §5.3 enum |
+| **M8:** Formula gaps (discount, fee, trip); "owner" role doesn't exist | §11 formula; §8.2 derived totals; §10 `mr_approve_override` by a second admin |
+| **M9:** Billed-spend consumers had no owner | WS-5 |
+| **M10:** A permanent emergency flag bypasses approval forever | §5.1 scoped emergency (version + window) |
+| **Minor:** D1/D4/D6 citations, Wave 0 scope, reminder timing, missing state transitions, close history row, approval state visible to the tenant, change-order scoping, the `40001` overload, seed fixtures | fixed in §1, §2.4, §5.1, §8, §12, §14, §15 |
