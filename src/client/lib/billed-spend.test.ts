@@ -55,6 +55,33 @@ describe("billedSpend", () => {
     expect(billedSpend([order({ landlord_price: 45, completed_at: null })], now)).toEqual({ month: 45, year: 45 });
   });
 
+  it("sums in cents, so float error never shows up in a total (D8)", () => {
+    const thisMonth = new Date(2026, 10, 10).toISOString();
+    expect(
+      billedSpend(
+        [order({ landlord_price: 0.1, completed_at: thisMonth }), order({ landlord_price: 0.2, completed_at: thisMonth })],
+        now,
+      ),
+    ).toEqual({ month: 0.3, year: 0.3 });
+
+    const pennies = Array.from({ length: 1000 }, () => order({ landlord_price: 0.01, completed_at: thisMonth }));
+    expect(billedSpend(pennies, now)).toEqual({ month: 10, year: 10 });
+
+    const large = [
+      order({ landlord_price: 9_999_999.99, completed_at: thisMonth }),
+      order({ landlord_price: 0.01, completed_at: thisMonth }),
+      order({ landlord_price: 240.5, completed_at: new Date(2026, 0, 2).toISOString() }),
+    ];
+    expect(billedSpend(large, now)).toEqual({ month: 10_000_000, year: 10_000_240.5 });
+    expect(billedSpendText(billedSpend(large, now)).year).toBe("$10,000,240.50 this year");
+  });
+
+  it("reads a numeric price that arrives as a string exactly", () => {
+    const fromApi = order({ landlord_price: "240.50" as unknown as number, completed_at: new Date(2026, 10, 2).toISOString() });
+    expect(billedAmount(fromApi)).toBe(240.5);
+    expect(billedSpend([fromApi, fromApi], now)).toEqual({ month: 481, year: 481 });
+  });
+
   it("reads the amount only from completed requests", () => {
     expect(billedAmount(order({ landlord_price: 120 }))).toBe(120);
     expect(billedAmount(order({ status: "scheduled", landlord_price: 120 }))).toBeNull();

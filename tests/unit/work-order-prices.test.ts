@@ -6,10 +6,19 @@ import { describe, expect, test } from "vitest";
 import { changedPriceFields, parsePriceInput } from "@/components/maintenance/work-order-status";
 
 describe("parsePriceInput", () => {
-  test("accepts plain amounts of 0 or more, with up to two decimals", () => {
+  test("accepts amounts of 0 or more, with up to two decimals", () => {
     expect(parsePriceInput("140")).toEqual({ ok: true, value: 140 });
+    expect(parsePriceInput(" 99 ")).toEqual({ ok: true, value: 99 });
     expect(parsePriceInput(" 140.5 ")).toEqual({ ok: true, value: 140.5 });
+    expect(parsePriceInput("140.50")).toEqual({ ok: true, value: 140.5 });
     expect(parsePriceInput("0")).toEqual({ ok: true, value: 0 });
+    expect(parsePriceInput("0.10")).toEqual({ ok: true, value: 0.1 });
+  });
+
+  test("reads a dollar sign and thousands commas exactly (via integer cents)", () => {
+    expect(parsePriceInput("$1,234.56")).toEqual({ ok: true, value: 1234.56 });
+    expect(parsePriceInput("1,200")).toEqual({ ok: true, value: 1200 });
+    expect(parsePriceInput("$140")).toEqual({ ok: true, value: 140 });
   });
 
   test("blank means no price", () => {
@@ -17,7 +26,7 @@ describe("parsePriceInput", () => {
     expect(parsePriceInput("   ")).toEqual({ ok: true, value: null });
   });
 
-  test.each(["12abc", "-5", "1e3", "12.345", "abc", "1,200", ".", "Infinity", "NaN"])(
+  test.each(["12abc", "-5", "-$5", "1e3", "12.345", "abc", "1,20", "12.", ".", "$", "Infinity", "NaN"])(
     "rejects %s instead of guessing a number",
     (raw) => {
       expect(parsePriceInput(raw)).toEqual({ ok: false });
@@ -37,6 +46,13 @@ describe("changedPriceFields", () => {
     expect(changedPriceFields({ workerPrice: "140", landlordPrice: "210.50" }, stored)).toEqual({
       landlord_price: 210.5,
     });
+  });
+
+  test("the same amount written differently is not a change", () => {
+    expect(changedPriceFields({ workerPrice: "$140.00", landlordPrice: "190.0" }, stored)).toEqual({});
+    expect(
+      changedPriceFields({ workerPrice: "140.50", landlordPrice: "1,190" }, { worker_price: 140.5, landlord_price: 1190 }),
+    ).toEqual({});
   });
 
   test("a blank field that was already empty is not sent, so nothing is deleted", () => {

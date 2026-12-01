@@ -1,5 +1,6 @@
 import type { WorkOrderStatus } from "@/types";
 import { PRIORITY_OPTIONS, statusOptions } from "@/lib/request-status";
+import { centsToDollars, parseMoneyToCents, toCents } from "@/lib/money";
 
 /**
  * Status and priority LABELS come from `@/lib/request-status` (the one shared
@@ -42,16 +43,16 @@ export function photoSlotsLeft(
 }
 
 /**
- * Parse a price field. Blank means "no price". Anything that is not a plain
- * number of 0 or more with at most two decimals is rejected, so "12abc" is an
- * error and never silently saved as 12.
+ * Parse a price field into dollars. Blank means "no price". The text is read
+ * exactly as integer cents by parseMoneyToCents (D8): an optional "$",
+ * thousands commas and up to two decimals are fine ("$1,234.56"); negatives,
+ * exponents ("1e3"), more than two decimals ("12.345") and stray text ("12abc")
+ * are rejected, never silently saved as something else.
  */
 export function parsePriceInput(raw: string): { ok: true; value: number | null } | { ok: false } {
-  const text = raw.trim();
-  if (text === "") return { ok: true, value: null };
-  if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(text)) return { ok: false };
-  const value = Number(text);
-  return Number.isFinite(value) ? { ok: true, value } : { ok: false };
+  if (raw.trim() === "") return { ok: true, value: null };
+  const cents = parseMoneyToCents(raw);
+  return cents === null ? { ok: false } : { ok: true, value: centsToDollars(cents) };
 }
 
 /**
@@ -68,9 +69,15 @@ export function changedPriceFields(
   if (!worker.ok) throw new Error("Worker price must be a number of 0 or more, like 140 or 140.50.");
   const landlord = parsePriceInput(fields.landlordPrice);
   if (!landlord.ok) throw new Error("Landlord price must be a number of 0 or more, like 190 or 190.50.");
-  if (worker.value !== stored.worker_price) out.worker_price = worker.value;
-  if (landlord.value !== stored.landlord_price) out.landlord_price = landlord.value;
+  // Compare in cents, so "140.50" against a stored 140.5 (or "140.50") is no change.
+  if (!sameCents(worker.value, stored.worker_price)) out.worker_price = worker.value;
+  if (!sameCents(landlord.value, stored.landlord_price)) out.landlord_price = landlord.value;
   return out;
+}
+
+function sameCents(a: number | null, b: number | string | null): boolean {
+  if (a == null || b == null) return a == null && b == null;
+  return toCents(a) === toCents(b);
 }
 
 /** Take up to `remaining` files (default full cap). Use remaining slots when adding after existing photos. */

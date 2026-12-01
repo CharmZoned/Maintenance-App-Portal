@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { formatCents, toCents } from "@/lib/money";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -36,10 +37,23 @@ export function formatDate(iso: string | null | undefined, opts?: Intl.DateTimeF
   return d.toLocaleDateString(undefined, opts ?? { year: "numeric", month: "short", day: "numeric" });
 }
 
-/** Format a number as currency. Uses USD by default. */
+/**
+ * Format an amount in dollars as currency. Uses USD by default; "—" when there
+ * is no amount (null, undefined, NaN, ±Infinity).
+ *
+ * The app's one money display rule (D8): a whole-dollar amount shows no cents
+ * ("$240"); any other amount shows exactly two decimals ("$240.50"). Cents are
+ * never rounded away: the amount is first rounded half-up to the cent
+ * (240.499 → "$240.50"), then displayed. Every screen shows money through this
+ * function (or `formatCents` in `@/lib/money`, which applies the same rule to
+ * integer cents), so the same price reads the same everywhere. The only
+ * exception is a ledger table whose column of amounts must line up, which may
+ * opt in to `formatCents(…, { alwaysShowCents: true })`.
+ */
 export function formatMoney(n: number | null | undefined, currency = "USD"): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+  const cents = toCents(n);
+  if (cents === null) return "—";
+  return formatCents(cents, currency);
 }
 
 /** YYYY-MM-DD for a given Date in local time. */
