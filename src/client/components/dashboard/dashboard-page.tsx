@@ -27,7 +27,7 @@ type OpenDialog = "request" | "property" | "tenant" | "document" | null;
 export function DashboardPage({ navigate }: { navigate: (to: string) => void }) {
   const app = useApp();
   const chrome = useShellChrome();
-  const { intro, state, reload } = useAdminDashboard({
+  const { intro, state, loadedAt, reload } = useAdminDashboard({
     displayName: chrome?.displayName ?? null,
     email: chrome?.email ?? "",
     role: chrome?.role ?? "",
@@ -99,6 +99,7 @@ export function DashboardPage({ navigate }: { navigate: (to: string) => void }) 
         intro={intro}
         state={state}
         notice={notice}
+        updatedAt={loadedAt}
         canCreateRequest={app.canCreateWorkOrders}
         // A request opened from the dashboard comes back here (?from=, UX-09).
         onNavigate={(to) => navigate(/^\/maintenance\/\d+(\?|$)/.test(to) ? withFrom(to) : to)}

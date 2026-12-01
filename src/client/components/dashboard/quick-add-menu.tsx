@@ -33,16 +33,21 @@ export type QuickAddActionId = (typeof QUICK_ADD_ACTIONS)[number]["id"];
 export function QuickAddMenu({
   onSelect,
   defaultOpen,
+  variant = "outline",
+  className,
 }: {
   /** Called with the id of the chosen entry in QUICK_ADD_ACTIONS. */
   onSelect: (actionId: QuickAddActionId) => void;
   /** Preview/testing only: render the menu open on mount. */
   defaultOpen?: boolean;
+  /** `outline` (2px ring) on tablet/desktop; the phone intro uses the quieter `secondary`. */
+  variant?: "outline" | "secondary";
+  className?: string;
 }) {
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>
-        <AdminButton variant="outline" className="min-w-[8.25rem]">
+        <AdminButton variant={variant} className={className ?? "min-w-[8.25rem]"}>
           Quick add
         </AdminButton>
       </DropdownMenuTrigger>

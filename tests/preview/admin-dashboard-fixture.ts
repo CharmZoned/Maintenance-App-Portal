@@ -18,6 +18,7 @@ export const fixtureIntro: DashboardIntroModel = {
   eyebrow: "Your portfolio, at a glance",
   greeting: "Good morning, Ada.",
   dateLine: "Your office command center · Monday 16 November 2026",
+  dayLine: "Monday 16 November 2026",
 };
 
 export const fixtureModel: AdminDashboardModel = {

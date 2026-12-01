@@ -121,12 +121,15 @@ export function useAdminDashboard(user: {
   state: AdminDashboardState;
   /** True while re-fetching with a model already on screen. */
   refreshing: boolean;
+  /** When the data on screen last loaded successfully; null until the first good load. */
+  loadedAt: Date | null;
   /** Re-fetch. Resolves true when the reload succeeded. */
   reload: () => Promise<boolean>;
 } {
   const app = useApp();
   const [state, setState] = useState<AdminDashboardState>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   /** Drives the greeting and date line; moves when the hour or the day changes. */
   const [clock, setClock] = useState(() => new Date());
 
@@ -182,6 +185,7 @@ export function useAdminDashboard(user: {
       }
       sourcesRef.current = sources;
       hasContentRef.current = true;
+      setLoadedAt(now);
       setState(buildDashboardState(sources, viewerRef.current, now));
       return true;
     })();
@@ -234,5 +238,5 @@ export function useAdminDashboard(user: {
     [user.displayName, user.email, clock],
   );
 
-  return { intro, state, refreshing, reload };
+  return { intro, state, refreshing, loadedAt, reload };
 }

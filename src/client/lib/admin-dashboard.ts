@@ -748,6 +748,7 @@ function buildKpis(ctx: Ctx): KpiTile[] {
       value: String(open.length),
       detail: `${emergencies} emergency · ${needsAction} need action`,
       href: ROUTES.maintenance,
+      emergencyCount: emergencies,
     },
     rentTile,
     {
@@ -1033,6 +1034,8 @@ function buildAttention(ctx: Ctx): AttentionModel {
   ranked.sort((a, b) => a.tier - b.tier || a.order - b.order || a.item.id.localeCompare(b.item.id));
   const total = ranked.length;
   const items = ranked.slice(0, ATTENTION_LIMIT).map((r) => r.item);
+  const moreItems = ranked.slice(ATTENTION_LIMIT).map((r) => r.item);
+  const emergencyCount = ranked.filter((r) => r.tier === TIER.emergency).length;
 
   return {
     summaryLine:
@@ -1043,6 +1046,9 @@ function buildAttention(ctx: Ctx): AttentionModel {
           ? `${total} items · Showing the ${items.length} most urgent. Only your office can resolve these.`
           : `${plural(total, "item")} · Ranked by urgency. Only your office can resolve these.`,
     items,
+    total,
+    moreItems,
+    emergencyCount,
     clearedLine: total === 0 ? clearedLine(ctx) : undefined,
     // The design's all-clear footer reads "Resolved today"; the portal cannot
     // know what was resolved today, so it only says when this was checked.
@@ -1137,6 +1143,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         day: visit.dayKey,
         // "Scheduled visit · 8–12", "Scheduled visit · 8–12 (missed)".
         title: `${joinParts(["Scheduled visit", visit.time])}${visit.missed ? " (missed)" : ""}`,
+        ...(visit.missed ? { missed: true } : {}),
         record,
         details: [
           joinParts([
@@ -1925,6 +1932,7 @@ export function buildDashboardIntro(
     eyebrow: "Your portfolio, at a glance",
     greeting: firstName ? `${greeting}, ${firstName}.` : `${greeting}.`,
     dateLine: `Your office command center · ${formatDayLong(toDay(now))}`,
+    dayLine: formatDayLong(toDay(now)),
   };
 }
 

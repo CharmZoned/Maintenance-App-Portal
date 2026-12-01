@@ -44,7 +44,7 @@ import {
   navProps,
 } from "./dashboard-primitives";
 
-const KIND_META: Record<DashboardEventKind, { label: string; icon: AdminIconName }> = {
+export const KIND_META: Record<DashboardEventKind, { label: string; icon: AdminIconName }> = {
   visit: { label: "Scheduled visit", icon: "calendar" },
   follow_up: { label: "Follow-up due", icon: "clock" },
   rent_due: { label: "Rent due", icon: "dollar" },
@@ -381,12 +381,15 @@ function StepButton({
  * title and record, then the people/place lines. The whole row links to the
  * record; its action ("Open request") leads the accessible name.
  */
-function AgendaEvent({
+export function AgendaEvent({
   event,
   onNavigate,
+  dayLabel,
 }: {
   event: DashboardCalendarEvent;
   onNavigate: (href: string) => void;
+  /** Phone "Coming up" list: the event's day ("Thu 3 Dec"), shown over the title. */
+  dayLabel?: string;
 }) {
   return (
     <li className="min-w-0">
@@ -394,9 +397,16 @@ function AgendaEvent({
         {...navProps(event.href, onNavigate)}
         className="-mx-2 flex items-start gap-3 rounded-sm px-2 py-2 transition-colors duration-150 hover:bg-muted active:bg-muted"
       >
-        <AdminIcon name={KIND_META[event.kind].icon} size={16} className="mt-[3px] text-foreground" />
+        <AdminIcon
+          name={KIND_META[event.kind].icon}
+          size={16}
+          className={cn("text-foreground", dayLabel ? "mt-[21px]" : "mt-[3px]")}
+        />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="sr-only">{event.actionLabel}: </span>
+          {dayLabel ? (
+            <span className="lg-label uppercase text-muted-foreground">{dayLabel}</span>
+          ) : null}
           <span className="lg-body-medium break-words text-foreground">{event.title}</span>
           <span className="lg-caption break-words text-foreground">{event.record}</span>
           {event.details.length > 0 ? (

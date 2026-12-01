@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { CollapsibleSection } from "@/components/patterns/collapsible-section";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type {
   ActivityModel,
@@ -67,32 +68,101 @@ export function SnapshotCard({
       <h2 id={headingId} className="sr-only">
         Snapshot
       </h2>
-      <Tabs defaultValue={defaultTab} className="flex min-h-0 flex-1 flex-col gap-4">
-        <TabsList aria-label="Snapshot" className="flex h-auto w-full gap-0.5">
-          {TABS.map((tab) => (
-            <TabsTrigger
-              key={tab.value}
-              value={tab.value}
-              className="min-h-9 min-w-0 flex-auto px-1.5 text-xs data-[state=active]:text-foreground"
-            >
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <Panel value="rent" fill={fill} footer={<CardFooterLink href={rent.href} onNavigate={onNavigate}>Open rent</CardFooterLink>}>
-          <RentPanel rent={rent} />
-        </Panel>
-        <Panel value="maintenance" fill={fill} footer={<CardFooterLink href={maintenance.href} onNavigate={onNavigate}>View queue</CardFooterLink>}>
-          <MaintenancePanel maintenance={maintenance} onNavigate={onNavigate} />
-        </Panel>
-        <Panel value="messages" fill={fill} footer={<CardFooterLink href={messages.href} onNavigate={onNavigate}>Open messages</CardFooterLink>}>
-          <MessagesPanel messages={messages} onNavigate={onNavigate} />
-        </Panel>
-        <Panel value="activity" fill={fill}>
-          <ActivityList activity={activity} onNavigate={onNavigate} />
-        </Panel>
-      </Tabs>
+      <SnapshotTabs
+        rent={rent}
+        maintenance={maintenance}
+        messages={messages}
+        activity={activity}
+        onNavigate={onNavigate}
+        fill={fill}
+        defaultTab={defaultTab}
+      />
     </section>
+  );
+}
+
+type SnapshotData = {
+  rent: RentModel;
+  maintenance: MaintenanceSnapshotModel;
+  messages: MessagesModel;
+  activity: ActivityModel;
+  onNavigate: (href: string) => void;
+};
+
+/**
+ * Phone (<768px) Snapshot (mobile home redesign): the same four tabs inside a
+ * collapsible section with a visible title and summary, closed by default
+ * (background information). The tab list keeps its selected state while the
+ * section is closed, and nothing scrolls inside the card.
+ */
+export function PhoneSnapshotSection({
+  page,
+  defaultTab = "rent",
+  ...data
+}: SnapshotData & {
+  /** CollapsibleSection page key, e.g. "admin-dashboard". */
+  page: string;
+  defaultTab?: SnapshotTab;
+}) {
+  return (
+    <CollapsibleSection
+      page={page}
+      sectionId="snapshot"
+      title="Snapshot"
+      summary="Rent, maintenance, messages and recent activity"
+      defaultOpen={false}
+      className="@container"
+    >
+      <SnapshotTabs {...data} defaultTab={defaultTab} touch />
+    </CollapsibleSection>
+  );
+}
+
+/** The tab list and its four panels; shared by the desktop card and the phone section. */
+function SnapshotTabs({
+  rent,
+  maintenance,
+  messages,
+  activity,
+  onNavigate,
+  fill,
+  defaultTab,
+  touch = false,
+}: SnapshotData & {
+  fill?: boolean;
+  defaultTab: SnapshotTab;
+  /** Phone: 44px tab targets. */
+  touch?: boolean;
+}) {
+  return (
+    <Tabs defaultValue={defaultTab} className="flex min-h-0 flex-1 flex-col gap-4">
+      <TabsList aria-label="Snapshot" className="flex h-auto w-full gap-0.5">
+        {TABS.map((tab) => (
+          <TabsTrigger
+            key={tab.value}
+            value={tab.value}
+            className={cn(
+              "min-w-0 flex-auto px-1.5 text-xs data-[state=active]:text-foreground",
+              touch ? "min-h-11" : "min-h-9",
+            )}
+          >
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <Panel value="rent" fill={fill} footer={<CardFooterLink touch={touch} href={rent.href} onNavigate={onNavigate}>Open rent</CardFooterLink>}>
+        <RentPanel rent={rent} />
+      </Panel>
+      <Panel value="maintenance" fill={fill} footer={<CardFooterLink touch={touch} href={maintenance.href} onNavigate={onNavigate}>View queue</CardFooterLink>}>
+        <MaintenancePanel maintenance={maintenance} onNavigate={onNavigate} />
+      </Panel>
+      <Panel value="messages" fill={fill} footer={<CardFooterLink touch={touch} href={messages.href} onNavigate={onNavigate}>Open messages</CardFooterLink>}>
+        <MessagesPanel messages={messages} onNavigate={onNavigate} />
+      </Panel>
+      <Panel value="activity" fill={fill}>
+        <ActivityList activity={activity} onNavigate={onNavigate} />
+      </Panel>
+    </Tabs>
   );
 }
 
@@ -129,14 +199,17 @@ const ROW_LINK =
 function CardFooterLink({
   href,
   onNavigate,
+  touch = false,
   children,
 }: {
   href: string;
   onNavigate: (href: string) => void;
+  /** Phone: 44px tall. */
+  touch?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <AdminButton asChild className="h-9 w-full shrink-0">
+    <AdminButton asChild className={cn("w-full shrink-0", touch ? "h-11" : "h-9")}>
       <a {...navProps(href, onNavigate)}>{children}</a>
     </AdminButton>
   );

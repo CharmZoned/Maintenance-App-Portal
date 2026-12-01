@@ -33,6 +33,8 @@ export interface DashboardIntroModel {
   greeting: string;
   /** "Your office command center · Monday 16 November 2026" */
   dateLine: string;
+  /** "Monday 16 November 2026" — the shorter phone date line; falls back to `dateLine`. */
+  dayLine?: string;
 }
 
 export interface KpiTile {
@@ -45,6 +47,11 @@ export interface KpiTile {
   detail: string;
   /** Where the tile goes when clicked; omit for a static tile. */
   href?: string;
+  /**
+   * Open requests only: how many open requests are emergencies (already
+   * worded into `detail`). The phone tile colors its detail line when > 0.
+   */
+  emergencyCount?: number;
 }
 
 export interface AttentionItem {
@@ -65,8 +72,17 @@ export interface AttentionItem {
 export interface AttentionModel {
   /** "6 items · Ranked by urgency. Only your office can resolve these." */
   summaryLine: string;
-  /** Ranked most urgent first. Empty = all clear. */
+  /** Ranked most urgent first, capped at ATTENTION_LIMIT. Empty = all clear. */
   items: AttentionItem[];
+  /**
+   * The true number of items, including those past the cap. Optional so older
+   * fixtures still type-check; the view falls back to `items.length`.
+   */
+  total?: number;
+  /** The ranked items past the cap, in order (phone "Show all N" expands to these). */
+  moreItems?: AttentionItem[];
+  /** Unassigned emergency requests among the items (kept visible when the phone section is closed). */
+  emergencyCount?: number;
   /**
    * All-clear only: what was checked, in one or two sentences — "Payments
    * verified, people approved and homes marketed. The team owns every open
@@ -92,6 +108,8 @@ export interface DashboardCalendarEvent {
   day: string;
   /** "Scheduled visit · 8–12", "Scheduled visit · 8–12 (missed)" */
   title: string;
+  /** A scheduled visit whose window has passed without the visit (also said in `title`). */
+  missed?: boolean;
   /** "Kitchen faucet leaking · #MR-001000" */
   record: string;
   /** People and place lines under the event: ["Sam Fixit, team · Tina Renter, tenant", "Maple Court · Unit 1A"]. */
