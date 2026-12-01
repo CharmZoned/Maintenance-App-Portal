@@ -17,8 +17,6 @@ import {
 const now = new Date(2026, 10, 16, 9, 30);
 const monthYear = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 const month = now.toLocaleDateString(undefined, { month: "long" });
-/** LandlordHomePage builds its subtitle from wall-clock `new Date()`; keep assertions in sync. */
-const liveMonthYear = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
 function property(partial: Partial<Property> & Pick<Property, "id" | "name">): Property {
   return {
@@ -443,7 +441,7 @@ describe("LandlordHomePage states", () => {
       "We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher.",
     );
     expect(html).toContain("Retry");
-    expect(html).toContain(liveMonthYear);
+    expect(html).toContain(monthYear);
     expect(html).not.toContain("No properties are linked");
   });
 
@@ -453,7 +451,7 @@ describe("LandlordHomePage states", () => {
     expect(html).toContain(
       "Landlord Gopher links your properties once your management agreement is set up. Message us and we'll get you connected.",
     );
-    expect(html).toContain(`No properties linked yet · ${liveMonthYear}`);
+    expect(html).toContain(`No properties linked yet · ${monthYear}`);
     expect(html).not.toContain("Report an issue");
   });
 });

@@ -78,6 +78,8 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
   const [documents, setDocuments] = useState<PropertyDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [rentLoading, setRentLoading] = useState(false);
+  const [rentError, setRentError] = useState<string | null>(null);
+  const [rentReloadKey, setRentReloadKey] = useState(0);
   const [missing, setMissing] = useState(false);
   const [error, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -142,11 +144,13 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       setRentPeriodCharges([]);
       setPaymentsByCharge(new Map());
       setAwaiting([]);
+      setRentError(null);
       return;
     }
     let cancelled = false;
     (async () => {
       setRentLoading(true);
+      setRentError(null);
       try {
         const nextCharges = await listCharges(rentPeriod, { lease_ids: leaseIds });
         const scoped = nextCharges.filter((charge) => charge.property_id === id);
@@ -165,7 +169,13 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         setPaymentsByCharge(payments);
         setAwaiting(nextAwaiting);
       } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+        if (cancelled) return;
+        const message = (err as Error).message;
+        setRentError(message);
+        setError(message);
+        setRentPeriodCharges([]);
+        setPaymentsByCharge(new Map());
+        setAwaiting([]);
       } finally {
         if (!cancelled) setRentLoading(false);
       }
@@ -173,7 +183,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     return () => {
       cancelled = true;
     };
-  }, [property, id, leaseIds, rentPeriod, listCharges, setError]);
+  }, [property, id, leaseIds, rentPeriod, rentReloadKey, listCharges, setError]);
 
   const model = useMemo(() => {
     if (!property) return null;
@@ -272,7 +282,9 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           rentModel={rentModel}
           rentPeriod={rentPeriod}
           rentLoading={rentLoading}
+          rentError={rentError}
           onRentPeriod={setRentPeriod}
+          onRentRetry={() => setRentReloadKey((key) => key + 1)}
           tab={tab}
           onTab={setTab}
           documents={documents}
@@ -300,7 +312,9 @@ function PropertyBody({
   rentModel,
   rentPeriod,
   rentLoading,
+  rentError,
   onRentPeriod,
+  onRentRetry,
   tab,
   onTab,
   documents,
@@ -317,7 +331,9 @@ function PropertyBody({
   rentModel: ReturnType<typeof buildLandlordPropertyRentModel> | null;
   rentPeriod: string;
   rentLoading: boolean;
+  rentError: string | null;
   onRentPeriod: (period: string) => void;
+  onRentRetry: () => void;
   tab: PropertyTab;
   onTab: (tab: PropertyTab) => void;
   documents: PropertyDocument[];
@@ -373,10 +389,13 @@ function PropertyBody({
           <RentPanel
             rentModel={rentModel}
             rentLoading={rentLoading}
+            rentError={rentError}
             onPrev={() => onRentPeriod(addMonths(rentPeriod, -1))}
             onNext={() => onRentPeriod(addMonths(rentPeriod, 1))}
+            onRetry={onRentRetry}
             onRentRoll={onRentRoll}
             onHistory={onHistory}
+            onMessage={() => onMessage()}
           />
         </PropertyTabPanel>
         <PropertyTabPanel value="requests">
@@ -519,17 +538,23 @@ function Overview({
 function RentPanel({
   rentModel,
   rentLoading,
+  rentError,
   onPrev,
   onNext,
+  onRetry,
   onRentRoll,
   onHistory,
+  onMessage,
 }: {
   rentModel: ReturnType<typeof buildLandlordPropertyRentModel> | null;
   rentLoading: boolean;
+  rentError: string | null;
   onPrev: () => void;
   onNext: () => void;
+  onRetry: () => void;
   onRentRoll: () => void;
   onHistory: (tenantId: number) => void;
+  onMessage: () => void;
 }) {
   if (!rentModel) {
     return <p className="lg-body text-muted-foreground">Rent details will show here once the property loads.</p>;
@@ -557,6 +582,21 @@ function RentPanel({
           </div>
           <div className="h-40 animate-pulse rounded-sm bg-muted" />
         </div>
+      ) : rentError ? (
+        <StatusBanner
+          title="We couldn't load rent for this month."
+          body="Check your connection and try again. If this keeps happening, message the office."
+          actions={
+            <>
+              <Button type="button" variant="secondary" size="touch" onClick={onRetry}>
+                Try again
+              </Button>
+              <Button type="button" variant="secondary" size="touch" onClick={onMessage}>
+                Message the office
+              </Button>
+            </>
+          }
+        />
       ) : (
         <>
           <RentKpiStrip kpis={rentModel.kpis} />

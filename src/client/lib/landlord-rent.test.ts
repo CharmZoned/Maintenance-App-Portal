@@ -167,6 +167,43 @@ describe("landlord rent view models", () => {
     expect(rentHistoryHref(5)).toBe("/rent/history/5");
   });
 
+  it("counts one charge per unit in KPIs when turnover leaves two charges for a period", () => {
+    const prior = charge({
+      id: 50,
+      lease_id: 1,
+      unit_id: 10,
+      amount: 1400,
+      amount_paid: 1400,
+      status: "paid",
+      tenant_id: 4,
+      tenant_first_name: "Prior",
+      tenant_last_name: "Tenant",
+    });
+    const current = charge({
+      id: 51,
+      lease_id: 2,
+      unit_id: 10,
+      amount: 1450,
+      amount_paid: 0,
+      status: "open",
+      due_date: "2026-11-01",
+      tenant_id: 5,
+    });
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [prior, current],
+      paymentsByCharge: new Map([[50, [payment({ id: 200, charge_id: 50, amount: 1400 })]]]),
+      awaiting: [],
+      period: "2026-11",
+    });
+    expect(model.rows).toHaveLength(1);
+    expect(model.rows[0]?.chargeId).toBe(50);
+    expect(model.kpis[0]?.value).toBe("$1,400");
+    expect(model.kpis[1]?.value).toBe("$1,400");
+  });
+
   it("builds payment history newest-first from ledger payments", () => {
     const lease: Lease = {
       id: 7,

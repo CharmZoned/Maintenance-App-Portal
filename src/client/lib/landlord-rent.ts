@@ -118,12 +118,15 @@ export function buildLandlordPropertyRentModel(input: {
   const awaiting = input.awaiting.filter((row) => row.charge?.property_id === input.property.id);
   const charges = input.charges.filter((c) => c.property_id === input.property.id && c.period === input.period);
   const occupied = input.units.filter((u) => u.status === "occupied").length;
-  const summary = summarizeCharges(charges, awaiting, currency, now);
+  const primaryCharges = primaryChargesByUnit(charges);
+  const primaryIds = new Set(primaryCharges.map((c) => c.id));
+  const awaitingPrimary = awaiting.filter((row) => primaryIds.has(row.charge_id));
+  const summary = summarizeCharges(primaryCharges, awaitingPrimary, currency, now);
   const rows = buildRowsForUnits({
     units: input.units,
-    charges,
+    charges: primaryCharges,
     paymentsByCharge: input.paymentsByCharge,
-    awaiting,
+    awaiting: awaitingPrimary,
     currency,
     now,
     includePropertyLabel: false,
@@ -187,12 +190,16 @@ export function buildLandlordRentRollModel(input: {
   const propertyById = new Map(input.properties.map((p) => [p.id, p]));
   const occupied = units.filter((u) => u.status === "occupied").length;
   const vacant = units.length - occupied;
-  const summary = summarizeCharges(charges, awaiting, currency, now);
+  // One charge per unit so KPIs match the table after lease turnover.
+  const primaryCharges = primaryChargesByUnit(charges);
+  const primaryIds = new Set(primaryCharges.map((c) => c.id));
+  const awaitingPrimary = awaiting.filter((row) => primaryIds.has(row.charge_id));
+  const summary = summarizeCharges(primaryCharges, awaitingPrimary, currency, now);
   let rows = buildRowsForUnits({
     units,
-    charges,
+    charges: primaryCharges,
     paymentsByCharge: input.paymentsByCharge,
-    awaiting,
+    awaiting: awaitingPrimary,
     currency,
     now,
     includePropertyLabel: true,
@@ -200,14 +207,13 @@ export function buildLandlordRentRollModel(input: {
   });
 
   const lateCount = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late")).length;
-  const awaitingCount = awaiting.length;
+  const awaitingCount = awaitingPrimary.length;
 
   const filter = input.statusFilter ?? "all";
   if (filter === "late") {
     rows = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late"));
   } else if (filter === "awaiting") {
-    const chargeIds = new Set(awaiting.map((a) => a.charge_id));
-    rows = rows.filter((r) => r.chargeId != null && chargeIds.has(r.chargeId));
+    rows = rows.filter((r) => r.chargeId != null && primaryIds.has(r.chargeId) && awaitingPrimary.some((a) => a.charge_id === r.chargeId));
   }
 
   const occupiedCaption =
@@ -249,7 +255,7 @@ export function buildLandlordRentRollModel(input: {
     ],
     rows,
     lateCount,
-    awaitingCount: awaiting.length,
+    awaitingCount,
     footnote: RENT_ROLL_FOOTNOTE,
   };
 }
@@ -363,6 +369,21 @@ export function buildLandlordPaymentHistoryModel(input: {
     rows,
     footnote: PAYMENT_HISTORY_FOOTNOTE,
   };
+}
+
+/** Prefer one non-waived charge per unit so KPIs and rows stay aligned. */
+function primaryChargesByUnit(charges: RentCharge[]): RentCharge[] {
+  const byUnit = new Map<number, RentCharge>();
+  const withoutUnit: RentCharge[] = [];
+  for (const charge of charges) {
+    if (charge.status === "waived") continue;
+    if (charge.unit_id == null) {
+      withoutUnit.push(charge);
+      continue;
+    }
+    if (!byUnit.has(charge.unit_id)) byUnit.set(charge.unit_id, charge);
+  }
+  return [...byUnit.values(), ...withoutUnit];
 }
 
 function buildRowsForUnits(input: {
