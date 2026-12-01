@@ -35,16 +35,19 @@ BEGIN
     END IF;
 
     -- Landlord self-serve share: landlord- or tenant-visible on owned property.
-    IF private.current_role() = 'landlord'::public.app_role
-       AND NEW.visibility = ANY (ARRAY['landlord'::text, 'tenant'::text])
-       AND EXISTS (
-         SELECT 1
-         FROM public."Properties" AS p
-         WHERE p.id = NEW.property_id
-           AND p.landlord_id = private.current_landlord_id()
-       )
-    THEN
-      RETURN NEW;
+    IF private.current_role() = 'landlord'::public.app_role THEN
+      IF NEW.visibility = ANY (ARRAY['landlord'::text, 'tenant'::text])
+         AND EXISTS (
+           SELECT 1
+           FROM public."Properties" AS p
+           WHERE p.id = NEW.property_id
+             AND p.landlord_id = private.current_landlord_id()
+         )
+      THEN
+        RETURN NEW;
+      END IF;
+      -- Do not fall through to the staff INSERT exception (landlords never set staff).
+      RAISE EXCEPTION 'Landlords may share as landlord or tenant visibility only';
     END IF;
 
     IF NEW.visibility IS DISTINCT FROM 'staff' THEN

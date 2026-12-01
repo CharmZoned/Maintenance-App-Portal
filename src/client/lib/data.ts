@@ -2925,6 +2925,7 @@ function mapPropertyDocument(
     byte_size: row.byte_size,
     storage_path: row.storage_path,
     visibility: (row.visibility as DocumentVisibility) || "staff",
+    category: (row.category as PropertyDocument["category"]) || "other",
     uploaded_by_role: row.uploaded_by_role,
     notes: row.notes,
     created_at: row.created_at,
@@ -3015,11 +3016,12 @@ export async function uploadPropertyDocument(input: {
     );
   }
 
-  const { data: roleRow } = await supabase
+  const { data: roleRow, error: roleErr } = await supabase
     .from("user_roles")
     .select("role")
     .eq("user_id", user.id)
     .maybeSingle();
+  if (roleErr) throwSb(roleErr);
 
   const rawExt = input.file.name.includes(".") ? input.file.name.split(".").pop() : "bin";
   const ext = (rawExt ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";

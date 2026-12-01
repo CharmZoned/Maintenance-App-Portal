@@ -383,6 +383,8 @@ export interface MaintenanceStatusEvent {
 
 export type DocumentVisibility = "tenant" | "staff" | "landlord";
 
+export type PropertyDocumentCategory = "lease" | "addendum" | "notice" | "other";
+
 export interface PropertyDocument {
   id: number;
   property_id: number;
@@ -393,6 +395,8 @@ export interface PropertyDocument {
   byte_size: number | null;
   storage_path: string;
   visibility: DocumentVisibility;
+  /** LD-29 / LP-B2 category CHECK; prefer over title heuristics for badges/chips. */
+  category?: PropertyDocumentCategory | string | null;
   uploaded_by_role: string | null;
   notes: string | null;
   created_at: string;

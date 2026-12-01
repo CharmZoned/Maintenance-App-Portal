@@ -438,10 +438,38 @@ describe("[R5] Property documents", () => {
         unit_id: world.units.a.id,
         visibility: "tenant",
         uploaded_by_role: "landlord",
+        category: "lease",
       });
       await signInApp("tenant");
       const titles = (await data.listPropertyDocuments()).map((d) => d.title);
       expect(titles).toContain("Owner lease copy");
+    });
+
+    test("a landlord unit-scoped tenant share is hidden from tenants on other units", async () => {
+      await signInApp("landlord");
+      await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        unit_id: world.units.b.id,
+        title: "Owner unit 2B only",
+        file: pdfFile("Owner unit 2B only.pdf"),
+        visibility: "tenant",
+        category: "notice",
+      });
+      expect(await titlesVisibleTo("tenant")).not.toContain("Owner unit 2B only");
+      expect(await titlesVisibleTo("tenant2")).toContain("Owner unit 2B only");
+    });
+
+    test("a landlord cannot attach a unit from another property", async () => {
+      await signInApp("landlord");
+      await expect(
+        data.uploadPropertyDocument({
+          property_id: world.property.id,
+          unit_id: world.units.other.id,
+          title: "Mismatched unit",
+          file: pdfFile("Mismatched unit.pdf"),
+          visibility: "landlord",
+        }),
+      ).rejects.toThrow();
     });
 
     test("a landlord cannot share a document on a property they do not own", async () => {

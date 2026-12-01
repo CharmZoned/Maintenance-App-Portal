@@ -37,6 +37,8 @@ export function LandlordShareDocumentDialog({
   const { properties, listUnits, uploadPropertyDocument, setError } = useApp();
   const [propertyId, setPropertyId] = useState("");
   const [units, setUnits] = useState<Unit[]>([]);
+  /** Avoid coercing a unit preset to whole-building while the unit list is still loading. */
+  const [unitsStatus, setUnitsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [unitId, setUnitId] = useState(WHOLE_PROPERTY);
   const [title, setTitle] = useState("");
   const [visibility, setVisibility] = useState<Exclude<DocumentVisibility, "staff">>("landlord");
@@ -62,6 +64,8 @@ export function LandlordShareDocumentDialog({
           : "";
     setPropertyId(preset);
     setUnitId(defaultUnitId != null ? String(defaultUnitId) : WHOLE_PROPERTY);
+    setUnits([]);
+    setUnitsStatus(preset ? "loading" : "idle");
     setTitle("");
     setVisibility("landlord");
     setCategory("other");
@@ -73,25 +77,34 @@ export function LandlordShareDocumentDialog({
   useEffect(() => {
     if (!propertyId) {
       setUnits([]);
+      setUnitsStatus("idle");
       return;
     }
     let cancelled = false;
+    setUnitsStatus("loading");
     listUnits(Number(propertyId))
       .then((rows) => {
-        if (!cancelled) setUnits(rows);
+        if (cancelled) return;
+        setUnits(rows);
+        setUnitsStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setUnits([]);
+      .catch((err) => {
+        if (cancelled) return;
+        setUnits([]);
+        setUnitsStatus("error");
+        setError((err as Error).message || "Could not load units for this property.");
       });
     return () => {
       cancelled = true;
     };
-  }, [propertyId, listUnits]);
+  }, [propertyId, listUnits, setError]);
 
   useEffect(() => {
     if (unitId === WHOLE_PROPERTY) return;
+    // Keep a unit preset (or selection) until we know the property's units.
+    if (unitsStatus !== "ready") return;
     if (!units.some((unit) => String(unit.id) === unitId)) setUnitId(WHOLE_PROPERTY);
-  }, [units, unitId]);
+  }, [units, unitId, unitsStatus]);
 
   const canSave = Boolean(propertyId && file && title.trim()) && !saving;
 
