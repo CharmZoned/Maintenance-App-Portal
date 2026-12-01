@@ -39,8 +39,8 @@ import {
   type UnitCardModel,
 } from "@/lib/landlord-properties";
 import { officeMessageHref } from "@/lib/messages";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { addMonths, cn, currentPeriod } from "@/lib/utils";
+import { LandlordShareDocumentDialog } from "@/components/documents/landlord-share-document-dialog";
 import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
 import type { Lease, Payment, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 
@@ -65,6 +65,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     listPropertyDocuments,
     getPropertyDocumentDownloadUrl,
     setError,
+    setNotice,
     settings,
   } = useApp();
   const [property, setProperty] = useState<Property | null>(null);
@@ -284,6 +285,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         />
       ) : (
         <PropertyBody
+          propertyId={id}
           model={model}
           rentModel={rentModel}
           rentPeriod={rentPeriod}
@@ -297,6 +299,11 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           units={units}
           downloadingId={downloadingId}
           onDownload={(doc) => void downloadDoc(doc)}
+          onShared={(doc) => {
+            setDocuments((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
+            setNotice("Document shared.");
+            setTab("documents");
+          }}
           onMessage={messageOffice}
           onMaintenance={() => navigate("/maintenance")}
           onRequest={(requestId) => navigate(withFrom(`/maintenance/${requestId}`))}
@@ -308,12 +315,10 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
   );
 }
 
-/** The About line for a document an owner wants to pass to the office. */
-const DOCUMENT_ABOUT = "Document to share";
-
 type MessageOffice = (about?: Array<string | null | undefined>) => void;
 
 function PropertyBody({
+  propertyId,
   model,
   rentModel,
   rentPeriod,
@@ -327,12 +332,14 @@ function PropertyBody({
   units,
   downloadingId,
   onDownload,
+  onShared,
   onMessage,
   onMaintenance,
   onRequest,
   onRentRoll,
   onHistory,
 }: {
+  propertyId: number;
   model: PropertyDetailModel;
   rentModel: ReturnType<typeof buildLandlordPropertyRentModel> | null;
   rentPeriod: string;
@@ -346,6 +353,7 @@ function PropertyBody({
   units: Unit[];
   downloadingId: number | null;
   onDownload: (doc: PropertyDocument) => void;
+  onShared: (doc: PropertyDocument) => void;
   onMessage: MessageOffice;
   onMaintenance: () => void;
   onRequest: (id: number) => void;
@@ -353,11 +361,16 @@ function PropertyBody({
   onHistory: (tenantId: number) => void;
 }) {
   const [focusRequest, setFocusRequest] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUnitId, setShareUnitId] = useState<number | null>(null);
   const goToTab = (next: PropertyTab) => {
     onTab(next);
     setFocusRequest((n) => n + 1);
   };
-  const sendDocument = (unit?: string) => onMessage([unit, DOCUMENT_ABOUT]);
+  const openShare = (unitId?: number) => {
+    setShareUnitId(unitId ?? null);
+    setShareOpen(true);
+  };
 
   return (
     <>
@@ -370,9 +383,8 @@ function PropertyBody({
             <Button type="button" variant="secondary" size="touch" onClick={() => onMessage()}>
               Message the office
             </Button>
-            <Button type="button" variant="secondary" size="touch" onClick={() => sendDocument()}>
-              <span className="md:hidden">Send a document</span>
-              <span className="hidden md:inline">Send the office a document</span>
+            <Button type="button" variant="secondary" size="touch" onClick={() => openShare()}>
+              Share a document
             </Button>
           </div>
         }
@@ -389,7 +401,7 @@ function PropertyBody({
           />
         </PropertyTabPanel>
         <PropertyTabPanel value="units">
-          <UnitsPanel model={model} onMessage={onMessage} onSendDocument={sendDocument} />
+          <UnitsPanel model={model} onMessage={onMessage} onShareDocument={openShare} />
         </PropertyTabPanel>
         <PropertyTabPanel value="rent">
           <RentPanel
@@ -417,10 +429,19 @@ function PropertyBody({
             units={units}
             downloadingId={downloadingId}
             onDownload={onDownload}
-            onSendDocument={sendDocument}
+            onShareDocument={openShare}
           />
         </PropertyTabPanel>
       </PropertyTabs>
+
+      <LandlordShareDocumentDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        defaultPropertyId={propertyId}
+        defaultUnitId={shareUnitId}
+        lockProperty
+        onShared={onShared}
+      />
     </>
   );
 }
@@ -643,11 +664,11 @@ function AttentionRow({ item, onMessage }: { item: AttentionItem; onMessage: Mes
 function UnitsPanel({
   model,
   onMessage,
-  onSendDocument,
+  onShareDocument,
 }: {
   model: PropertyDetailModel;
   onMessage: MessageOffice;
-  onSendDocument: (unit: string) => void;
+  onShareDocument: (unitId: number) => void;
 }) {
   return (
     <section className="space-y-4">
@@ -664,7 +685,7 @@ function UnitsPanel({
               key={unit.id}
               unit={unit}
               onMessage={() => onMessage([unit.name])}
-              onSendDocument={() => onSendDocument(unit.name)}
+              onShareDocument={() => onShareDocument(unit.id)}
             />
           ))}
         </div>
@@ -676,11 +697,11 @@ function UnitsPanel({
 function UnitCard({
   unit,
   onMessage,
-  onSendDocument,
+  onShareDocument,
 }: {
   unit: UnitCardModel;
   onMessage: () => void;
-  onSendDocument: () => void;
+  onShareDocument: () => void;
 }) {
   return (
     <article className={sectionCardClass("gap-4")}>
@@ -718,8 +739,8 @@ function UnitCard({
         <Button type="button" variant="secondary" size="touch" onClick={onMessage}>
           Message the office
         </Button>
-        <Button type="button" variant="secondary" size="touch" onClick={onSendDocument}>
-          Send a document
+        <Button type="button" variant="secondary" size="touch" onClick={onShareDocument}>
+          Share a document
         </Button>
       </div>
     </article>
@@ -872,16 +893,14 @@ function MessageRow({ row, onOpen }: { row: MessageRowModel; onOpen: () => void 
   );
 }
 
-/**
- * Owners cannot upload here. The honest path is a message to the office,
- * which replies with how to send the file (or, once it is confirmed, the
- * office email).
- */
-export function documentSendHelp(email = SUPPORT_CONTACT.officeEmail): string {
-  const base = "You can't upload files here. Send the office a message saying what the document is";
-  return email.configured
-    ? `${base}, then email it to ${email.value}. It shows up here once the office adds it.`
-    : `${base}; they'll reply with how to send it. It shows up here once the office adds it.`;
+/** Copy under the property Documents heading (LP-B2). */
+export function documentShareHelp(): string {
+  return "Share a lease, notice, or other file with your tenant or Landlord Gopher. It shows up here once you share it.";
+}
+
+/** @deprecated Use documentShareHelp — kept for older imports during Wave B. */
+export function documentSendHelp(): string {
+  return documentShareHelp();
 }
 
 function DocumentsPanel({
@@ -890,14 +909,14 @@ function DocumentsPanel({
   units,
   downloadingId,
   onDownload,
-  onSendDocument,
+  onShareDocument,
 }: {
   propertyName: string;
   documents: PropertyDocument[];
   units: Unit[];
   downloadingId: number | null;
   onDownload: (doc: PropertyDocument) => void;
-  onSendDocument: (unit?: string) => void;
+  onShareDocument: (unitId?: number) => void;
 }) {
   const occupants = useMemo(() => {
     const map = new Map<number, string>();
@@ -919,10 +938,10 @@ function DocumentsPanel({
       <div className="flex flex-col gap-3 rounded-sm border border-border bg-card p-5 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
           <h2 className="lg-section text-foreground">Documents · {propertyName}</h2>
-          <p className="mt-1 lg-caption text-muted-foreground">{documentSendHelp()}</p>
+          <p className="mt-1 lg-caption text-muted-foreground">{documentShareHelp()}</p>
         </div>
-        <Button type="button" variant="secondary" size="touch" className="w-full sm:w-auto" onClick={() => onSendDocument()}>
-          Send the office a document
+        <Button type="button" variant="secondary" size="touch" className="w-full sm:w-auto" onClick={() => onShareDocument()}>
+          Share a document
         </Button>
       </div>
       <DocumentGroup
@@ -931,6 +950,7 @@ function DocumentsPanel({
         empty="No documents for the whole building yet."
         downloadingId={downloadingId}
         onDownload={onDownload}
+        onShareDocument={() => onShareDocument()}
       />
       {units.map((unit) => {
         const group = byUnit.get(`unit:${unit.id}`);
@@ -943,12 +963,12 @@ function DocumentsPanel({
             empty={`No documents for Unit ${unit.name} yet.`}
             hint={
               who
-                ? `Ask the office to share a lease, notice, or addendum with ${who}.`
-                : "Ask the office to share a lease, notice, or addendum."
+                ? `Share a lease, notice, or addendum with ${who}.`
+                : "Share a lease, notice, or addendum for this unit."
             }
             downloadingId={downloadingId}
             onDownload={onDownload}
-            onSendDocument={() => onSendDocument(`Unit ${unit.name}`)}
+            onShareDocument={() => onShareDocument(unit.id)}
           />
         );
       })}
@@ -973,7 +993,7 @@ function DocumentGroup({
   hint,
   downloadingId,
   onDownload,
-  onSendDocument,
+  onShareDocument,
 }: {
   label: string;
   docs: PropertyDocument[];
@@ -981,8 +1001,8 @@ function DocumentGroup({
   hint?: string;
   downloadingId: number | null;
   onDownload: (doc: PropertyDocument) => void;
-  /** Shown on an empty unit group: the document is about that unit. */
-  onSendDocument?: () => void;
+  /** Shown on an empty unit/building group. */
+  onShareDocument?: () => void;
 }) {
   return (
     <div className="space-y-3">
@@ -991,9 +1011,9 @@ function DocumentGroup({
         <div className="rounded-sm border border-border bg-card p-5">
           <p className="lg-body text-foreground">{empty}</p>
           {hint ? <p className="mt-2 lg-caption text-muted-foreground">{hint}</p> : null}
-          {onSendDocument ? (
-            <Button type="button" variant="secondary" size="touch" className="mt-3" onClick={onSendDocument}>
-              Send the office a document
+          {onShareDocument ? (
+            <Button type="button" variant="secondary" size="touch" className="mt-3" onClick={onShareDocument}>
+              Share a document
             </Button>
           ) : null}
         </div>
@@ -1002,7 +1022,9 @@ function DocumentGroup({
           {docs.map((doc) => (
             <LandlordDocumentRow
               key={doc.id}
-              model={landlordDocumentRowModel(doc)}
+              model={landlordDocumentRowModel(doc, {
+                uploadedByYou: doc.uploaded_by_role === "landlord",
+              })}
               showScope={false}
               downloading={downloadingId === doc.id}
               onDownload={() => onDownload(doc)}

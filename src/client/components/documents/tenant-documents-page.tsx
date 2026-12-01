@@ -52,12 +52,23 @@ function fileKindLabel(doc: PropertyDocument): string {
 }
 
 /**
- * TODO(data-gap): PropertyDocuments has no category enum. Heuristic from
- * title/file_name until a dedicated column or check constraint exists.
- * Addenda / amendments are checked before generic "lease" so "Lease addendum"
- * lands in Addenda.
+ * Prefer stored `category` (LD-29 / LP-B2). Fall back to title/file_name
+ * heuristics. Addenda / amendments are checked before generic "lease" so
+ * "Lease addendum" lands in Addenda.
  */
 function inferDocCategory(doc: PropertyDocument): DocCategory {
+  switch ((doc.category || "").toLowerCase()) {
+    case "lease":
+      return "leases";
+    case "addendum":
+      return "addenda";
+    case "notice":
+      return "notices";
+    case "other":
+      return "other";
+    default:
+      break;
+  }
   const hay = `${doc.title} ${doc.file_name} ${doc.notes ?? ""}`.toLowerCase();
   if (/\b(addendum|addenda|amendment|rider)\b/.test(hay)) return "addenda";
   if (/\b(lease|rental\s+agreement)\b/.test(hay)) return "leases";

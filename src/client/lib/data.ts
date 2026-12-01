@@ -2925,6 +2925,7 @@ function mapPropertyDocument(
     byte_size: row.byte_size,
     storage_path: row.storage_path,
     visibility: (row.visibility as DocumentVisibility) || "staff",
+    category: (row.category as PropertyDocument["category"]) || "other",
     uploaded_by_role: row.uploaded_by_role,
     notes: row.notes,
     created_at: row.created_at,
@@ -2997,6 +2998,8 @@ export async function uploadPropertyDocument(input: {
   file: File;
   visibility: DocumentVisibility;
   notes?: string | null;
+  /** lease | addendum | notice | other — landlord share dialog; admin path defaults other. */
+  category?: "lease" | "addendum" | "notice" | "other";
 }): Promise<PropertyDocument> {
   const {
     data: { user },
@@ -3013,35 +3016,62 @@ export async function uploadPropertyDocument(input: {
     );
   }
 
-  const { data: roleRow } = await supabase
+  const { data: roleRow, error: roleErr } = await supabase
     .from("user_roles")
     .select("role")
     .eq("user_id", user.id)
     .maybeSingle();
+  if (roleErr) throwSb(roleErr);
 
   const rawExt = input.file.name.includes(".") ? input.file.name.split(".").pop() : "bin";
   const ext = (rawExt ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
   const path = `${input.property_id}/${crypto.randomUUID()}.${ext}`;
+  const role = roleRow?.role ?? null;
+  const category = input.category ?? "other";
 
   // Insert metadata first so storage DELETE (path-bound) can roll back if upload fails.
-  const { data, error } = await supabase
-    .from("PropertyDocuments")
-    .insert({
-      property_id: input.property_id,
-      unit_id: input.unit_id ?? null,
-      title: input.title.trim(),
-      file_name: input.file.name,
-      content_type: input.file.type || null,
-      byte_size: input.file.size,
-      storage_path: path,
-      visibility: input.visibility,
-      uploaded_by_user_id: user.id,
-      uploaded_by_role: roleRow?.role ?? null,
-      notes: input.notes?.trim() || null,
-    })
-    .select("*")
-    .single();
-  if (error) throwSb(error);
+  // Landlords use the LP-B2 RPC (RLS insert is admin-only); admins insert directly.
+  let row: Tables<"PropertyDocuments">;
+  if (role === "landlord") {
+    if (input.visibility !== "landlord" && input.visibility !== "tenant") {
+      throw new Error("Landlords can share with the tenant or the office only.");
+    }
+    const { data, error } = await supabase.rpc("submit_landlord_property_document", {
+      p_property_id: input.property_id,
+      p_unit_id: input.unit_id ?? null,
+      p_title: input.title.trim(),
+      p_file_name: input.file.name,
+      p_storage_path: path,
+      p_visibility: input.visibility,
+      p_category: category,
+      p_content_type: input.file.type || null,
+      p_byte_size: input.file.size,
+      p_notes: input.notes?.trim() || null,
+    });
+    if (error) throwSb(error);
+    row = data!;
+  } else {
+    const { data, error } = await supabase
+      .from("PropertyDocuments")
+      .insert({
+        property_id: input.property_id,
+        unit_id: input.unit_id ?? null,
+        title: input.title.trim(),
+        file_name: input.file.name,
+        content_type: input.file.type || null,
+        byte_size: input.file.size,
+        storage_path: path,
+        visibility: input.visibility,
+        category,
+        uploaded_by_user_id: user.id,
+        uploaded_by_role: role,
+        notes: input.notes?.trim() || null,
+      })
+      .select("*")
+      .single();
+    if (error) throwSb(error);
+    row = data!;
+  }
 
   const { error: upErr } = await supabase.storage.from(DOC_BUCKET).upload(path, input.file, {
     cacheControl: "3600",
@@ -3049,14 +3079,14 @@ export async function uploadPropertyDocument(input: {
     contentType: input.file.type || undefined,
   });
   if (upErr) {
-    const { error: delErr } = await supabase.from("PropertyDocuments").delete().eq("id", data!.id);
+    const { error: delErr } = await supabase.from("PropertyDocuments").delete().eq("id", row.id);
     if (delErr) {
       throw new Error(`${upErr.message} (also failed to roll back document row: ${delErr.message})`);
     }
     throw new Error(upErr.message);
   }
 
-  return mapPropertyDocument(data!);
+  return mapPropertyDocument(row);
 }
 
 export async function updatePropertyDocumentVisibility(

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import * as data from "../lib/data";
+import {
+  canChangePropertyDocumentVisibility,
+  canDeletePropertyDocument,
+  canUploadPropertyDocument,
+} from "../lib/document-permissions";
 import type {
   Property,
   Unit,
@@ -442,18 +447,25 @@ export function useAppState(
     getTenantHomeContext: data.getTenantHomeContext,
     listPropertyDocuments: data.listPropertyDocuments,
     getPropertyDocumentDownloadUrl: data.getPropertyDocumentDownloadUrl,
+    // LP-B2: landlords may upload/share; keep these gates tiny so B1 edits nearby stay mergeable.
     uploadPropertyDocument: async (...args: Parameters<typeof data.uploadPropertyDocument>) => {
-      if (isLandlord || isTenant) throw new Error("Document upload is staff-only.");
+      if (!canUploadPropertyDocument({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document upload is not available for this account.");
+      }
       return data.uploadPropertyDocument(...args);
     },
     updatePropertyDocumentVisibility: async (
       ...args: Parameters<typeof data.updatePropertyDocumentVisibility>
     ) => {
-      if (isLandlord || isTenant) throw new Error("Document visibility is admin-only.");
+      if (!canChangePropertyDocumentVisibility({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document visibility is admin-only.");
+      }
       return data.updatePropertyDocumentVisibility(...args);
     },
     deletePropertyDocument: async (...args: Parameters<typeof data.deletePropertyDocument>) => {
-      if (isLandlord || isTenant) throw new Error("Document delete is staff-only.");
+      if (!canDeletePropertyDocument({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document delete is not available for this account.");
+      }
       return data.deletePropertyDocument(...args);
     },
   };

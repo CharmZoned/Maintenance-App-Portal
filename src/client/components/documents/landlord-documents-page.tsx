@@ -23,14 +23,13 @@ import {
 } from "@/lib/landlord-documents";
 import { cn } from "@/lib/utils";
 import type { PropertyDocument } from "@/types";
+import { LandlordShareDocumentDialog } from "./landlord-share-document-dialog";
 
 /**
  * Landlord Documents (Figma `2037:487` and the documents frames on `2036:467`).
  *
- * Read-only. Download is the only file action. "Shared with me" hides rows
- * uploaded with role `landlord`. "I shared" stays off this screen until
- * landlords can upload — that insert is staff-only today, so the tab would
- * stay empty and read as if sharing already worked.
+ * LP-B2: landlords can Share a document. "I shared" lists rows uploaded with
+ * role `landlord`. "Shared with me" hides those rows.
  */
 
 const EYEBROW = "Your property records";
@@ -40,6 +39,7 @@ const DESCRIPTION = "Keep every lease, notice and shared document in one place."
 const SHARE_FILTERS = [
   { id: "all", label: "All" },
   { id: "with-me", label: "Shared with me" },
+  { id: "i-shared", label: "I shared" },
 ] as const;
 
 type ShareFilter = (typeof SHARE_FILTERS)[number]["id"];
@@ -61,13 +61,19 @@ function filteredEmptyMessage(share: ShareFilter, propertyName: string | null): 
       ? `Nothing has been shared with you for ${propertyName} yet. Try another tab or property.`
       : "Nothing has been shared with you yet. Try another tab or property.";
   }
+  if (share === "i-shared") {
+    return propertyName
+      ? `You have not shared a document for ${propertyName} yet.`
+      : "You have not shared a document yet.";
+  }
   return propertyName
     ? `No documents for ${propertyName} yet. Try another property.`
     : "No documents match these filters. Try another tab or property.";
 }
 
 export function LandlordDocumentsPage() {
-  const { listPropertyDocuments, getPropertyDocumentDownloadUrl, setError, properties } = useApp();
+  const { listPropertyDocuments, getPropertyDocumentDownloadUrl, setError, setNotice, properties } =
+    useApp();
   const [docs, setDocs] = useState<PropertyDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -75,6 +81,7 @@ export function LandlordDocumentsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [share, setShare] = useState<ShareFilter>("all");
   const [propertyId, setPropertyId] = useState(ALL_PROPERTIES);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +139,7 @@ export function LandlordDocumentsPage() {
     const filtered = docs.filter((doc) => {
       if (propertyId !== ALL_PROPERTIES && String(doc.property_id) !== propertyId) return false;
       if (share === "with-me") return !sharedByLandlord(doc);
+      if (share === "i-shared") return sharedByLandlord(doc);
       return true;
     });
     // Frames list the older file above the newer one inside a scope group.
@@ -159,6 +167,9 @@ export function LandlordDocumentsPage() {
     }
   }
 
+  const shareDefaultPropertyId =
+    propertyId === ALL_PROPERTIES ? (properties.length === 1 ? properties[0].id : null) : Number(propertyId);
+
   return (
     <PageShell
       title={<LandlordPortalTitle crumb="Landlord portal / Documents" />}
@@ -167,7 +178,16 @@ export function LandlordDocumentsPage() {
     >
       <div className="flex flex-col gap-9">
         <div className="flex flex-col gap-7">
-          <LandlordPageIntro eyebrow={EYEBROW} title={TITLE} description={DESCRIPTION} />
+          <LandlordPageIntro
+            eyebrow={EYEBROW}
+            title={TITLE}
+            description={DESCRIPTION}
+            action={
+              <Button type="button" variant="secondary" size="touch" onClick={() => setShareOpen(true)}>
+                Share a document
+              </Button>
+            }
+          />
 
           <div className="flex flex-col gap-4">
             <div role="group" aria-label="Which documents" className="flex flex-wrap gap-1">
@@ -226,17 +246,29 @@ export function LandlordDocumentsPage() {
             onRetry={() => setReloadKey((key) => key + 1)}
           />
         ) : visibleCount === 0 && !filtersActive ? (
-          <p className="px-6 py-10 text-center lg-body text-muted-foreground">
-            No documents yet. Share a lease, notice or other file to get started.
-          </p>
+          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <p className="lg-body text-muted-foreground">
+              No documents yet. Share a lease, notice or other file to get started.
+            </p>
+            <Button type="button" variant="secondary" size="touch" onClick={() => setShareOpen(true)}>
+              Share a document
+            </Button>
+          </div>
         ) : visibleCount === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <p className="max-w-md lg-body text-muted-foreground">
               {filteredEmptyMessage(share, selectedPropertyName)}
             </p>
-            <Button type="button" variant="secondary" size="touch" onClick={clearFilters}>
-              Clear filter
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button type="button" variant="secondary" size="touch" onClick={clearFilters}>
+                Clear filter
+              </Button>
+              {share === "i-shared" ? (
+                <Button type="button" variant="secondary" size="touch" onClick={() => setShareOpen(true)}>
+                  Share a document
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-9">
@@ -250,7 +282,9 @@ export function LandlordDocumentsPage() {
                       {group.documents.map((doc) => (
                         <LandlordDocumentRow
                           key={doc.id}
-                          model={landlordDocumentRowModel(doc)}
+                          model={landlordDocumentRowModel(doc, {
+                            uploadedByYou: sharedByLandlord(doc),
+                          })}
                           onDownload={() => void downloadDoc(doc)}
                           downloading={downloadingId === doc.id}
                         />
@@ -263,6 +297,18 @@ export function LandlordDocumentsPage() {
           </div>
         )}
       </div>
+
+      <LandlordShareDocumentDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        defaultPropertyId={shareDefaultPropertyId}
+        onShared={(doc) => {
+          setDocs((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
+          setShare("i-shared");
+          if (doc.property_id) setPropertyId(String(doc.property_id));
+          setNotice("Document shared.");
+        }}
+      />
     </PageShell>
   );
 }
