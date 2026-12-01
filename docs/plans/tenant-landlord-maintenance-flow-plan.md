@@ -1,146 +1,130 @@
-# Tenant-to-landlord maintenance request flow
+# Tenant-to-admin maintenance request flow
 
 Repo: [charmzoned/maintenance-app-portal](https://github.com/charmzoned/maintenance-app-portal) · base `staging`
 
-Status: **investigation and plan only** — do not implement from this document until the product fork in §3 is chosen.
+Status: **investigation and plan only** — do not implement until Slice 1–3 scope is agreed.
 
-Source: tester report (2026-12-01): tenant submit → switch to landlord to assign; request hard to find; phone error unreadable.
+Source: tester report (2026-12-01). **Corrected path:** submit as tenant → **staging ribbon → Admin** to assign. Request hard to find. Need to distinguish requests that still need verification/pricing from those ready to assign. Phone error unreadable.
+
+The first draft of this plan assumed assign was attempted as landlord. That was wrong. Landlords still cannot assign (LGA-19); that is not what this session hit.
 
 ---
 
 ## 1. Verdict
 
-Two separate problems showed up in one pass, plus a product-intent mismatch.
+The office path is the right one. Three admin-side gaps explain the report.
 
-1. **Findability.** A newly submitted tenant request is just another **New** row in the landlord **Open** tab. That tab mixes New, Assigned, In progress, and On hold. There is no landlord “needs verification / needs pricing / ready to assign” split. Home and the bell ignore Normal/Low new work.
-2. **Assignment actor.** Landlords **cannot** assign, price, or verify. Assign and schedule, cost edits, and pool offer are **admin-only**, enforced in the UI and in RLS (LGA-19). Staging click-through F1 is Admin, not Landlord.
-3. **Mobile errors.** Assign/hold/cost API failures keep the bottom sheet open and put a generic banner at the **top** of the phone. The banner copy swallows the server reason. Sheets lack max-height, scroll, and safe-area padding.
+1. **Ribbon switch drops context.** `switchDemoRole` always `replace`s the URL with `/dashboard` and clears search. The tenant request page or list is gone. There is no handoff of the new request id or title.
+2. **Needs action is one undifferentiated bucket.** Unpriced New, priced New, and offered-to-pool jobs all read **New · Not assigned yet**. Default sort is Emergency first, then **oldest**. A brand-new Normal submit sinks under seed rows (Bathroom outlet, Kitchen faucet, Front door, Annual furnace). Phone dashboard Attention shows only the first **3** of up to 8 items.
+3. **Assign errors on the phone are easy to miss.** Failures keep the bottom sheet open, toast a generic “Couldn't change the status. Try again.” at the **top** (under the pink ribbon), and discard the server reason.
 
-“Verification” is **not** a maintenance concept in this codebase. Closest matches: admin **Needs action** (unassigned Open), tenant **Is it fixed?**, and rent/Zelle “Awaiting verification.” Prices are side-table amounts, not statuses, and are **optional** for direct assign.
+There is still no maintenance “verify” step. Prices are optional for Assign and schedule. Cost sits below Assign on the request page. Offer to pool exists as an RPC only — not as admin UI.
+
+Landlord queue findability remains a real product gap if owners need to track office intake, but it was **not** the assign-path failure in this test.
 
 ---
 
 ## 2. Confirmed findings vs assumptions
 
-### Confirmed (code, tests, or docs)
+### Confirmed (code, tests, docs, or tester correction)
 
 | Finding | Evidence |
 | --- | --- |
-| DB statuses are `Open \| Scheduled \| In Progress \| On Hold \| Closed`. UI labels are New / Assigned / In progress / On hold / Completed. | `supabase/migrations/20261010154005_create_maintenance_requests.sql`; `src/client/lib/request-status.ts` |
-| Landlord Open tab = every non-closed request (New mixed with active work). | `inTab()` in `src/client/components/maintenance/landlord-queue.ts` |
-| Landlord New rows often have **empty** next-step copy (no “Not assigned yet”). | `statusDetail()` in `landlord-queue.ts`; `RequestRow` only shows `statusDetail` |
-| Landlord queue has **no search**. Admin queue searches title / request number. | `landlord-maintenance-page.tsx` vs `maintenance-page.tsx` |
-| Home “Needs your attention” includes maintenance only for Emergency/High or On hold. Normal/Low new submits are omitted. | `rankAttention()` / `urgentAttention()` in `landlord-home-page.tsx` |
-| Home Maintenance card shows at most **3** newest open rows. | `MAINTENANCE_CAP = 3` |
-| Landlord bell notifies High/Emergency new requests and Closed events, not Normal new submits. | `src/client/lib/notifications.ts` |
-| Landlord request page: no Actions panel, no Assign, no price edit. CTA is **Message the office**. | `role-visibility.ts`; `canAcceptAndSchedule: isAdmin` in `use-app-state.ts` |
-| RLS: `can_update_maintenance_request` is admin or assigned maintenance only. Non-admin Accept & schedule raises. | `20261113252000_phase_acl_landlord_readonly_apps_admin.sql`; `20261124120000_request_completion_fixes.sql` |
-| Direct assign does **not** require prices. Worker price is required only to **offer to the pool**. | `offer_maintenance_request`; WF3 tests |
-| Assign failures use `STATUS_ERROR` (“Couldn't change the status. Try again.”) and leave `ShortDialog` open. Complete/Note keep errors **inline**. | `request-detail-page.tsx` `applyStatus`; `complete-job-dialog.tsx` |
-| With a dialog open, `FloatingBanner` sits at the **top** (`staging-ribbon-offset + 1rem`). Otherwise `bottom-24` (“above-bar”) or `bottom-4`. | `floating-banner.tsx` |
-| `ShortDialog` has no `max-h`, overflow scroll, or `safe-area-inset-bottom`. Tenant submit sheet does scroll. | `request-detail-page.tsx` vs `tenant-submit-dialog.tsx` |
-| Crash UI truncates `error.message`. | `portal-error-boundary.tsx` |
-| Product docs: “Admins assign work”; landlord maintenance is read-only; WS-M landlord self-serve is **on hold**. | `docs/staging/CLICK_THROUGH.md`; `docs/deferred-work.md`; `docs/parallel-work-plan.md` |
-| Lifecycle tests (WF1) never sign in as landlord after tenant submit. | `tests/workflows/wf1-maintenance-lifecycle.test.ts`; `tests/e2e/wf1-maintenance-lifecycle.spec.ts` |
+| Tester assigned as **Admin** via the staging ribbon | Tester follow-up 2026-12-01 |
+| Ribbon switch logs out, logs in as the demo persona, then always navigates to that role’s home with empty search | `switchDemoRole` / `goDemoHome` in `src/client/app.tsx` |
+| Admin home is `/dashboard` | `ROLE_HOME.staff` in `src/client/lib/safe-redirect.ts` |
+| Admin **could** keep `/maintenance/:id` (staff clamp allows it); switch never uses the current path | `clampPathForAudience` |
+| Needs action = Open and unassigned. Mixes unpriced, priced, and `offered_at` pool jobs | `staffQueueTab` in `src/client/lib/request-status.ts` |
+| List next step for all of those is “Not assigned yet” | `requestNextStep` case `New` |
+| Live Needs sort is `sortRecommended(..., "emergency-then-oldest")`: Emergency, then oldest. `compareNeedsAction` (emergency → high → normal → low) exists but the admin page does not call it | `maintenance-page.tsx` `RECOMMENDED`; `request-list-sort.ts`; unused `sortForQueueTab` in `maintenance-list.ts` |
+| Seed Needs action already has four lookalikes: Bathroom outlet (High, priced, offered), Kitchen faucet (Normal, priced, offered), Front door (Normal, virgin), Annual furnace (Low, Birch) | `tests/emulator/seed.ts`; `docs/staging/CLICK_THROUGH.md` |
+| Dashboard Attention lists every unassigned open request with CTA **Assign**, cap 8. Phone shows 3 until Show all | `buildAttention` / `ATTENTION_LIMIT`; `mobile-admin-dashboard.tsx` |
+| Assign does not require prices. Worker price is required only for `offer_maintenance_request` (no admin UI for offer) | `confirmAssign`; WF3; request actions panel |
+| Cost is below Assign; New phone primary is Assign and schedule | `request-actions-panel.tsx` |
+| Assign failures: `STATUS_ERROR`, dialog stays open, `FloatingBanner` at top while dialog open | `request-detail-page.tsx`; `floating-banner.tsx` |
+| `ShortDialog` has no max-height, scroll, or safe-area padding | `request-detail-page.tsx` |
+| Ribbon switch errors are 11px white text on pink | `staging-ribbon.tsx` |
 
-### Assumptions (not proven in this pass)
+### Assumptions (not proven)
 
-- The tester used staging role switch (pink ribbon) as in click-through.
-- The submitted request was **Normal** priority (default on the tenant form). High/Emergency would appear on Home and in the bell, but still would not be assignable by the landlord.
-- The unread phone error was an **API failure with a dialog still open**, or a bottom banner sitting on the tab bar / sticky “Report an issue” bar — not a client validation miss (those disable Assign or show visit hints).
-- Soft keyboard, home indicator, and Dynamic Island made clipping worse. Not re-checked on a physical device here.
-- “Verification and pricing” in the report means office intake before dispatch, not a missing Verify button.
+- Submitted priority was **Normal** (tenant form default). Emergency would sort to the top of Needs action; High still sits with other non-emergencies in oldest-first order.
+- After submit, the tester was on tenant Requests or the new request page, then switched — either way they land on Dashboard, not that request.
+- The unread phone error was Assign (or Cost) API failure with the sheet open, or a ribbon-switch error, not a client validation miss (those disable Assign).
+- Soft keyboard / home indicator made the top banner easier to miss. Not re-checked on a physical device here.
+- “Verification and pricing” means office intake (set cost, then assign), not a missing Verify button. Dashboard “Verify” is rent/Zelle.
 
 ---
 
-## 3. Product fork (choose before building)
+## 3. Product notes (no Track B for this bug)
 
-Keep five DB statuses (`Open` / `Scheduled` / `In Progress` / `On Hold` / `Closed`). Intake stages should be **derived UI**, not new CHECK values, unless a later schema pass explicitly adds them.
+Keep five DB statuses. Intake stages are **derived UI**.
 
-### Track A — Office assigns (recommended default)
+Admin-facing derived stages (implement these):
 
-Matches LGA-19, click-through, and deferred WS-M. Landlords **see** intake vs in-progress clearly and know the next step is Landlord Gopher. They message the office; they do not Assign or set prices.
-
-Landlord-facing derived stages:
-
-| Derived stage | When | Next action shown to landlord |
+| Derived stage | When | Next action on the row |
 | --- | --- | --- |
-| Waiting on the office | Open, unassigned | “Landlord Gopher will review, price, and assign.” Message the office. |
-| Visit scheduled | Assigned / Scheduled | Visit line + technician name when known |
-| In progress / On hold / Completed | Existing labels | Existing next-step copy |
-
-Admin-facing derived stages (same data, different verbs):
-
-| Derived stage | When | Next action |
-| --- | --- | --- |
-| Needs review | Open, unassigned, no prices | Open request → optional Cost → Assign and schedule |
-| Needs pricing | Open, unassigned, missing worker and/or landlord price | Set Cost. Assign remains allowed without prices (today’s rule) unless product tightens it. |
-| Ready to assign | Open, unassigned, prices present (or pricing skipped) | Assign and schedule / offer to pool (worker price required for offer) |
-| Assigned+ | Existing Active tab | Existing worker flow |
+| Needs review | Open, unassigned, no prices | Set cost (optional today) then Assign |
+| Needs pricing | Open, unassigned, missing worker and/or landlord price | Add cost |
+| Offered to pool | Open, unassigned, `offered_at` set | Waiting on a worker, or Assign directly |
+| Ready to assign | Open, unassigned, prices present (or pricing skipped) | Assign and schedule |
+| Assigned+ | Existing Active tab | Worker flow |
 
 **Do not** require prices before Assign unless product explicitly changes WF3 / click-through. Today an admin can assign an unpriced New request.
 
-### Track B — Landlord assigns (reopens WS-M / LGA-19)
+Landlord self-serve assign (former Track B / WS-M) stays deferred. This test used Admin correctly.
 
-Only if product wants landlords to verify, price, and assign **themselves**. This is not a coverage gap; it reverses a lockdown.
-
-Would need: narrow UPDATE policy (assignee + schedule on owned units only), a branch of `protect_maintenance_request`, landlord Assign UI, a rule for **landlord price vs worker price** (worker price is hidden from landlords today), and a click-through rewrite (F1 as Landlord). Treat as a separate AuthZ project, not a UX tweak.
-
-**This plan’s build slices assume Track A** unless product picks Track B.
+Landlord **visibility** of “waiting on the office” is optional follow-on (Slice 4), not required to fix this session.
 
 ---
 
 ## 4. Coordinated plan
 
-### Slice 1 — Landlord statuses and next actions (P0 findability)
+### Slice 1 — Do not lose the new request (P0)
 
-**Goal:** A landlord can tell, on Home and `/maintenance`, which requests still sit with the office and which already have a technician.
-
-Changes (Track A):
-
-- Add a derived **Waiting on the office** filter or tab on the landlord queue. Keep Open as “everything not completed” only if a second control isolates unassigned New work. Preferred: tabs **Waiting on office** · **In progress** (assigned / in progress / on hold) · **Completed** · **All**.
-- Fill empty New `statusDetail` with `requestNextStep` (“Not assigned yet”) **plus** landlord-specific copy: “Waiting on Landlord Gopher.”
-- Sort Waiting-on-office by Emergency → High → oldest, matching admin Needs action (`sortNeedsAction` in `maintenance-list.ts`).
-- Add search (title or `#MR-…`), same control as the admin queue.
-- Home: include unassigned New requests in Needs your attention (or a dedicated “New from tenants” block), not only High/Emergency/On hold. Cap the list; do not hide Normal.
-- Bell (optional in this slice): notify the owning landlord of **every** new request on their property, not only High/Emergency. Align with `docs/plans/notifications-plan.md` if that ships first.
-- Request page: when New/unassigned, state the office next step above **Message the office**. Do not add a disabled Assign button.
-
-Files likely to change: `landlord-queue.ts`, `landlord-maintenance-page.tsx`, `landlord-home-page.tsx`, `request-detail-page.tsx` / `request-header.tsx`, tests beside each.
-
-### Slice 2 — Navigation from new submit through office intake (P0 path)
-
-**Goal:** Tenant submit → landlord finds **that** request → admin prices (optional) → admin assigns, without hunting through seeded rows.
+**Goal:** Tenant submit → ribbon to Admin → the office is looking at that request, or a queue that puts it first.
 
 Changes:
 
-- After tenant submit, the tenant Open list already shows the new row (WF1). Keep that.
-- Landlord: deep-link / search by exact title; optional `?q=` on `/maintenance` like the admin queue’s address-bar filters.
-- Admin: keep **Needs action** as the default. On a virgin New request, surface Cost and Assign in one scan (already on the request page). Add a one-line **intake checklist** on the admin request page: prices set? technician? visit window? — derived, not a new wizard.
-- Staging click-through: insert a shared subflow **Tenant submit → Landlord find by title → Admin price (use a virgin New, not Kitchen faucet) → Admin Assign → Landlord sees Assigned**. State clearly: switch the ribbon to **Admin** to assign, not Landlord.
-- Seed note: Kitchen faucet is already offered with prices. Use **Front door lock sticking** or a freshly submitted title for price-from-scratch.
+- Ribbon switch: if the current path is a request the **destination role can open**, keep `/maintenance/:id` after login instead of always homing. Admin can open any request; that covers “I just opened the new row as tenant, then switched to Admin.”
+- If the current path is the tenant list (`/maintenance`) or Home, land Admin on `/maintenance` Needs action (not only Dashboard), optionally with `?q=` of the last submitted title stored in `sessionStorage` on successful tenant submit.
+- Dashboard Attention: among unassigned Normals, **newest first** (or pin “created in the last 15 minutes” into the phone top 3). Do not hide a just-submitted row behind Show all.
+- After switch, a one-line notice is enough: “Viewing as Ada Admin” is already on the ribbon; add “Opened the request you were on” when the path was kept.
 
-No schema change. Optional later: persist an `intake_notes` internal comment; not required for Slice 2.
+Files: `src/client/app.tsx` (`switchDemoRole` / `goDemoHome`), tenant submit success, `admin-dashboard.ts`, `mobile-admin-dashboard.tsx`.
 
-### Slice 3 — Mobile errors (P0 readability)
+### Slice 2 — Intake labels on Needs action (P0)
 
-**Goal:** On a 375×667 phone with the staging ribbon, a failed save is visible without hunting, readable, and tells the user what to do.
+**Goal:** An admin can tell unpriced New, priced/ready to assign, and offered-to-pool apart without opening every row.
 
 Changes:
 
-1. **Inline errors in `ShortDialog`** (Assign, Hold, Vendor, Edit, Cost API) — same `role="alert"` pattern as Complete/Note. Keep the sheet open; do not rely on the top `FloatingBanner`.
-2. **Stop swallowing server text** in `applyStatus`. Map known failures (RLS/permission, CHECK `requests_scheduled_details`, network) to short sentences with a next step. Fallback: one readable sentence, not PostgREST JSON and not only “Couldn't change the status.”
-3. **Place banners clear of chrome.** Measure sticky request bar + tab bar + `env(safe-area-inset-bottom)` instead of hardcoded `bottom-24`. While a dialog is open, prefer in-sheet alert over top-of-viewport banner.
-4. **Sheet layout:** `max-h` + `overflow-y-auto` + bottom safe-area on all maintenance bottom sheets (`ShortDialog`, Complete, Note, Release).
-5. **Empty assignee list:** “No approved technicians to assign” when `assignableStaff` is empty; keep Assign disabled.
-6. **Typography:** `break-words` on `FloatingBanner` message; crash boundary must **not** `truncate` the diagnostic on a narrow screen (wrap + full message).
-7. **Landlord queue load errors:** keep the inline StateCard; do not also dump raw `err.message` into the global `ErrorBanner` that sits on the tab bar.
+- Derived chips or next-step copy on admin Needs action **and** Attention: “Set cost”, “Ready to assign”, “Offered to workers”, not only “Not assigned yet.”
+- Optional filter or sub-group under Needs action: Needs pricing | Ready to assign | Offered.
+- Request page: a short intake line above actions (prices set? technician? visit?). Keep Assign enabled without prices unless product tightens that.
+- Use a virgin New (Front door, or the tester’s new title) in click-through for price-from-scratch — not Kitchen faucet (already offered with prices).
+- Consider wiring `sortForQueueTab` / `compareNeedsAction` so High ranks above Normal, **or** keep Emergency-first but sort non-emergencies **newest first** so a fresh submit is not last. Product should pick; both beat “oldest Normal at the bottom” for this test.
 
-Files: `floating-banner.tsx`, `request-detail-page.tsx`, `ui/dialog.tsx` (only if shared sheet layout belongs there), `portal-error-boundary.tsx`, `landlord-maintenance-page.tsx`, `error-banner.tsx` if placement grows a `placement` prop.
+Files: `request-status.ts` (`requestNextStep` or an admin-specific helper), `maintenance-page.tsx`, `request-list-row.tsx`, `admin-dashboard.ts`, `request-detail-page.tsx` / actions panel.
 
-### Slice 4 — Track B only (do not start without product sign-off)
+### Slice 3 — Mobile errors (P0)
 
-Landlord UPDATE on owned units for assignee + schedule; protect trigger branch; UI Assign for landlords; decide whether landlords may set **landlord** price only; never leak worker price; r7/r4/wf1 + e2e rewritten. Threat-model against LGA-19.
+**Goal:** On 375×667 with the staging ribbon, a failed Assign is visible, readable, and actionable.
+
+Changes:
+
+1. Inline `role="alert"` in `ShortDialog` (Assign, Hold, Vendor, Edit, Cost API), same pattern as Complete/Note.
+2. Map RLS / CHECK / network to short next-step copy; do not swallow `err.message` into `STATUS_ERROR` only.
+3. While a dialog is open, do not put the only error under the pink ribbon at the top of the viewport.
+4. Sheet `max-h` + scroll + `safe-area-inset-bottom`.
+5. Empty technician list: “No approved technicians to assign.”
+6. `break-words` on banners; crash boundary must wrap, not `truncate`.
+7. Ribbon switch errors: larger than 11px, contrast off pink, not only a thin bar.
+
+Files: `floating-banner.tsx`, `request-detail-page.tsx`, `portal-error-boundary.tsx`, `staging-ribbon.tsx`.
+
+### Slice 4 — Landlord tracking (P2, optional)
+
+If owners still need to see office intake: Waiting on office vs in progress on the landlord queue, Home for Normal new work, search. Not required to fix the admin assign session.
 
 ---
 
@@ -148,52 +132,46 @@ Landlord UPDATE on owned units for assignee + schedule; protect trigger branch; 
 
 | Pri | Fix | Impact if skipped | Slice |
 | --- | --- | --- | --- |
-| P0 | Landlord Waiting-on-office isolation + next-step copy | New Normal requests stay buried in Open | 1 |
-| P0 | Home (and optionally bell) surface new unassigned requests | Tester/landlord never leaves Home looking for the row | 1 |
-| P0 | Inline, mapped errors in Assign/Hold/Cost sheets | Phone users cannot read or act on failures | 3 |
-| P0 | Click-through: Admin assigns; landlord **finds** | Staging testers keep switching to the wrong role | 2 |
-| P1 | Landlord search + urgency sort | Long portfolios; seeded 7 Maple rows already hide a new title | 1 |
-| P1 | Banner offset from sticky bars / tab bar / safe-area | Errors look “cut off” even when copy is good | 3 |
-| P1 | Sheet max-height + scroll + safe-area | Assign window / photos clipped on short phones | 3 |
-| P1 | Admin intake checklist on virgin New | Pricing feels like a hidden extra step | 2 |
-| P2 | Empty technician list explanation | Assign stuck disabled with no reason | 3 |
-| P2 | Crash message wrap (no truncate) | Uncaught render errors unreadable | 3 |
-| P2 | Cross-role e2e: tenant submit → landlord find | Regressions in discovery go unnoticed | tests |
-| P3 | Track B landlord assign AuthZ | Only if product reopens WS-M | 4 |
+| P0 | Keep request URL (or last-submit query) across ribbon switch to Admin | Tester always starts from a crowded Dashboard | 1 |
+| P0 | Pin or promote just-submitted / newest unassigned on phone Attention | Top 3 hides the new Normal row | 1 |
+| P0 | Intake next-step / chips on Needs action | Priced pool jobs look identical to a virgin submit | 2 |
+| P0 | Needs sort: High above Normal, or newest among non-emergencies | New Normal is last in a list of four+ | 2 |
+| P0 | Inline mapped Assign errors in the sheet | Phone failures unreadable | 3 |
+| P1 | Admin request-page intake checklist | Cost is easy to skip under Assign | 2 |
+| P1 | Sheet scroll + safe-area; banner wrap | Clipping on short phones | 3 |
+| P1 | Readable ribbon switch errors | Switch failures also unreadable | 3 |
+| P2 | Empty technician list copy | Assign stuck disabled with no reason | 3 |
+| P2 | Landlord waiting-on-office queue | Owners still hunt Open | 4 |
 
 ---
 
 ## 6. Acceptance criteria
 
-### Landlord visibility (Track A)
+### Ribbon and landing
 
-- A tenant-submitted **Normal** request appears on the owning landlord’s `/maintenance` under **Waiting on the office** (or equivalent), with status **New** and next step that names the office.
-- The same request is reachable from landlord Home without opening Maintenance first (attention list or New-from-tenants block).
-- Assigned / in progress / on hold requests are **not** in that waiting bucket.
-- Birch House’s landlord never sees Maple Court rows.
-- Landlord request page has **no** Assign and schedule, **no** worker price, **no** Change status. **Message the office** remains the primary action while New/unassigned.
-- Search by the submitted title finds the row on a phone-width viewport.
+- Tenant opens the new request, ribbon → Admin: admin lands **on that request**, not only `/dashboard`.
+- Tenant stays on Requests list, ribbon → Admin: admin lands on Maintenance **Needs action**, and the new title is visible without Show all (phone) or search guesswork.
+- Dashboard Attention still lists other unassigned work; a request created in the last few minutes is in the phone’s first three Attention rows.
 
-### Office path (Track A)
+### Admin intake
 
-- Admin **Needs action** lists the new unassigned request (existing).
-- Admin can Assign and schedule **without** prices (unless product later requires them).
-- Admin can set worker + landlord prices on a virgin New request, then assign.
-- After assign, landlord sees **Assigned** and visit copy; landlord price remains hidden until Completed (today’s `landlordBilledLabel` rule) unless product changes billed timing.
+- Needs action rows that are unpriced say so (e.g. “Set cost” or “Not priced”).
+- Rows with prices and no assignee say “Ready to assign” (or equivalent).
+- Offered-to-pool rows are not labeled the same as a virgin New.
+- Assign without prices still succeeds unless product changes that rule.
+- Search by the submitted title finds the row at 375px.
 
 ### Mobile errors
 
-- On 375×667 with the staging ribbon, a failed Assign (forced API error) shows an alert **in or immediately above the sheet**, not covered by the ribbon, sticky bar, tab bar, or home indicator.
-- The alert names a next step (retry, pick a technician, check connection). Errors do not auto-dismiss.
-- Incomplete visit window / empty staff list fail **inline** next to the control; primary stays disabled with a reason.
-- Complete / Not-fixed / tenant submit keep in-dialog alerts.
-- Banner text wraps; it is not truncated off-screen.
+- Failed Assign on 375×667 with the staging ribbon: alert **in or immediately above the sheet**, not covered by the ribbon.
+- Copy names a next step. Errors do not auto-dismiss. Text wraps.
+- Incomplete visit / empty staff fail inline next to the control.
 
-### Out of scope unless Track B is chosen
+### Out of scope
 
-- Landlord writing `assigned_staff_id`, `scheduled_for`, or price tables.
+- Landlord writing assignee, schedule, or prices.
 - New DB status values.
-- Worker self-claim (stays off on staging).
+- Building admin Offer-to-pool UI (unless product asks); labels for `offered_at` are enough for this plan.
 
 ---
 
@@ -201,27 +179,26 @@ Landlord UPDATE on owned units for assignee + schedule; protect trigger branch; 
 
 | Layer | Case |
 | --- | --- |
-| Unit | `buildLandlordQueue`: Waiting-on-office contains only unassigned Open; New rows have non-empty next step; In progress is not in that tab. |
-| Unit | `rankAttention` / maintenance card: Normal unassigned New is listed. |
-| Unit | Error mapper: RLS / network / CHECK → stable copy; unknown → readable fallback. |
-| Data (R4/R7) | After tenant submit, landlord `listWorkOrders` includes the id; other landlord does not. Landlord `updateWorkOrder` / price write still denied. |
-| Data (WF1 extension) | Existing admin assign path still passes. |
-| UI e2e | Unique title → sign in landlord → find row → open → assert no Assign / worker price; Message the office present. |
-| UI e2e | Admin prices + assigns that request → landlord sees Assigned. |
-| UI e2e (mobile 375) | Fail `updateWorkOrder` on Assign with dialog open; assert `role="alert"` in viewport, not truncated, with mapped copy. |
-| Smoke | Keep `tests/smoke/mobile-homes.spec.ts` for homes; do not treat home-only smoke as coverage for this flow. |
-| Manual | `docs/staging/CLICK_THROUGH.md` shared subflow in §4 Slice 2. One writer at a time; use a virgin New title. |
+| Unit | Derived intake label: unpriced vs priced vs offered. |
+| Unit | Needs sort: Emergency first; new Normal not last among older Normals **or** High before Normal — match the chosen rule. |
+| Unit | Attention: just-created Normal is inside the phone window of 3 when other unassigned rows exist (fixture the seed shape). |
+| Unit | Error mapper: RLS / network / CHECK → stable copy. |
+| UI | After mock ribbon switch from `/maintenance/:id` as tenant, admin route is that id. |
+| UI e2e | Unique tenant title → switch/sign-in admin → row visible on Needs action with intake copy. |
+| UI e2e (375) | Fail `updateWorkOrder` on Assign with dialog open; `role="alert"` in viewport, mapped copy, not truncated. |
+| Smoke | Role-landing: ribbon Admin still reaches `/dashboard` from login; **from a request URL** it keeps the request. |
+| Manual | Click-through: Tenant 7 submit → ribbon Admin → find **that** title → Cost on virgin New → Assign. |
 
-`pnpm test` for data/unit; `pnpm test:browser` for e2e; phone cases at 375×667. No live Supabase.
+`pnpm test` for data/unit; `pnpm test:browser` for e2e. No live Supabase.
 
 ---
 
 ## 8. Suggested implementation order
 
-1. Slice 3 mobile errors (unblocks the tester’s unread-error report; small, localized).
-2. Slice 1 landlord queue + Home next actions.
-3. Slice 2 click-through + admin intake checklist + cross-role tests.
-4. Stop. Revisit Slice 4 only if product picks Track B.
+1. Slice 3 mobile errors (local, unblocks the unread-error report).
+2. Slice 1 ribbon / Attention handoff (unblocks “I cannot find it”).
+3. Slice 2 intake labels + sort.
+4. Slice 4 landlord tracking only if owners still need it after the admin path is clear.
 
 ---
 
@@ -229,13 +206,11 @@ Landlord UPDATE on owned units for assignee + schedule; protect trigger branch; 
 
 | Area | Paths |
 | --- | --- |
-| Landlord queue | `src/client/components/maintenance/landlord-queue.ts`, `landlord-maintenance-page.tsx` |
-| Landlord home | `src/client/components/home/landlord-home-page.tsx` |
-| Status labels | `src/client/lib/request-status.ts` |
-| Role gates | `src/client/components/maintenance/request/role-visibility.ts`, `src/client/hooks/use-app-state.ts` |
-| Assign UI / errors | `src/client/components/maintenance/request-detail-page.tsx`, `request/complete-job-dialog.tsx` |
-| Toasts | `src/client/components/patterns/floating-banner.tsx`, `error-banner.tsx` |
-| Bell | `src/client/lib/notifications.ts` |
-| RLS | `docs/ops/live-maintenance-acl-baseline.md`; migrations `20261113252000_*`, `20261124120000_*` |
+| Ribbon switch | `src/client/app.tsx`, `src/client/components/chrome/staging-ribbon.tsx` |
+| Admin home | `src/client/lib/safe-redirect.ts`, `src/client/lib/admin-dashboard.ts`, `src/client/components/dashboard/mobile-admin-dashboard.tsx` |
+| Needs action | `src/client/components/maintenance/maintenance-page.tsx`, `request-list-sort.ts`, `maintenance-list.ts` |
+| Status / next step | `src/client/lib/request-status.ts` |
+| Assign UI / errors | `src/client/components/maintenance/request-detail-page.tsx`, `request/request-actions-panel.tsx` |
+| Toasts | `src/client/components/patterns/floating-banner.tsx` |
+| Seed | `tests/emulator/seed.ts` |
 | Manual | `docs/staging/CLICK_THROUGH.md` |
-| Deferral | `docs/deferred-work.md`, `docs/parallel-work-plan.md` (WS-M) |
