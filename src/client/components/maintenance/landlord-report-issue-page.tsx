@@ -31,11 +31,20 @@ import {
 } from "@/types";
 import { MAX_MAINTENANCE_PHOTOS } from "./work-order-status";
 
-type WhereChoice = `unit:${number}` | "common" | "whole";
+/**
+ * `common` covers common areas and the whole property: both save `unit_id =
+ * null` and there is no column to tell them apart, so the form offers one
+ * choice that every place label (request page, queue) prints the same way.
+ */
+type WhereChoice = `unit:${number}` | "common";
 type EmergencyChoice = "no" | "yes";
 type DraftPhase = "editing" | "saving" | "failed" | "success";
 
 const SAVE_ERROR = "We couldn’t send your request. Check your connection and try again.";
+
+function photoCountLabel(n: number): string {
+  return n === 1 ? "1 photo" : `${n} photos`;
+}
 
 function newSubmissionId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -61,7 +70,11 @@ function parsePrefills(search: string): { propertyId: number | null; unitId: num
 /**
  * Landlord Report an issue (Figma LRI). Full page — property + where pickers,
  * then the same core fields as tenant submit. Photos upload after insert via
- * `uploadMaintenancePhoto` (RLS landlord_owns_request).
+ * `uploadMaintenancePhoto` (RLS: the landlord's own Open, unassigned draft).
+ *
+ * If the request saves but a photo upload fails, the page stays on the form
+ * with the saved request held in `savedRow`: "Try again" uploads the remaining
+ * files to that same request instead of filing a second one.
  */
 export function LandlordReportIssuePage({
   search = "",
@@ -93,6 +106,9 @@ export function LandlordReportIssuePage({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<WorkOrder | null>(null);
+  /** Request already inserted whose photos still need to upload. */
+  const [savedRow, setSavedRow] = useState<WorkOrder | null>(null);
+  const uploadedRef = useRef(new Set<File>());
 
   const submissionIdRef = useRef(newSubmissionId());
   const savingRef = useRef(false);
@@ -103,7 +119,6 @@ export function LandlordReportIssuePage({
   const submitLandlordRequest = app.submitLandlordRequest;
   const uploadMaintenancePhoto = app.uploadMaintenancePhoto;
   const setNotice = app.setNotice;
-  const setError = app.setError;
 
   const selectedUnit =
     where?.startsWith("unit:") && unitsStatus === "ready"
@@ -129,7 +144,7 @@ export function LandlordReportIssuePage({
         setUnitsStatus("ready");
         setWhere((prev) => {
           if (prev == null) return prev;
-          if (prev === "common" || prev === "whole") return prev;
+          if (prev === "common") return prev;
           const id = Number(prev.slice(5));
           return list.some((u) => u.id === id) ? prev : null;
         });
@@ -157,6 +172,8 @@ export function LandlordReportIssuePage({
 
   const saving = phase === "saving";
   const fieldsDisabled = saving || phase === "success";
+  // Once the request row exists only the photos can still change.
+  const requestFieldsDisabled = fieldsDisabled || savedRow != null;
 
   function addFiles(list: FileList | null) {
     if (!list) return;
@@ -177,8 +194,20 @@ export function LandlordReportIssuePage({
     return next;
   }
 
+  function finish(row: WorkOrder, photosSent: number) {
+    setCreated(row);
+    setSavedRow(null);
+    setSaveError(null);
+    setPhase("success");
+    setNotice(
+      photosSent
+        ? "Request sent with photos. Landlord Gopher will review it shortly."
+        : "Request sent. Landlord Gopher will review it shortly.",
+    );
+  }
+
   async function save() {
-    const errors = validate();
+    const errors = savedRow ? {} : validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length || savingRef.current) return;
 
@@ -187,48 +216,52 @@ export function LandlordReportIssuePage({
     setSaveError(null);
 
     const unitId = where?.startsWith("unit:") ? Number(where.slice(5)) : null;
-    const permissionToEnter = showContactTenant ? !contactTenant : false;
+    // Occupied unit: the checkbox decides (checked = contact the tenant first).
+    // Vacant unit or common area: no tenant to call, so workers may enter.
+    const permissionToEnter = showContactTenant ? !contactTenant : true;
     const priority: WorkOrderPriority = emergency === "yes" ? "urgent" : "normal";
 
     try {
-      const row = await submitLandlordRequest({
-        title: title.trim(),
-        description: description.trim(),
-        category: category as MaintenanceCategory,
-        property_id: propertyId!,
-        unit_id: unitId,
-        permission_to_enter: permissionToEnter,
-        priority,
-        client_submission_id: submissionIdRef.current,
-      });
+      const row =
+        savedRow ??
+        (await submitLandlordRequest({
+          title: title.trim(),
+          description: description.trim(),
+          category: category as MaintenanceCategory,
+          property_id: propertyId!,
+          unit_id: unitId,
+          permission_to_enter: permissionToEnter,
+          priority,
+          client_submission_id: submissionIdRef.current,
+        }));
 
-      let photoFail = false;
-      if (files.length) {
-        try {
-          await Promise.all(
-            files.slice(0, MAX_MAINTENANCE_PHOTOS).map((file) => uploadMaintenancePhoto(row.id, file)),
-          );
-        } catch {
-          photoFail = true;
-        }
-      }
+      const wanted = files.slice(0, MAX_MAINTENANCE_PHOTOS);
+      const pending = wanted.filter((file) => !uploadedRef.current.has(file));
+      const results = await Promise.allSettled(
+        pending.map(async (file) => {
+          await uploadMaintenancePhoto(row.id, file);
+          uploadedRef.current.add(file);
+        }),
+      );
+      const failed = results.filter((r) => r.status === "rejected").length;
 
-      setCreated(row);
-      setPhase("success");
-      if (photoFail) {
-        setError("Request submitted, but the photos didn’t upload. Open the request to follow up with the office.");
-      } else {
-        setNotice(
-          files.length
-            ? "Request sent with photos. Landlord Gopher will review it shortly."
-            : "Request sent. Landlord Gopher will review it shortly.",
+      if (failed) {
+        setSavedRow(row);
+        setPhase("failed");
+        const ref = row.request_number?.trim() || `#${row.id}`;
+        setSaveError(
+          `Your request ${ref} was saved, but ${photoCountLabel(failed)} didn’t upload. ` +
+            "Try again to add them to the same request, or continue without them.",
         );
+        return;
       }
+
+      finish(row, wanted.length);
     } catch (err) {
       const raw = (err as Error)?.message?.trim();
       const message = raw && !/fetch|network/i.test(raw) ? raw : SAVE_ERROR;
       setPhase("failed");
-      setSaveError(message);
+      setSaveError(`${message} Your request is still here.`);
     } finally {
       savingRef.current = false;
     }
@@ -276,6 +309,8 @@ export function LandlordReportIssuePage({
             onOpen={openCreated}
             onAnother={() => {
               submissionIdRef.current = newSubmissionId();
+              uploadedRef.current = new Set();
+              setSavedRow(null);
               setTitle("");
               setDescription("");
               setCategory("");
@@ -316,7 +351,7 @@ export function LandlordReportIssuePage({
                       return rest;
                     });
                   }}
-                  disabled={fieldsDisabled || properties.length === 0}
+                  disabled={requestFieldsDisabled || properties.length === 0}
                 >
                   <SelectTrigger
                     id="landlord-property"
@@ -359,7 +394,7 @@ export function LandlordReportIssuePage({
                   <WhereGrid
                     units={units}
                     value={where}
-                    disabled={fieldsDisabled}
+                    disabled={requestFieldsDisabled}
                     onChange={(next) => {
                       setWhere(next);
                       setFieldErrors((prev) => {
@@ -381,7 +416,7 @@ export function LandlordReportIssuePage({
                     type="checkbox"
                     className="mt-1 size-[22px] shrink-0 rounded-xs border border-input accent-brand"
                     checked={contactTenant}
-                    disabled={fieldsDisabled}
+                    disabled={requestFieldsDisabled}
                     onChange={(e) => setContactTenant(e.target.checked)}
                   />
                   <span className="min-w-0">
@@ -412,7 +447,7 @@ export function LandlordReportIssuePage({
                       return rest;
                     });
                   }}
-                  disabled={fieldsDisabled}
+                  disabled={requestFieldsDisabled}
                 >
                   <SelectTrigger
                     id="landlord-category"
@@ -448,7 +483,7 @@ export function LandlordReportIssuePage({
                     }
                   }}
                   placeholder='Short summary, like "Sink draining slowly"'
-                  disabled={fieldsDisabled}
+                  disabled={requestFieldsDisabled}
                   aria-invalid={Boolean(fieldErrors.title)}
                   aria-required
                   required
@@ -475,7 +510,7 @@ export function LandlordReportIssuePage({
                   }}
                   rows={4}
                   placeholder="What’s happening, where exactly, and since when?"
-                  disabled={fieldsDisabled}
+                  disabled={requestFieldsDisabled}
                   className="min-h-[104px]"
                   aria-invalid={Boolean(fieldErrors.description)}
                   aria-required
@@ -500,7 +535,7 @@ export function LandlordReportIssuePage({
                         className="absolute right-1 top-1 rounded-sm bg-background/90 p-1"
                         onClick={() => removeFile(i)}
                         aria-label="Remove photo"
-                        disabled={fieldsDisabled}
+                        disabled={fieldsDisabled || uploadedRef.current.has(p.file)}
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -533,7 +568,7 @@ export function LandlordReportIssuePage({
                 </div>
               </div>
 
-              <fieldset disabled={fieldsDisabled} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
+              <fieldset disabled={requestFieldsDisabled} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
                 <ChoiceGroup
                   label="Is this an emergency? *"
                   name="landlord-emergency"
@@ -564,7 +599,7 @@ export function LandlordReportIssuePage({
                   role="alert"
                   className="rounded-sm bg-destructive-tint px-3 py-2 text-sm leading-5 text-destructive"
                 >
-                  {saveError} Your request is still here.
+                  {saveError}
                 </p>
               ) : null}
 
@@ -579,15 +614,28 @@ export function LandlordReportIssuePage({
                 >
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  variant="brand"
-                  size="touch"
-                  className="w-full sm:w-[180px]"
-                  disabled={saving || properties.length === 0}
-                >
-                  {saving ? "Sending…" : phase === "failed" ? "Try again" : "Send request"}
-                </Button>
+                <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                  {savedRow && phase === "failed" ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="touch"
+                      className="w-full sm:w-auto"
+                      onClick={() => finish(savedRow, uploadedRef.current.size)}
+                    >
+                      Continue without photos
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    variant="brand"
+                    size="touch"
+                    className="w-full sm:w-[180px]"
+                    disabled={saving || properties.length === 0}
+                  >
+                    {saving ? "Sending…" : phase === "failed" ? "Try again" : "Send request"}
+                  </Button>
+                </div>
               </div>
             </form>
 
@@ -670,12 +718,7 @@ function WhereGrid({
     {
       id: "common",
       title: "Common area",
-      subtitle: "Hallways, stairs, outside",
-    },
-    {
-      id: "whole",
-      title: "Whole property",
-      subtitle: "Roof, heating, structure",
+      subtitle: "Hallways, outside, roof, heating — anything not in one unit",
     },
   ];
 

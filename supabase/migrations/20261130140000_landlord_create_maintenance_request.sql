@@ -77,7 +77,9 @@ $function$;
 COMMENT ON FUNCTION private.can_select_maintenance_request(bigint) IS
   'True when caller may read the request: admin, reporting tenant, assigned staff, or owning landlord.';
 
--- Landlords may attach photos when creating (and only when they own the request).
+-- Landlords may attach photos only to a draft they created: a request they own
+-- that no tenant submitted, still Open and unassigned. Tenant-submitted rows,
+-- and anything a worker has picked up, stay read-only for the landlord.
 -- Still no landlord UPDATE on the request row itself.
 CREATE OR REPLACE FUNCTION private.can_upload_maintenance_photo(target_request bigint)
 RETURNS boolean
@@ -99,13 +101,16 @@ AS $function$
         OR (
           (SELECT private.current_role()) = 'landlord'::public.app_role
           AND (SELECT private.landlord_owns_request(target_request))
+          AND request.submitted_by_tenant_id IS NULL
+          AND request.status = 'Open'
+          AND request.assigned_staff_id IS NULL
         )
       )
   );
 $function$;
 
 COMMENT ON FUNCTION private.can_upload_maintenance_photo(bigint) IS
-  'True when caller may upload a photo: can_update_maintenance_request, submitting tenant, or owning landlord.';
+  'True when caller may upload a photo: can_update_maintenance_request, submitting tenant, or owning landlord on their own Open, unassigned, non-tenant draft.';
 
 -- List SELECT: property-level (null unit) via landlord_owns_property.
 -- Use column predicates — not landlord_owns_request(id) — so INSERT…RETURNING
@@ -169,3 +174,84 @@ CREATE POLICY maintenance_requests_insert_landlord ON public."MaintenanceRequest
 
 COMMENT ON TABLE public."MaintenanceRequests" IS
   'Work orders. SELECT: admin / submitter tenant / assigned staff / owning landlord. INSERT: admin, scoped tenant, or owning landlord (Open, unassigned). UPDATE: admin or assigned maintenance (landlords cannot edit). DELETE: admin.';
+
+-- ── Storage: landlords may replace or delete only files they uploaded ──
+-- Same as 20261114120000_maintenance_photos_storage_path_bind.sql, but the
+-- landlord arm is split from maintenance and also requires
+-- photo.uploaded_by_user_id = auth.uid().
+
+DROP POLICY IF EXISTS maintenance_photos_storage_update ON storage.objects;
+CREATE POLICY maintenance_photos_storage_update
+  ON storage.objects
+  FOR UPDATE
+  TO authenticated
+  USING (
+    bucket_id = 'maintenance-photos'
+    AND EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequestPhotos" AS photo
+      WHERE photo.storage_path = name
+        AND (
+          (SELECT private.current_role()) = 'admin'::public.app_role
+          OR (
+            (SELECT private.current_role()) = 'maintenance'::public.app_role
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+          OR (
+            (SELECT private.current_role()) = 'landlord'::public.app_role
+            AND photo.uploaded_by_user_id = (SELECT auth.uid())
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+        )
+    )
+  )
+  WITH CHECK (
+    bucket_id = 'maintenance-photos'
+    AND name ~ '^[0-9]+/[^/]+$'
+    AND EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequestPhotos" AS photo
+      WHERE photo.storage_path = name
+        AND (
+          (SELECT private.current_role()) = 'admin'::public.app_role
+          OR (
+            (SELECT private.current_role()) = 'maintenance'::public.app_role
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+          OR (
+            (SELECT private.current_role()) = 'landlord'::public.app_role
+            AND photo.uploaded_by_user_id = (SELECT auth.uid())
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+        )
+    )
+  );
+
+DROP POLICY IF EXISTS maintenance_photos_storage_delete ON storage.objects;
+CREATE POLICY maintenance_photos_storage_delete
+  ON storage.objects
+  FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'maintenance-photos'
+    AND EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequestPhotos" AS photo
+      WHERE photo.storage_path = name
+        AND (
+          (SELECT private.current_role()) = 'admin'::public.app_role
+          OR (
+            (SELECT private.current_role()) IN (
+              'tenant'::public.app_role,
+              'landlord'::public.app_role
+            )
+            AND photo.uploaded_by_user_id = (SELECT auth.uid())
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+          OR (
+            (SELECT private.current_role()) = 'maintenance'::public.app_role
+            AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
+          )
+        )
+    )
+  );

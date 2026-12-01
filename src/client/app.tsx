@@ -604,7 +604,7 @@ export function App() {
                   message="Rent policy and portal settings are restricted to admins."
                 />
               ))}
-            {route.name === "not-found" && (
+            {(route.name === "not-found" || route.name === "report-issue") && (
               <Placeholder title="Not found" message="That page doesn't exist." />
             )}
           </>

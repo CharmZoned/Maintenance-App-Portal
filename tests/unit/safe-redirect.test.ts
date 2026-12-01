@@ -160,6 +160,10 @@ describe("clampPathForAudience / resolveReadyLanding", () => {
     expect(clampPathForAudience("/maintenance/new", "landlord")).toBe("/maintenance/new");
     expect(clampPathForAudience("/messages", "landlord")).toBe("/messages");
     expect(clampPathForAudience("/rent", "staff")).toBe("/rent");
+    // Landlord-only screen: the staff shell has no page for it.
+    expect(clampPathForAudience("/maintenance/new", "staff")).toBe("/maintenance");
+    expect(clampPathForAudience("/maintenance/new", "tenant")).toBe(ROLE_HOME.tenant);
+    expect(clampPathForAudience("/maintenance/new", "maintenance")).toBe(ROLE_HOME.maintenance);
     expect(clampPathForAudience("/login", "staff")).toBe(ROLE_HOME.staff);
     expect(clampPathForAudience("/login", "tenant")).toBe(ROLE_HOME.tenant);
     expect(clampPathForAudience("/dashboard", "maintenance")).toBe(ROLE_HOME.maintenance);

@@ -111,7 +111,7 @@ describe("landlord maintenance queue", () => {
     expect(birch.rows[0]).toMatchObject({
       title: "Boiler making noise",
       priority: null,
-      context: "#MR-000995 · Whole property · Birch House · Tue 10 Nov",
+      context: "#MR-000995 · Common area · Birch House · Tue 10 Nov",
       status: "On hold",
       statusDetail: "Waiting for part · follow-up Fri 20 Nov",
     });
