@@ -1683,6 +1683,118 @@ export async function createWorkOrder(input: NewWorkOrder): Promise<WorkOrder> {
  * lost on a bad connection) returns the request already created instead of a
  * duplicate (unique index maintenance_requests_client_submission_id_key).
  */
+/**
+ * Landlord self-submit on an owned property (unit optional for common area /
+ * whole property). RLS: Open, unassigned, submitted_by_tenant_id NULL,
+ * landlord_owns_property / landlord_owns_unit. Idempotent via
+ * client_submission_id like the tenant path.
+ */
+export async function submitLandlordMaintenanceRequest(
+  input: {
+    title: string;
+    description: string;
+    category: MaintenanceCategory | string;
+    property_id: number;
+    unit_id?: number | null;
+    permission_to_enter?: boolean;
+    priority?: WorkOrderPriority;
+    client_submission_id?: string;
+  },
+  opts?: { signal?: AbortSignal },
+): Promise<WorkOrder> {
+  const signal = opts?.signal;
+  signal?.throwIfAborted();
+
+  let roleQuery = supabase
+    .from("user_roles")
+    .select("landlord_id, role, account_status")
+    .eq("user_id", (await supabase.auth.getUser()).data.user?.id ?? "");
+  if (signal) roleQuery = roleQuery.abortSignal(signal);
+  const { data: role, error: roleErr } = await roleQuery.maybeSingle();
+  if (roleErr) throwSb(roleErr);
+  if (
+    !role ||
+    role.role !== "landlord" ||
+    role.account_status !== "approved" ||
+    role.landlord_id == null
+  ) {
+    throw new Error("Only approved landlords can report an issue.");
+  }
+
+  const propertyId = input.property_id;
+  if (!Number.isFinite(propertyId) || propertyId <= 0) {
+    throw new Error("Choose a property.");
+  }
+
+  signal?.throwIfAborted();
+  let propertyQuery = supabase
+    .from("Properties")
+    .select("id, landlord_id")
+    .eq("id", propertyId);
+  if (signal) propertyQuery = propertyQuery.abortSignal(signal);
+  const { data: property, error: propertyErr } = await propertyQuery.maybeSingle();
+  if (propertyErr) throwSb(propertyErr);
+  if (!property || property.landlord_id !== role.landlord_id) {
+    throw new Error("That property isn’t linked to your account.");
+  }
+
+  let unitId: number | null = input.unit_id ?? null;
+  if (unitId != null) {
+    signal?.throwIfAborted();
+    let unitQuery = supabase
+      .from("Units")
+      .select("id, property_id")
+      .eq("id", unitId);
+    if (signal) unitQuery = unitQuery.abortSignal(signal);
+    const { data: unit, error: unitErr } = await unitQuery.maybeSingle();
+    if (unitErr) throwSb(unitErr);
+    if (!unit || unit.property_id !== propertyId) {
+      throw new Error("That unit doesn’t belong to the selected property.");
+    }
+  }
+
+  signal?.throwIfAborted();
+  let insertQuery = supabase
+    .from("MaintenanceRequests")
+    .insert({
+      title: input.title.trim(),
+      description: input.description.trim(),
+      category: maintenanceCategoryToDb(input.category),
+      priority: workOrderPriorityToDb(input.priority ?? "normal"),
+      status: "Open",
+      property_id: propertyId,
+      unit_id: unitId,
+      submitted_by_tenant_id: null,
+      permission_to_enter: input.permission_to_enter ?? false,
+      assigned_staff_id: null,
+      scheduled_for: null,
+      started_at: null,
+      closed_at: null,
+      hold_reason: null,
+      next_follow_up_date: null,
+      resolution_notes: null,
+      is_test_data: false,
+      client_submission_id: input.client_submission_id ?? null,
+    })
+    .select("*");
+  if (signal) insertQuery = insertQuery.abortSignal(signal);
+  const { data, error } = await insertQuery.single();
+  if (error) {
+    if (error.code === "23505" && input.client_submission_id) {
+      const { data: existing, error: existingErr } = await supabase
+        .from("MaintenanceRequests")
+        .select("*")
+        .eq("client_submission_id", input.client_submission_id)
+        .maybeSingle();
+      if (existingErr) throwSb(existingErr);
+      if (existing) return mapWorkOrder(existing);
+    }
+    throwSb(error);
+  }
+  signal?.throwIfAborted();
+  return mapWorkOrder(data!);
+}
+
 export async function submitTenantMaintenanceRequest(
   input: {
     title: string;

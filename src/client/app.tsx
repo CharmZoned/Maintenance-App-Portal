@@ -20,6 +20,7 @@ import { RentPage } from "./components/rent/rent-page";
 import { LandlordRentRollPage } from "./components/rent/landlord-rent-roll-page";
 import { LandlordPaymentHistoryPage } from "./components/rent/landlord-payment-history-page";
 import { MaintenancePage } from "./components/maintenance/maintenance-page";
+import { LandlordReportIssuePage } from "./components/maintenance/landlord-report-issue-page";
 import { MyJobsPage } from "./components/maintenance/my-jobs-page";
 import { RequestDetailPage } from "./components/maintenance/request-detail-page";
 import { CalendarPage } from "./components/calendar/calendar-page";
@@ -79,7 +80,7 @@ import {
 
 function activeFor(route: Route, staffShell: boolean): string {
   if (route.name === "property") return "properties";
-  if (route.name === "request") return "maintenance";
+  if (route.name === "request" || route.name === "report-issue") return "maintenance";
   if (
     route.name === "tenant" ||
     route.name === "tenants" ||
@@ -489,6 +490,9 @@ export function App() {
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
+            {route.name === "report-issue" && (
+              <LandlordReportIssuePage search={search} navigate={navigate} />
+            )}
             {route.name === "request" && (
               <RequestDetailPage
                 id={route.id}
@@ -620,7 +624,7 @@ export function App() {
                   message="Rent policy and portal settings are restricted to admins."
                 />
               ))}
-            {route.name === "not-found" && (
+            {(route.name === "not-found" || route.name === "report-issue") && (
               <Placeholder title="Not found" message="That page doesn't exist." />
             )}
           </>

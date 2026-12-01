@@ -67,6 +67,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     setError,
     setNotice,
     settings,
+    canCreateWorkOrders,
   } = useApp();
   const [property, setProperty] = useState<Property | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -307,6 +308,11 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           onMessage={messageOffice}
           onMaintenance={() => navigate("/maintenance")}
           onRequest={(requestId) => navigate(withFrom(`/maintenance/${requestId}`))}
+          onReport={
+            canCreateWorkOrders
+              ? () => navigate(`/maintenance/new?property=${id}`)
+              : undefined
+          }
           onRentRoll={() => navigate(rentRollHref({ propertyId: id, period: rentPeriod }))}
           onHistory={(tenantId) => navigate(rentHistoryHref(tenantId))}
         />
@@ -336,6 +342,7 @@ function PropertyBody({
   onMessage,
   onMaintenance,
   onRequest,
+  onReport,
   onRentRoll,
   onHistory,
 }: {
@@ -357,6 +364,7 @@ function PropertyBody({
   onMessage: MessageOffice;
   onMaintenance: () => void;
   onRequest: (id: number) => void;
+  onReport?: () => void;
   onRentRoll: () => void;
   onHistory: (tenantId: number) => void;
 }) {
@@ -379,13 +387,18 @@ function PropertyBody({
         title={model.title}
         description={model.description}
         action={
-          <div className="grid grid-cols-2 gap-2 md:flex">
+          <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
             <Button type="button" variant="secondary" size="touch" onClick={() => onMessage()}>
               Message the office
             </Button>
             <Button type="button" variant="secondary" size="touch" onClick={() => openShare()}>
               Share a document
             </Button>
+            {onReport ? (
+              <Button type="button" variant="brand" size="touch" className="col-span-2 md:col-span-1" onClick={onReport}>
+                Report an issue
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -417,7 +430,13 @@ function PropertyBody({
           />
         </PropertyTabPanel>
         <PropertyTabPanel value="requests">
-          <RequestsPanel model={model} onRequest={onRequest} onMaintenance={onMaintenance} onMessage={onMessage} />
+          <RequestsPanel
+            model={model}
+            onRequest={onRequest}
+            onMaintenance={onMaintenance}
+            onMessage={onMessage}
+            onReport={onReport}
+          />
         </PropertyTabPanel>
         <PropertyTabPanel value="messages">
           <MessagesPanel model={model} onMessage={onMessage} onRequest={onRequest} />
@@ -752,11 +771,13 @@ function RequestsPanel({
   onRequest,
   onMaintenance,
   onMessage,
+  onReport,
 }: {
   model: PropertyDetailModel;
   onRequest: (id: number) => void;
   onMaintenance: () => void;
   onMessage: MessageOffice;
+  onReport?: () => void;
 }) {
   return (
     <section className="space-y-4">
@@ -767,7 +788,12 @@ function RequestsPanel({
       <RequestGroup rows={model.openRequests} empty="No open requests." onRequest={onRequest} />
       <h2 className="lg-section text-foreground">Completed · {model.completedRequests.length}</h2>
       <RequestGroup rows={model.completedRequests} empty="No completed requests." onRequest={onRequest} />
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {onReport ? (
+          <Button type="button" variant="brand" size="touch" onClick={onReport}>
+            Report an issue
+          </Button>
+        ) : null}
         <Button type="button" variant="secondary" size="touch" onClick={onMaintenance}>
           View all maintenance
         </Button>

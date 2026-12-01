@@ -111,7 +111,7 @@ describe("landlord maintenance queue", () => {
     expect(birch.rows[0]).toMatchObject({
       title: "Boiler making noise",
       priority: null,
-      context: "#MR-000995 · Whole property · Birch House · Tue 10 Nov",
+      context: "#MR-000995 · Common area · Birch House · Tue 10 Nov",
       status: "On hold",
       statusDetail: "Waiting for part · follow-up Fri 20 Nov",
     });
@@ -251,6 +251,7 @@ function view(props: Partial<Parameters<typeof LandlordMaintenanceView>[0]> = {}
       onRetry: () => undefined,
       onOpen: () => undefined,
       onClear: () => undefined,
+      onReport: () => undefined,
       ...props,
     }),
   );
@@ -271,6 +272,11 @@ describe("landlord maintenance queue view", () => {
     expect(html).toContain("Open · 3");
     expect(html).toContain("1 completed this month · see Completed tab");
     expect(html).toContain("1 request completed this month. See the Completed tab for cost and vendor.");
+    expect(html).toContain("Report an issue");
+  });
+
+  it("omits Report an issue when onReport is not provided", () => {
+    const html = view({ onReport: undefined });
     expect(html).not.toContain("Report an issue");
   });
 
@@ -279,7 +285,7 @@ describe("landlord maintenance queue view", () => {
     const emptyHtml = view({ model: empty });
     expect(emptyHtml).toContain("No maintenance requests yet.");
     expect(emptyHtml).toContain("Open · 0");
-    expect(emptyHtml).not.toContain("Report an issue");
+    expect(emptyHtml).toContain("Report an issue");
     expect(emptyHtml).not.toContain("Clear filter");
 
     const filtered = buildLandlordQueue({

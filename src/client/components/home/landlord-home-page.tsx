@@ -54,8 +54,9 @@ import {
 /**
  * Landlord home (Figma "001 - Landlord Pages", LH — Landlord Home).
  *
- * Read-only. Portfolio edits stay on the staff shell. Shared patterns are
- * imported, not restyled: intro, property heading, day labels, document rows.
+ * Portfolio edits stay on the staff shell. D1/LP-B1 adds "Report an issue"
+ * (navigates to `/maintenance/new`). Shared patterns: intro, property heading,
+ * day labels, document rows.
  *
  * TODO(data-gap): no support-contact record and no property photo column.
  * TODO(data-gap): no document-share event for this read-only role, so the
@@ -336,6 +337,7 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
     getPropertyDocumentDownloadUrl,
     setError,
     refreshLookups,
+    canCreateWorkOrders,
   } = useApp();
   const chrome = useShellChrome();
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -447,6 +449,8 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
 
   const greeting = greetingTitle(now, name);
   const onMessage = () => navigate(officeMessageHref());
+  const canReport = canCreateWorkOrders && properties.length > 0;
+  const onReport = canReport ? () => navigate("/maintenance/new") : undefined;
   const unitCount = properties.reduce((sum, property) => sum + (property.unit_count ?? 0), 0);
 
   let body: ReactNode;
@@ -475,6 +479,7 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         greeting={greeting}
         subtitle={portfolioSubtitle("ready", { properties: properties.length, units: unitCount }, now)}
         onMessage={onMessage}
+        onReport={onReport}
       />
     );
   } else {
@@ -500,6 +505,8 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         onDownload={(id) => void download(id)}
         downloadingId={downloadingId}
         onRetry={retry}
+        onReport={onReport}
+        onMessage={onMessage}
       />
     );
   }
@@ -511,7 +518,7 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
       titleIsPageHeading={false}
     >
       <div className="pb-24 md:pb-0">{body}</div>
-      <PhoneActions onMessage={onMessage} />
+      <PhoneActions onMessage={onMessage} onReport={onReport} />
     </PageShell>
   );
 }
@@ -520,16 +527,18 @@ function LoadingHome({
   greeting,
   subtitle,
   onMessage,
+  onReport,
 }: {
   greeting: string;
   subtitle?: string;
   onMessage: () => void;
+  onReport?: () => void;
 }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading home" className="flex flex-col gap-6">
       <span className="sr-only">Loading home</span>
       <div>
-        <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} />
+        <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} onReport={onReport} />
         {subtitle ? null : <Bone className="mt-2 h-3.5 w-60" />}
       </div>
       <div aria-hidden className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -610,16 +619,21 @@ export function ReadyHome({
   onDownload,
   downloadingId,
   onRetry,
+  onReport,
+  onMessage,
 }: {
   model: ReadyHomeModel;
   navigate: (to: string) => void;
   onDownload: (documentId: number) => void;
   downloadingId: number | null;
   onRetry: () => void;
+  onReport?: () => void;
+  onMessage?: () => void;
 }) {
+  const message = onMessage ?? (() => navigate(officeMessageHref()));
   return (
     <div className="flex flex-col gap-6">
-      <HomeIntro greeting={model.greeting} subtitle={model.subtitle} onMessage={() => navigate(officeMessageHref())} />
+      <HomeIntro greeting={model.greeting} subtitle={model.subtitle} onMessage={message} onReport={onReport} />
       <ul aria-label="Portfolio" className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {model.kpis.map((tile) => (
           <li key={tile.id} className="min-w-0">
@@ -682,10 +696,12 @@ function HomeIntro({
   greeting,
   subtitle,
   onMessage,
+  onReport,
 }: {
   greeting: string;
   subtitle?: string;
   onMessage: () => void;
+  onReport?: () => void;
 }) {
   return (
     <LandlordPageIntro
@@ -693,8 +709,13 @@ function HomeIntro({
       title={greeting}
       description={subtitle}
       action={
-        <div className="hidden md:block">
-          <Button type="button" variant="brand" size="touch" onClick={onMessage}>
+        <div className="hidden gap-2 md:flex">
+          {onReport ? (
+            <Button type="button" variant="brand" size="touch" onClick={onReport}>
+              Report an issue
+            </Button>
+          ) : null}
+          <Button type="button" variant={onReport ? "secondary" : "brand"} size="touch" onClick={onMessage}>
             Message Landlord Gopher
           </Button>
         </div>
@@ -703,12 +724,25 @@ function HomeIntro({
   );
 }
 
-function PhoneActions({ onMessage }: { onMessage: () => void }) {
+function PhoneActions({ onMessage, onReport }: { onMessage: () => void; onReport?: () => void }) {
   return (
     <div className="fixed inset-x-0 bottom-[3.25rem] z-30 border-t border-border bg-background px-4 py-3 md:hidden">
-      <Button type="button" variant="brand" size="touch" className="w-full" onClick={onMessage}>
-        Message Landlord Gopher
-      </Button>
+      <div className={cn("flex gap-2", !onReport && "block")}>
+        {onReport ? (
+          <Button type="button" variant="brand" size="touch" className="min-w-0 flex-1" onClick={onReport}>
+            Report an issue
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant={onReport ? "secondary" : "brand"}
+          size="touch"
+          className={onReport ? "min-w-0 flex-1" : "w-full"}
+          onClick={onMessage}
+        >
+          Message Landlord Gopher
+        </Button>
+      </div>
     </div>
   );
 }
