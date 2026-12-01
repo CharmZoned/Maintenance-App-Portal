@@ -56,8 +56,11 @@ export function LandlordShareDocumentDialog({
 
   useEffect(() => {
     if (!open) return;
+    // lockProperty (property page) must trust defaultPropertyId even when the
+    // portfolio list is still empty/failed — otherwise Share stays disabled.
     const preset =
-      defaultPropertyId != null && propertyOptions.some((p) => p.id === defaultPropertyId)
+      defaultPropertyId != null &&
+      (lockProperty || propertyOptions.some((p) => p.id === defaultPropertyId))
         ? String(defaultPropertyId)
         : propertyOptions.length === 1
           ? String(propertyOptions[0].id)

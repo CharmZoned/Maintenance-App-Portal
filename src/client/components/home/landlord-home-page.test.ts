@@ -441,8 +441,7 @@ describe("LandlordHomePage states", () => {
       "We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher.",
     );
     expect(html).toContain("Retry");
-    // Page uses wall-clock `new Date()` for the subtitle (not the frozen `now` fixture).
-    expect(html).toContain(portfolioSubtitle("error", { properties: 0, units: 0 }, new Date()));
+    expect(html).toContain(monthYear);
     expect(html).not.toContain("No properties are linked");
   });
 
@@ -452,7 +451,7 @@ describe("LandlordHomePage states", () => {
     expect(html).toContain(
       "Landlord Gopher links your properties once your management agreement is set up. Message us and we'll get you connected.",
     );
-    expect(html).toContain(portfolioSubtitle("empty", { properties: 0, units: 0 }, new Date()));
+    expect(html).toContain(`No properties linked yet · ${monthYear}`);
     expect(html).not.toContain("Report an issue");
   });
 });

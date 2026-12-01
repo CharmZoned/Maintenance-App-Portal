@@ -97,14 +97,20 @@ describe("LandlordShareDocumentDialog", () => {
     host.remove();
   });
 
-  async function paint(opts?: { defaultUnitId?: number | null }) {
+  async function paint(opts?: {
+    defaultUnitId?: number | null;
+    defaultPropertyId?: number | null;
+    properties?: Property[];
+    lockProperty?: boolean;
+  }) {
+    const props = opts?.properties ?? [property(1, "Maple Court"), property(2, "Birch House")];
     await act(async () => {
       root.render(
         createElement(
           AppContext.Provider,
           {
             value: {
-              properties: [property(1, "Maple Court"), property(2, "Birch House")],
+              properties: props,
               listUnits,
               uploadPropertyDocument,
               setError,
@@ -113,9 +119,9 @@ describe("LandlordShareDocumentDialog", () => {
           createElement(LandlordShareDocumentDialog, {
             open: true,
             onOpenChange,
-            defaultPropertyId: 1,
-            defaultUnitId: opts?.defaultUnitId ?? 11,
-            lockProperty: true,
+            defaultPropertyId: opts?.defaultPropertyId ?? 1,
+            defaultUnitId: opts && "defaultUnitId" in opts ? opts.defaultUnitId : 11,
+            lockProperty: opts?.lockProperty ?? true,
             onShared,
           }),
         ),
@@ -195,5 +201,40 @@ describe("LandlordShareDocumentDialog", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(setError).toHaveBeenCalledWith("units offline");
+  });
+
+  it("keeps a locked property preset when the portfolio list is empty", async () => {
+    listUnits.mockResolvedValue([unit(11, "1A", 1)]);
+    await paint({
+      properties: [],
+      defaultPropertyId: 1,
+      defaultUnitId: null,
+      lockProperty: true,
+    });
+    expect(document.body.textContent).toContain("Property #1");
+    expect(document.body.textContent).not.toContain("No property available");
+    expect(listUnits).toHaveBeenCalledWith(1);
+
+    const fileInput = document.querySelector("#landlord-doc-file") as HTMLInputElement;
+    const titleInput = document.querySelector("#landlord-doc-title") as HTMLInputElement;
+    const file = new File(["%PDF"], "notice.pdf", { type: "application/pdf" });
+    await act(async () => {
+      setInputValue(titleInput, "Locked property share");
+      Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const share = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Share");
+    expect(share?.hasAttribute("disabled")).toBe(false);
+    await act(async () => {
+      share?.click();
+    });
+    expect(uploadPropertyDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        property_id: 1,
+        unit_id: null,
+        title: "Locked property share",
+      }),
+    );
   });
 });
