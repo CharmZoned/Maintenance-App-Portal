@@ -298,6 +298,8 @@ export interface Database {
           notes: string | null;
           is_test_data: boolean;
           idempotency_key: string | null;
+          /** md5 of the payment the key recorded; set by record_payment. */
+          idempotency_hash: string | null;
         };
         Insert: {
           id?: number;
@@ -310,6 +312,7 @@ export interface Database {
           notes?: string | null;
           is_test_data?: boolean;
           idempotency_key?: string | null;
+          idempotency_hash?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["Payments"]["Insert"]>;
         Relationships: [];

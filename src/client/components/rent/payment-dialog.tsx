@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/context";
+import { centsToDollars, formatCents, parseMoneyToCents, toCents } from "@/lib/money";
 import { formatDate, formatMoney, toIsoDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/alert-dialog";
@@ -25,6 +26,24 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
+/** What is still owed on a charge, in integer cents (never negative). */
+export function remainingCents(charge: Pick<RentCharge, "amount" | "amount_paid">): number {
+  return Math.max(0, (toCents(charge.amount) ?? 0) - (toCents(charge.amount_paid) ?? 0));
+}
+
+/** Cents as text for the amount box: "1449.90", or "1450" for whole dollars. Exact, no float error. */
+export function centsToAmountText(cents: number): string {
+  const whole = Math.trunc(cents / 100);
+  const rem = Math.abs(cents % 100);
+  return rem === 0 ? String(whole) : `${whole}.${String(rem).padStart(2, "0")}`;
+}
+
+/** Cents from the amount box, or null when it is not a positive amount in whole cents. */
+export function amountTextToCents(text: string): number | null {
+  const cents = parseMoneyToCents(text);
+  return cents !== null && cents > 0 ? cents : null;
+}
+
 export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
   const app = useApp();
   const [amount, setAmount] = useState("0");
@@ -41,12 +60,18 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
    * replays the same "Record payment" and the server records it once.
    */
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const chargeId = charge?.id ?? null;
+
+  // A new key each time the dialog opens, or opens on another charge. Keyed on
+  // the charge id, not the object: a parent refresh hands over a new object
+  // for the same charge, and that must not turn a retry into a second payment.
+  useEffect(() => {
+    if (open && chargeId !== null) setIdempotencyKey(crypto.randomUUID());
+  }, [open, chargeId]);
 
   useEffect(() => {
     if (!open || !charge) return;
-    setIdempotencyKey(crypto.randomUUID());
-    const remaining = Math.max(0, (charge.amount ?? 0) - (charge.amount_paid ?? 0));
-    setAmount(String(remaining));
+    setAmount(centsToAmountText(remainingCents(charge)));
     setMethod("ach");
     setPaidAt(toIsoDate(new Date()));
     setReference("");
@@ -68,13 +93,13 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
 
   async function save() {
     if (!charge) return;
-    const a = parseFloat(amount);
-    if (!Number.isFinite(a) || a <= 0) return;
+    const cents = amountTextToCents(amount);
+    if (cents === null) return;
     setSaving(true);
     try {
       await app.recordPayment({
         charge_id: charge.id,
-        amount: a,
+        amount: centsToDollars(cents),
         method,
         reference: reference.trim() || null,
         notes: notes.trim() || null,
@@ -103,7 +128,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
   const pending = history.find((p) => p.id === confirming) ?? null;
 
   if (!charge) return null;
-  const remaining = Math.max(0, (charge.amount ?? 0) - (charge.amount_paid ?? 0));
+  const remaining = remainingCents(charge);
 
   return (
     <>
@@ -122,7 +147,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
           </div>
           <div className="mt-1 text-xs">
             Paid so far: <span className="font-medium tabular-nums">{formatMoney(charge.amount_paid, app.settings.currency)}</span> ·
-            Remaining: <span className="font-medium tabular-nums">{formatMoney(remaining, app.settings.currency)}</span>
+            Remaining: <span className="font-medium tabular-nums">{formatCents(remaining, app.settings.currency)}</span>
           </div>
         </div>
 
@@ -190,7 +215,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
         <DialogFooter className="mt-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
           {app.canMutatePortfolio && (
-            <Button type="button" onClick={save} disabled={saving || parseFloat(amount) <= 0}>
+            <Button type="button" onClick={save} disabled={saving || amountTextToCents(amount) === null}>
               Record payment
             </Button>
           )}
