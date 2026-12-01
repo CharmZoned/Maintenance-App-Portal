@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { openDatabase, type Queryable } from "./database";
+import { openDatabase, STANDALONE_SEQUENCES_SQL, type Queryable } from "./database";
 import {
   createRedactor,
   describeDbTarget,
@@ -163,6 +163,22 @@ export function diffMigrations(repo: string[], recorded: string[]): MigrationDif
   };
 }
 
+/**
+ * `supabase db reset` drops tables and the sequences they own, but leaves a
+ * sequence nothing owns, so the migration that creates one fails on every
+ * rebuild after the first (`maintenance_request_number_seq`, 2026-11-24).
+ * Same query as the data reset uses (see STANDALONE_SEQUENCES_SQL).
+ */
+export const LEFTOVER_SEQUENCES_SQL = STANDALONE_SEQUENCES_SQL;
+
+/** Drop what `supabase db reset` leaves behind. Returns the names dropped. */
+export async function dropLeftovers(client: Queryable): Promise<string[]> {
+  const rows = (await client.query(LEFTOVER_SEQUENCES_SQL)).rows as Array<{ name: unknown }>;
+  const names = rows.map((row) => String(row.name));
+  for (const name of names) await client.query(`drop sequence if exists ${name} cascade`);
+  return names;
+}
+
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "supabase", "migrations");
 
 async function inventory(client: Queryable): Promise<Array<[string, number]>> {
@@ -225,6 +241,22 @@ export async function main(mode: string | undefined, env: RebuildEnv, deps: Rebu
       say(`Refusing to run: SUPABASE_CLI_VERSION must be an exact version like ${DEFAULT_SUPABASE_CLI_VERSION}.`);
       return 1;
     }
+    let cleaner: Awaited<ReturnType<RebuildDeps["openDb"]>> | null = null;
+    try {
+      cleaner = await deps.openDb(db, caCert);
+      const dropped = await dropLeftovers(cleaner);
+      say(
+        dropped.length
+          ? `\nDropped ${dropped.length} leftover sequence(s) the CLI reset does not remove: ${dropped.join(", ")}`
+          : "\nNo leftover sequences to drop.",
+      );
+    } catch (error) {
+      say(`\nRebuild staging database: FAILED while clearing leftovers - ${messageOf(error)}`);
+      return 1;
+    } finally {
+      await cleaner?.end().catch(() => undefined);
+    }
+
     say(`\nDropping and re-applying every migration (Supabase CLI ${version}) ...`);
     const { command, args } = resetCommand(db, version);
     const result = deps.runCli(command, args);

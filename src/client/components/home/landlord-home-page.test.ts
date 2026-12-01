@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
 import type { AppStateValue } from "@/hooks/use-app-state";
@@ -137,7 +137,22 @@ function renderReady(model: ReturnType<typeof buildReadyHome>) {
   );
 }
 
+/**
+ * The page reads the real clock (`new Date()`), so pin it to `now` while rendering.
+ * Without this the month in the subtitle follows today's date and the
+ * `monthYear` assertions fail once the calendar leaves November 2026.
+ */
 function renderPage(state: Partial<AppStateValue>) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    return renderPageAtCurrentTime(state);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+function renderPageAtCurrentTime(state: Partial<AppStateValue>) {
   return renderToStaticMarkup(
     createElement(AppContext.Provider, {
       value: state as AppStateValue,
