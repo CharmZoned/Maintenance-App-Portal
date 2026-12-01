@@ -1,6 +1,6 @@
 # Maintenance workflow v2: pricing, negotiation, approval and settlement
 
-**Status:** DRAFT. Owner decisions recorded 2026-12-01 (§21); decision #2 is still open. No code, schema or data changes are made until the plan is approved.
+**Status:** APPROVED 2026-12-01 to begin Wave 0 (hardening) and the test harness. Owner decisions are recorded in §21. Later waves start after each checkpoint review.
 **Date:** 2026-12-01
 **Base branch:** `staging`. Production is `main` ([ADR-0001](../adr/0001-environments-and-promotion.md)).
 **Inputs:** seven parallel discovery audits, consolidated and cross-checked by the orchestrator:
@@ -962,7 +962,7 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 | # | Decision | Recommended default |
 |---|---|---|
 | 1 ✅ | Approval order | **Decided:** sequential. The worker accepts first, then the landlord approves. NTE auto-approve in phase 2. |
-| 2 ⚠ | Is Landlord Gopher merchant of record (landlord pays LG, LG pays worker)? | **Open: awaiting owner answer.** Recommended: yes, as existing code comments imply. |
+| 2 ✅ | Is Landlord Gopher merchant of record (landlord pays LG, LG pays worker)? | **Decided:** yes. LG invoices landlords and pays workers. 1099 and tax implications go to the accountant. |
 | 3 ✅ | Markup default, band, cap, and who overrides | **Decided:** 15% default; 10–20% normal band; admins may set any custom markup (percent or flat $); above 35% is colour-highlighted on the admin side, with no approval gate (§11) |
 | 4 | Markup on materials? On trip charges? | Materials yes (configurable); trip yes; pass-through fees no; tax never |
 | 5 ✅ | Material-change threshold | **Decided:** landlord price up more than max($100, 10%) vs last approved, or any change of trade or scope |
