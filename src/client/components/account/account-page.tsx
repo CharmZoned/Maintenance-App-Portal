@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { PageShell } from "@/components/page-shell";
 import { SuccessNotice } from "@/components/patterns/success-notice";
 import { ErrorRetry } from "@/components/patterns/error-retry";
+import { getMyTrades } from "@/lib/data";
 import { displayNameFromEmail, roleLabel } from "@/lib/portal-nav";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,26 @@ export function AccountPage({
   const [pwErr, setPwErr] = useState<string | null>(null);
 
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(userId));
+
+  // Workers see their trades read-only: the office sets them (they decide
+  // which pooled jobs a worker is offered).
+  const isWorker = role === "maintenance";
+  const [trades, setTrades] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!isWorker) return;
+    let cancelled = false;
+    getMyTrades().then(
+      (list) => {
+        if (!cancelled) setTrades(list);
+      },
+      () => {
+        if (!cancelled) setTrades(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isWorker, userId]);
 
   async function loadProfile() {
     setLoading(true);
@@ -277,6 +298,12 @@ export function AccountPage({
                 <p className="text-xs text-muted-foreground">Email</p>
                 <p className="text-sm font-medium">{email}</p>
               </div>
+              {isWorker && trades ? (
+                <div className="flex flex-col gap-0.5" data-testid="account-trades">
+                  <p className="text-xs text-muted-foreground">Trades · Set by the office</p>
+                  <p className="text-sm font-medium">{trades.length ? trades.join(", ") : "None yet"}</p>
+                </div>
+              ) : null}
               {profileErr && <p className="text-sm text-destructive">{profileErr}</p>}
               {profileMsg && <SuccessNotice message={profileMsg} />}
               <div>

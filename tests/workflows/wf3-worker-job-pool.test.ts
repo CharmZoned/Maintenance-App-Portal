@@ -674,12 +674,21 @@ describe("[WF3] Worker job pool", () => {
       });
       expect(await visibleIds(riley), "the save opened nothing").not.toContain(pooled);
 
-      // Clearing is explicit: '' clears company, [] means no jobs.
+      // Clearing is explicit: '' clears company. Trades are office-set (W0 / D2),
+      // so echoing the stored list is fine and a different one is refused.
       const cleared = expectOk(
-        await riley.rpc("update_staff_profile", { p_company_name: "", p_services: [] }),
+        await riley.rpc("update_staff_profile", { p_company_name: "", p_services: ["Electrical"] }),
         "explicit clear",
       ) as { last_name: string; services: string[]; company_name: string | null; phone: string };
-      expect(cleared).toMatchObject({ last_name: "Wrench-Lee", services: [], company_name: null, phone: "555-0111" });
+      expect(cleared).toMatchObject({
+        last_name: "Wrench-Lee",
+        services: ["Electrical"],
+        company_name: null,
+        phone: "555-0111",
+      });
+      const noJobs = await riley.rpc("update_staff_profile", { p_services: [] });
+      expect(noJobs.error?.code).toBe("42501");
+      expect(noJobs.error?.message).toMatch(/Trades are set by the office/);
       expect(await visibleIds(riley)).not.toContain(pooled);
 
       const blank = await riley.rpc("update_staff_profile", { p_first_name: "  " });
@@ -688,13 +697,18 @@ describe("[WF3] Worker job pool", () => {
   });
 
   describe("worker profile", () => {
-    test("Worker · updates their own name, company, phone and services", async () => {
+    // W0 / D2: trades are set by the office. This test used to have the worker
+    // pick their own services, which is the defect; the worker now edits name,
+    // company and phone, and their trades stay as the office set them.
+    test("Worker · updates their own name, company and phone; trades stay as the office set them", async () => {
+      await sql(`update public."Staff" set services = '{Plumbing,"Heating / AC"}' where id = $1`, [world.staff.worker.id]);
       const saved = expectOk(
         await sam.rpc("update_staff_profile", {
           p_first_name: "Sam",
           p_last_name: "Fixit",
           p_company_name: "Fixit Home Repair LLC",
           p_phone: "(410) 555-0199",
+          // The same trades, echoed back in another order with a duplicate: a no-op.
           p_services: ["Plumbing", "Heating / AC", "Plumbing"],
         }),
         "Sam saves his profile",
@@ -703,18 +717,22 @@ describe("[WF3] Worker job pool", () => {
         id: world.staff.worker.id,
         company_name: "Fixit Home Repair LLC",
         phone: "(410) 555-0199",
-        services: ["Heating / AC", "Plumbing"],
         email: "worker@test.local",
       });
+      expect([...saved.services].sort()).toEqual(["Heating / AC", "Plumbing"]);
+
+      const more = await sam.rpc("update_staff_profile", { p_services: ["Plumbing", "Heating / AC", "Electrical"] });
+      expect(more.error?.code).toBe("42501");
+      expect(more.error?.message).toMatch(/Trades are set by the office/);
     });
 
-    test("services must be real maintenance categories, and only staff logins have a staff profile", async () => {
+    test("a worker cannot pick trades, and only staff logins have a staff profile", async () => {
       const bad = await sam.rpc("update_staff_profile", {
         p_first_name: "Sam",
         p_last_name: "Fixit",
         p_services: ["Juggling"],
       });
-      expect(bad.error?.message).toMatch(/staff_services_allowed/);
+      expect(bad.error?.message).toMatch(/Trades are set by the office/);
       const notStaff = await tenant.rpc("update_staff_profile", { p_first_name: "Tina", p_last_name: "Renter" });
       expect(notStaff.error?.message).toMatch(/approved staff login/);
       expectDenied(await sam.from("Staff").update({ company_name: "Hacked" }).eq("id", world.staff.worker2.id).select());
