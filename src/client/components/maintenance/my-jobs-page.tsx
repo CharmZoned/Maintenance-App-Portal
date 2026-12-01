@@ -357,10 +357,14 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
   );
 }
 
-/** Earliest pending visit, including today; paused/completed work and offers are not visits to attend. */
+/**
+ * Earliest pending visit, including today and the one already in progress
+ * (never missed, even once its start has passed); paused/completed work and
+ * offers are not visits to attend.
+ */
 export function nextPendingJob(orders: readonly WorkOrder[], now: Date): WorkOrder | undefined {
   return orders.filter(order => {
-    if (isJobOffer(order) || (order.status !== "scheduled" && order.status !== "open")) return false;
+    if (isJobOffer(order) || (order.status !== "scheduled" && order.status !== "open" && order.status !== "in_progress")) return false;
     const visit = visitInfo(order, now);
     return visit !== null && !visit.missed;
   }).sort((a, b) => (timeOf(a.scheduled_at) ?? Infinity) - (timeOf(b.scheduled_at) ?? Infinity))[0];
@@ -397,7 +401,9 @@ function MobileJobs({ orders, now, updatedAt, sort, onSortChange, onOpen }: {
   const missed = toHandle.filter(order => visitMissed(order, now)).length;
   const future = itemsFor("Upcoming");
   const next = nextPendingJob(orders, now);
-  const nextSummary = next ? `Next visit: ${scheduledDayFor(next, now)}` : "No upcoming visits scheduled.";
+  const nextSummary = next
+    ? `${next.status === "in_progress" ? "In progress" : "Next visit"}: ${scheduledDayFor(next, now)}`
+    : "No upcoming visits scheduled.";
   const nextUpcoming = nextPendingJob(future, now);
   const upcomingSummary = nextUpcoming ? `Next visit: ${scheduledDayFor(nextUpcoming, now)}` : "No upcoming visits scheduled.";
   const focusGroup = (label: JobSection) => {

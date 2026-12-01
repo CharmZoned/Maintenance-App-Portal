@@ -270,4 +270,13 @@ describe("mobile jobs summaries", () => {
     expect(nextPendingJob([tomorrow, ...excluded, today], now)?.id).toBe(1);
     expect(nextPendingJob(excluded, now)).toBeUndefined();
   });
+
+  it("keeps the visit already in progress as the next one, even after its start has passed", () => {
+    const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
+    const started = job({ id: 1, scheduled_at: at(24, 8), scheduled_end_at: at(24, 11), status: "in_progress" });
+    const startedEarlier = job({ id: 2, scheduled_at: at(23, 9), status: "in_progress" });
+    const later = job({ id: 3, scheduled_at: at(24, 14), scheduled_end_at: at(24, 17) });
+    expect(nextPendingJob([later, started], now)?.id).toBe(1);
+    expect(nextPendingJob([later, startedEarlier], now)?.id).toBe(2);
+  });
 });
