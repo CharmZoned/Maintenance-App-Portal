@@ -349,3 +349,41 @@ describe("RequestDetailView markup lock", () => {
     expect(render({ order: order({ unit_name: null, property_name: null }) })).toMatchSnapshot("no place");
   });
 });
+
+describe("RequestDetailView extension slots (v2 cards)", () => {
+  const banner = createElement("div", { "data-slot": "next-action" }, "Next: approve the price");
+  const card = createElement("section", { "data-slot": "workflow" }, "Offer card");
+
+  it("unset (or null) slots render exactly the locked markup", () => {
+    const props = { ...allHandlers, nameForUserId, ...viewers[0].props };
+    expect(render({ ...props, nextActionSlot: undefined, workflowSlot: undefined })).toBe(render(props));
+    expect(render({ ...props, nextActionSlot: null, workflowSlot: null })).toBe(render(props));
+  });
+
+  it("nextActionSlot sits right under the request header, before the columns", () => {
+    for (const viewer of viewers) {
+      const html = render({ ...viewer.props, nextActionSlot: banner });
+      expect(html.match(/data-slot="next-action"/g)).toHaveLength(1);
+      const slot = html.indexOf('data-slot="next-action"');
+      expect(slot).toBeGreaterThan(html.indexOf("Reported by"));
+      expect(slot).toBeLessThan(html.indexOf("request-details-heading"));
+    }
+  });
+
+  it("workflowSlot renders once, at the top of the side column, above Actions", () => {
+    const admin = render({ ...allHandlers, ...viewers[0].props, workflowSlot: card });
+    expect(admin.match(/data-slot="workflow"/g)).toHaveLength(1);
+    expect(admin).toContain(
+      '<div class="flex min-w-0 flex-col gap-4 md:gap-6 lg:col-start-2 lg:row-start-1"><section data-slot="workflow">Offer card</section><div class="hidden md:block"><aside aria-label="Actions"',
+    );
+    expect(admin.indexOf('data-slot="workflow"')).toBeLessThan(admin.indexOf("request-details-heading"));
+    // Phone keeps its Actions copy at the end.
+    expect(admin.match(/aria-label="Actions"/g)).toHaveLength(2);
+
+    // Roles without an actions panel still get the side column for the card.
+    const landlord = render({ ...viewers[2].props, workflowSlot: card });
+    expect(landlord.match(/data-slot="workflow"/g)).toHaveLength(1);
+    expect(landlord).not.toContain('aria-label="Actions"');
+    expect(landlord).toContain('lg:col-start-2 lg:row-start-1"><section data-slot="workflow">');
+  });
+});
