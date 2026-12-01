@@ -8,6 +8,8 @@
  *     their status;
  *   - every request with a legacy price gets exactly one `legacy` price version
  *     whose cents equal round(amount * 100) — no rounding drift, nothing invented;
+ *   - a request with no legacy worker price gets cost_known = false and no
+ *     markup flag (its cost was never recorded; reports exclude it from profit);
  *   - re-running the backfill is a no-op;
  *   - no v2 workflow rows (offers, approvals, workflow side rows) are invented;
  *   - legacy price edits and admin request edits still work on migrated rows.
@@ -73,9 +75,11 @@ describe("[MIG] W1 on existing data", () => {
       worker_comp_cents: string;
       landlord_price_cents: string | null;
       markup_bps: number | null;
+      cost_known: boolean;
+      markup_flag: string | null;
     }>(
       `select request_id::int, count(*) over (partition by request_id)::int as n, kind, status,
-              worker_comp_cents::text, landlord_price_cents::text, markup_bps
+              worker_comp_cents::text, landlord_price_cents::text, markup_bps, cost_known, markup_flag
          from public."MaintenancePriceVersions" order by request_id`,
     );
     expect(new Set(versions.map((v) => v.request_id))).toEqual(new Set(priceBefore.map((p) => p.request_id)));
@@ -87,7 +91,15 @@ describe("[MIG] W1 on existing data", () => {
       expect(v.markup_bps).toBeNull();
       expect(Number(v.worker_comp_cents)).toBe(cents(p.worker) ?? 0);
       expect(v.landlord_price_cents === null ? null : Number(v.landlord_price_cents)).toBe(cents(p.landlord));
+      // No worker price row: unknown cost, no flag. A recorded worker price (even $0) is a known cost.
+      expect(v.cost_known).toBe(p.worker !== null);
+      expect(v.markup_flag === null).toBe(p.worker === null || p.landlord === null);
     }
+  });
+
+  test("[MIG] the world covers a landlord-only legacy price (cost unknown) and a fully priced one", () => {
+    expect(priceBefore.some((p) => p.worker === null && p.landlord !== null)).toBe(true);
+    expect(priceBefore.some((p) => p.worker !== null && p.landlord !== null)).toBe(true);
   });
 
   test("[MIG] re-running the backfill changes nothing", async () => {

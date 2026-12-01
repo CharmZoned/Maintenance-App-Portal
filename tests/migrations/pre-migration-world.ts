@@ -8,7 +8,7 @@
  * today; the W1 v2 backfill at integration). It only writes LEGACY columns,
  * the ones that exist from 20261124093000 (visit arrival window) onward:
  *   - every legacy status: Open, Scheduled, In Progress, On Hold, Closed;
- *   - priced (worker + landlord price rows) and unpriced;
+ *   - priced (worker + landlord price rows), landlord-only priced and unpriced;
  *   - pooled (offered, unassigned), accepted from the pool, released back;
  *   - assigned directly by the office, and reassigned A -> B;
  *   - closed with each tenant fix response (confirmed / not_fixed);
@@ -335,6 +335,13 @@ export async function buildPreMigrationWorld(db: SeedDb, auth: SeedAuth): Promis
             tenant_fix_note = 'Still dead after a day.'
       where id = $1`,
     [closedNotFixed],
+  );
+
+  // Billed to the landlord, but the worker's pay was never recorded
+  // (a landlord-only legacy price: the backfill must not invent a $0 cost).
+  await db.admin(
+    `insert into public."MaintenanceRequestLandlordPrices" (maintenance_request_id, amount) values ($1, $2)`,
+    [closedNotFixed, 95.5],
   );
 
   // ── Property-level (no unit), raised by the office ────────────────
