@@ -120,6 +120,33 @@ describe("buildNotifications — the bell, from real events", () => {
     ]);
   });
 
+  it("names the office Landlord Gopher when a landlord reads an admin request reply", () => {
+    const fromOffice: InboxConversation = {
+      key: "wo:5",
+      kind: "request",
+      requestId: 5,
+      unread: true,
+      last: {
+        at: H(1),
+        body: "We'll schedule this Thursday.",
+        authorRole: "admin",
+        authorUserId: "u-admin",
+        authorTenantId: null,
+        authorStaffId: null,
+      },
+    };
+    const items = build(lena, { inbox: [fromOffice] });
+    expect(items).toMatchObject([
+      {
+        id: "msg:wo:5",
+        sentence: "Landlord Gopher wrote on “Kitchen tap”",
+        detail: "We'll schedule this Thursday.",
+        unread: true,
+        href: "/messages?thread=wo%3A5",
+      },
+    ]);
+  });
+
   it("keeps status rows read once opened or covered by Mark all read, and new ones unread", () => {
     const statusEvents = [event(1, 5, "Closed", 10), event(2, 5, "Scheduled", 30), event(3, 5, "In Progress", 50)];
     const items = build(tina, {

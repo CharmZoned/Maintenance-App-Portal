@@ -96,7 +96,9 @@ describe("[R6] Inbox read state for tenants, landlords and technicians", () => {
     const inbox = await loadInbox(lena);
     expect(inbox.some((c) => c.kind === "office" && c.threadUserId === lena.userId)).toBe(true);
     expect(inbox.every((c) => c.kind === "office" || c.kind === "request")).toBe(true);
-    expect(inbox.some((c) => c.kind === "request")).toBe(true);
+    // Owned Maple Court request with messages — not any arbitrary request row.
+    expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.inProgress.id)).toBe(true);
+    expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.otherProperty.id)).toBe(false);
   });
 });
 

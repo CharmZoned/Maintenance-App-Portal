@@ -315,7 +315,7 @@ export function buildReadyHome(input: {
       pending,
     }),
     maintenance: maintenanceCard(orders, billed, input.now),
-    messages: messageCard(input.inbox ?? null, input.userId ?? null, input.now),
+    messages: messageCard(input.inbox ?? null, input.userId ?? null, orders, input.now),
     activity:
       orders == null
         ? { unavailable: true, days: [] }
@@ -1555,10 +1555,16 @@ function maintenanceCard(
 function messageCard(
   inbox: InboxConversation[] | null,
   userId: string | null,
+  orders: WorkOrder[] | null,
   now: Date,
 ): ReadyHomeModel["messages"] {
   if (inbox == null) return { unavailable: true, unread: 0, threads: [] };
-  const threads = portalInboxThreads({ viewer: { role: "landlord", userId }, workOrders: [], inbox });
+  // Pass orders so request rows use workOrderThreadTitle (MR-… · title), matching Messages.
+  const threads = portalInboxThreads({
+    viewer: { role: "landlord", userId },
+    workOrders: orders ?? [],
+    inbox,
+  });
   return {
     unavailable: false,
     // The shared count: the same number as the Messages badge and page.
@@ -1570,7 +1576,7 @@ function messageCard(
       time: formatMessageTime(thread.updatedAt, now),
       unread: thread.unread,
       href: `/messages?thread=${encodeURIComponent(thread.id)}`,
-      icon: "user",
+      icon: thread.kind === "request" ? "wrench" : "user",
     })),
   };
 }

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
 import type { AppStateValue } from "@/hooks/use-app-state";
+import { workOrderThreadTitle } from "@/lib/messages";
 import { formatMoney } from "@/lib/utils";
 import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 import {
@@ -458,11 +459,19 @@ describe("LandlordHomePage states", () => {
 
 describe("landlord home review fixes", () => {
   it("shows office + request threads with the shared unread count, rolled onto properties", () => {
+    const boiler = order({
+      id: 4,
+      title: "Boiler",
+      status: "open" as const,
+      created_at: "2026-11-04T08:00:00",
+      property_id: 1,
+      request_number: "MR-000004",
+    });
     const base = {
       now,
       name: "Lena",
       properties: [maple],
-      orders: [order({ id: 4, title: "Open request", status: "open" as const, created_at: "2026-11-04T08:00:00", property_id: 1 })],
+      orders: [boiler],
       charges: [],
       leases: [],
       units: [],
@@ -507,15 +516,31 @@ describe("landlord home review fixes", () => {
     expect(unread.messages.unavailable).toBe(false);
     expect(unread.messages.unread).toBe(2);
     expect(unread.messages.threads).toMatchObject([
-      { id: "wo:4", unread: true },
-      { id: "office:u-lena", name: "Landlord Gopher office", preview: "Landlord Gopher: It was $120.", unread: true },
+      {
+        id: "wo:4",
+        name: workOrderThreadTitle(boiler),
+        icon: "wrench",
+        unread: true,
+      },
+      {
+        id: "office:u-lena",
+        name: "Landlord Gopher office",
+        preview: "Landlord Gopher: It was $120.",
+        icon: "user",
+        unread: true,
+      },
     ]);
+    expect(unread.messages.threads[0]?.name).toBe("MR-000004 · Boiler");
     // Unread request threads roll up onto the owning property card.
     expect(unread.properties).toMatchObject([{ id: 1, unread: 1 }]);
 
     const empty = buildReadyHome({ ...base, inbox: [] });
     expect(empty.messages.unread).toBe(0);
-    expect(empty.messages.threads).toMatchObject([{ id: "office:u-lena", time: "", unread: false }]);
+    // Open silent requests still list (same as Messages), with the work-order title.
+    expect(empty.messages.threads).toMatchObject([
+      { id: "office:u-lena", time: "", icon: "user", unread: false },
+      { id: "wo:4", name: workOrderThreadTitle(boiler), icon: "wrench", unread: false },
+    ]);
     expect(empty.properties.every((property) => property.unread === 0)).toBe(true);
   });
 
