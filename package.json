@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck:tests": "tsc --noEmit -p tests/tsconfig.json",
     "test:browser": "playwright test --trace off",
+    "test:browser:phone": "PLAYWRIGHT_PHONE=1 playwright test --trace off --project=phone",
     "test:smoke": "playwright test -c playwright.smoke.config.ts --trace off",
     "test:catalogue": "vitest run tests/catalogue",
     "test:migrations": "vitest run tests/migrations",
