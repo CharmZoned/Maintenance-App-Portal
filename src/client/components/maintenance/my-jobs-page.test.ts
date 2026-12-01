@@ -4,8 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   groupJobs,
   jobContextLine,
+  jobEntryLine,
   jobNextStep,
   jobPath,
+  jobPlaceLine,
+  jobSectionId,
+  missedJobCount,
+  nextVisit,
   sortJobs,
 } from "@/components/maintenance/my-jobs-page";
 import {
@@ -97,7 +102,64 @@ describe("My jobs routes to the one request page", () => {
       { key: "scheduled", dir: "asc" },
       now,
     );
-    expect(groups.map((g) => g.label)).toEqual(["Today", "Upcoming", "On hold", "Recently completed"]);
+    expect(groups.map((g) => g.label)).toEqual(["To handle", "Upcoming", "On hold", "Recently completed"]);
+  });
+
+  it("To handle (formerly Today) also holds overdue, unscheduled and in-progress jobs", () => {
+    const now = new Date(2026, 10, 24, 12);
+    const groups = groupJobs(
+      [
+        job({ id: 1, status: "scheduled", scheduled_at: "2026-11-20" }), // overdue / missed
+        job({ id: 2, status: "scheduled", scheduled_at: null }), // unscheduled
+        job({ id: 3, status: "in_progress", scheduled_at: "2099-01-01" }), // started, visit later
+        job({ id: 4, status: "scheduled", scheduled_at: "2099-01-01" }),
+      ],
+      { key: "scheduled", dir: "asc" },
+      now,
+    );
+    expect(groups.map((g) => [g.label, g.items.map((o) => o.id).sort()])).toEqual([
+      ["To handle", [1, 2, 3]],
+      ["Upcoming", [4]],
+    ]);
+    expect(groups.map((g) => jobSectionId(g.label))).toEqual(["to-handle", "upcoming"]);
+  });
+
+  it("missed = To handle visits that are over with no work started (the rows' \"(missed)\")", () => {
+    const now = new Date(2026, 10, 24, 12);
+    const toHandle = [
+      job({ id: 1, status: "scheduled", scheduled_at: "2026-11-20" }), // earlier day, not started
+      job({
+        id: 2,
+        status: "scheduled",
+        scheduled_at: new Date(2026, 10, 24, 8).toISOString(),
+        scheduled_end_at: new Date(2026, 10, 24, 10).toISOString(),
+      }), // window over earlier today
+      job({
+        id: 3,
+        status: "scheduled",
+        scheduled_at: new Date(2026, 10, 24, 13).toISOString(),
+        scheduled_end_at: new Date(2026, 10, 24, 17).toISOString(),
+      }), // later today
+      job({ id: 4, status: "in_progress", scheduled_at: "2026-11-20" }), // started: never missed
+      job({ id: 5, status: "scheduled", scheduled_at: null }), // nothing to miss
+    ];
+    expect(missedJobCount(toHandle, now)).toBe(2);
+  });
+
+  it("finds the next visit for the nothing-to-handle message", () => {
+    const now = new Date(2026, 10, 24, 12);
+    const later = job({ id: 1, scheduled_at: "2099-11-20" });
+    const sooner = job({ id: 2, title: "Dishwasher not draining", scheduled_at: "2099-11-18" });
+    expect(nextVisit([later, sooner], now)?.order.id).toBe(2);
+    expect(nextVisit([later, sooner], now)?.label).toContain("18 Nov");
+    expect(nextVisit([], now)).toBeNull();
+  });
+
+  it("phone rows give place and permission to enter their own lines", () => {
+    expect(jobPlaceLine(job())).toBe("Maple Court · Unit 1A · Tina Renter");
+    expect(jobEntryLine(job())).toBe("OK to enter if absent");
+    expect(jobEntryLine(job({ permission_to_enter: false }))).toBe("Arrange a time with the tenant");
+    expect(jobPlaceLine(job({ status: "open", assigned_staff_id: null }))).toBe("Maple Court · Unit 1A");
   });
 
   it("self-claim on: puts an unaccepted pool offer under Job offers, not Upcoming", () => {

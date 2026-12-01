@@ -189,15 +189,16 @@ export function staffQueueTab(status: WorkOrderStatus, assigned: boolean): "need
   return "active";
 }
 
-export type JobSection = "Today" | "Upcoming" | "Job offers" | "On hold" | "Recently completed";
+export type JobSection = "To handle" | "Upcoming" | "Job offers" | "On hold" | "Recently completed";
 
 /** Display order of the My jobs sections. */
-export const JOB_SECTIONS: readonly JobSection[] = ["Today", "Upcoming", "Job offers", "On hold", "Recently completed"];
+export const JOB_SECTIONS: readonly JobSection[] = ["To handle", "Upcoming", "Job offers", "On hold", "Recently completed"];
 
 /**
  * My jobs bucketing (Figma Worker / U7).
- * Past-day and unscheduled open work stay under Today; future calendar days → Upcoming.
- * `in_progress` stays under Today even when scheduled later.
+ * "To handle" (formerly "Today") is everything the worker should deal with now:
+ * today's visits, past-day (overdue / missed) and unscheduled open work, and
+ * `in_progress` jobs even when scheduled later. Future calendar days → Upcoming.
  * A job offered to the worker pool but not accepted yet (open, nobody assigned)
  * is not one of the worker's jobs: it goes under "Job offers".
  */
@@ -208,14 +209,14 @@ export function jobSectionFor(
   if (order.status === "closed") return "Recently completed";
   if (order.status === "open" && order.assigned_staff_id === null) return "Job offers";
   if (order.status === "on_hold") return "On hold";
-  if (order.status === "in_progress") return "Today";
+  if (order.status === "in_progress") return "To handle";
   if (order.scheduled_at) {
     const d = parseWhenDate(order.scheduled_at);
     if (d && !isSameLocalDay(d, now) && d > now) {
       return "Upcoming";
     }
   }
-  return "Today";
+  return "To handle";
 }
 
 // ── Visits (UX-17): a date plus an arrival window ──────────────────
