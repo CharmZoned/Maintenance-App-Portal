@@ -41,7 +41,7 @@ const DETAIL_TONE: Record<CompactKpiTone, string> = {
 };
 
 const TILE =
-  "relative flex h-full min-h-[4.75rem] min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-card py-2.5 pl-3 pr-7 text-left " +
+  "relative flex h-full min-h-[4.75rem] min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-card py-2.5 pl-3 text-left " +
   "transition-colors duration-150 hover:border-ring hover:bg-brand-tint " +
   "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
 
@@ -68,15 +68,25 @@ export function CompactKpiGrid({
     >
       {tiles.map((tile) => (
         <li key={tile.id} className="min-w-0">
-          <KpiTileControl tile={tile} onNavigate={onNavigate} />
+          <KpiTileControl tile={tile} onNavigate={onNavigate} narrow={columns === 3} />
         </li>
       ))}
     </ul>
   );
 }
 
-function KpiTileControl({ tile, onNavigate }: { tile: CompactKpi; onNavigate?: (href: string) => void }) {
+function KpiTileControl({
+  tile,
+  onNavigate,
+  narrow,
+}: {
+  tile: CompactKpi;
+  onNavigate?: (href: string) => void;
+  /** Three across: the icon moves to the bottom corner so labels keep the full width. */
+  narrow: boolean;
+}) {
   const Icon = tile.href ? ChevronRight : ChevronDown;
+  const tileClass = cn(TILE, narrow ? "pr-3 pb-6" : "pr-7");
   const body = (
     <>
       <span className="text-xs font-medium leading-[1.125rem] break-words text-muted-foreground">
@@ -95,7 +105,7 @@ function KpiTileControl({ tile, onNavigate }: { tile: CompactKpi; onNavigate?: (
         size={16}
         strokeWidth={2}
         absoluteStrokeWidth
-        className="absolute right-2.5 top-3 text-muted-foreground"
+        className={cn("absolute right-2.5 text-muted-foreground", narrow ? "bottom-2" : "top-3")}
       />
     </>
   );
@@ -106,7 +116,7 @@ function KpiTileControl({ tile, onNavigate }: { tile: CompactKpi; onNavigate?: (
       <a
         href={href}
         aria-label={tile.ariaLabel}
-        className={TILE}
+        className={tileClass}
         onClick={(event) => {
           if (!onNavigate || event.defaultPrevented || event.button !== 0) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -120,10 +130,10 @@ function KpiTileControl({ tile, onNavigate }: { tile: CompactKpi; onNavigate?: (
   }
   if (tile.onSelect) {
     return (
-      <button type="button" aria-label={tile.ariaLabel} className={cn(TILE, "w-full")} onClick={tile.onSelect}>
+      <button type="button" aria-label={tile.ariaLabel} className={cn(tileClass, "w-full")} onClick={tile.onSelect}>
         {body}
       </button>
     );
   }
-  return <div className={cn(TILE, "hover:border-border hover:bg-card")}>{body}</div>;
+  return <div className={cn(tileClass, "hover:border-border hover:bg-card")}>{body}</div>;
 }

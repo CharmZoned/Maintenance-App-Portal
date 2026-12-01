@@ -670,7 +670,9 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
           <EmptyState icon={<Wrench className="size-5" aria-hidden />} message="No jobs assigned right now." />
         </div>
       ) : isPhone ? (
-        <div className="flex w-full min-w-0 flex-col gap-4">
+        // `-mx-2` turns PageShell's 24px padding into the 16px phone gutter
+        // used by every mobile home screen (landlord and tenant do the same).
+        <div className="-mx-2 flex min-w-0 flex-col gap-4">
           <CompactKpiGrid tiles={tiles} columns={3} label="My jobs at a glance" />
           <div className="flex justify-end">
             <RequestSortMenu sort={sort} onSortChange={setSort} className="h-11" />
