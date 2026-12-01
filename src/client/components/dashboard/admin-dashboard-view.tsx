@@ -1,3 +1,4 @@
+import { MobileAdminDashboard } from "./mobile-admin-dashboard";
 import { AdminPageShell } from "@/components/chrome/admin-page-shell";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type {
@@ -26,11 +27,11 @@ import { SnapshotCard } from "./side-cards";
  *   the page scrolls instead of squashing the cards.
  * - Tablet (768–1279): KPIs three across; attention and calendar stacked
  *   beside the Snapshot card. The page scrolls.
- * - Phone (<768): one column, and the KPIs move below the calendar so "Needs
- *   your attention" leads the page.
+ * - Phone (<768): compact KPIs first, then independently collapsible sections.
  */
 export function AdminDashboardView({
   intro,
+  updatedAt = null,
   state,
   notice,
   canCreateRequest,
@@ -42,6 +43,7 @@ export function AdminDashboardView({
   preview,
 }: {
   intro: DashboardIntroModel;
+  updatedAt?: number | null;
   state: AdminDashboardState;
   notice?: DashboardNoticeModel | null;
   canCreateRequest: boolean;
@@ -62,11 +64,13 @@ export function AdminDashboardView({
   return (
     <AdminPageShell section="Dashboard">
       <div
-        className="flex flex-col gap-6 xl:h-full xl:gap-4"
+        className="flex flex-col gap-3 md:gap-6 xl:h-full xl:gap-4"
         data-dashboard-state={state.status}
       >
         <DashboardIntro
           intro={intro}
+          mobile={isPhone}
+          updatedAt={updatedAt}
           canCreateRequest={canCreateRequest}
           onNewRequest={onNewRequest}
           onQuickAdd={onQuickAdd}
@@ -93,7 +97,9 @@ export function AdminDashboardView({
           />
         ) : null}
 
-        {state.status === "ready" ? (
+        {state.status === "ready" ? (isPhone ? (
+          <MobileAdminDashboard model={state.model} onNavigate={onNavigate} />
+        ) : (
           <>
             {isPhone ? null : <KpiGrid tiles={state.model.kpis} onNavigate={onNavigate} />}
 
@@ -124,7 +130,7 @@ export function AdminDashboardView({
               />
             </div>
           </>
-        ) : null}
+        )) : null}
       </div>
     </AdminPageShell>
   );

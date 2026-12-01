@@ -1035,6 +1035,15 @@ function buildAttention(ctx: Ctx): AttentionModel {
   const items = ranked.slice(0, ATTENTION_LIMIT).map((r) => r.item);
 
   return {
+    allItems: ranked.map((r) => r.item),
+    total,
+    emergencyCount: ranked.filter((r) => r.tier === TIER.emergency).length,
+    unavailableSources: [
+      !ctx.awaiting ? "payments" : null,
+      !sources.accounts ? "approvals" : null,
+      !sources.leases ? "leases" : null,
+      !ctx.marketedUnitIds ? "listing status" : null,
+    ].filter((source): source is string => source !== null),
     summaryLine:
       total === 0
         ? // The all-clear card shows its own notice and no summary line.
@@ -1309,7 +1318,16 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
       a.title.localeCompare(b.title) ||
       a.id.localeCompare(b.id),
   );
-  return { today, events, href: ROUTES.calendar };
+  return {
+    today, events, href: ROUTES.calendar,
+    missedCount: ctx.open.filter(wo => hasScheduledVisit(wo) && visitInfo(wo, ctx.now)?.missed).length,
+    unavailableSources: [
+      !sources.charges ? "rent" : null,
+      !sources.leases ? "leases" : null,
+      !sources.applications ? "move-ins" : null,
+      !ctx.awaiting ? "payment follow-ups" : null,
+    ].filter((source): source is string => source !== null),
+  };
 }
 
 // ── Recent activity ────────────────────────────────────────────────

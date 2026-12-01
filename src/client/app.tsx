@@ -55,6 +55,7 @@ import { MessagesPage } from "./components/messages/messages-page";
 import { NotificationsHost } from "./components/messages/notifications-host";
 import { useInboxUnread } from "./components/messages/use-inbox-unread";
 import { TenantHomePage } from "./components/home/tenant-home-page";
+import { ViewerScopeProvider } from "./hooks/use-viewer-scope";
 import { LandlordHomePage } from "./components/home/landlord-home-page";
 import { useOwnerName } from "./components/landlord/use-owner-name";
 import { PaymentsPage } from "./components/payments";
@@ -164,6 +165,7 @@ export function App() {
     enabled: ready && (isTenant || isLandlord || isMaintenance),
     role: isTenant ? "tenant" : isLandlord ? "landlord" : isMaintenance ? "maintenance" : null,
     refreshKey: path,
+    viewerKey: auth.gate.state === "ready" ? auth.gate.user.id : undefined,
   });
 
   useEffect(() => {
@@ -652,6 +654,7 @@ export function App() {
 
   return withStagingChrome(
     <AppContext.Provider value={state}>
+      <ViewerScopeProvider key={`${auth.gate.user.id}:${auth.gate.role.role}`} value={{ userId: auth.gate.user.id, role: auth.gate.role.role, page: path, unreadMessages: portalUnread }}>
       <ShellChromeProvider value={chrome}>
         <a
           href={`#${MAIN_CONTENT_ID}`}
@@ -700,6 +703,7 @@ export function App() {
           <NoticeBanner />
         </div>
       </ShellChromeProvider>
+      </ViewerScopeProvider>
     </AppContext.Provider>,
   );
 }

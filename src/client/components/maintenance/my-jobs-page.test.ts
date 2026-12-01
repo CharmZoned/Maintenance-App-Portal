@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   groupJobs,
+  groupJobsWith,
+  nextPendingJob,
   jobContextLine,
   jobNextStep,
   jobPath,
@@ -97,7 +99,7 @@ describe("My jobs routes to the one request page", () => {
       { key: "scheduled", dir: "asc" },
       now,
     );
-    expect(groups.map((g) => g.label)).toEqual(["Today", "Upcoming", "On hold", "Recently completed"]);
+    expect(groups.map((g) => g.label)).toEqual(["To handle", "Upcoming", "On hold", "Recently completed"]);
   });
 
   it("self-claim on: puts an unaccepted pool offer under Job offers, not Upcoming", () => {
@@ -224,5 +226,48 @@ describe("actions panel", () => {
   it("tenant and landlord: no panel", () => {
     expect(panel({ role: "tenant" })).toBe("");
     expect(panel({ role: "landlord" })).toBe("");
+  });
+});
+
+
+describe("mobile jobs summaries", () => {
+  const now = new Date(2026, 10, 24, 12);
+
+  it("counts all completed jobs before the mobile preview while preserving the desktop cap", () => {
+    const orders = Array.from({ length: 9 }, (_, i) => job({ id: i + 1, status: "closed", completed_at: `2026-11-${String(10 + i).padStart(2, "0")}T10:00:00Z` }));
+    const full = groupJobsWith(orders, items => [...items], now, { completedLimit: Infinity });
+    expect(full[0].label).toBe("Recently completed");
+    expect(full[0].items).toHaveLength(9);
+    expect(full[0].items.slice(0, 3).map(order => order.id)).toEqual([9, 8, 7]);
+    expect(groupJobs(orders, { key: "scheduled", dir: "asc" }, now)[0].items).toHaveLength(5);
+  });
+
+  it("keeps offers out of actionable counts and keeps overdue/unscheduled work in To handle", () => {
+    const groups = groupJobsWith([
+      job({ id: 1, scheduled_at: "2026-11-23" }),
+      job({ id: 2, scheduled_at: null }),
+      job({ id: 3, scheduled_at: "2026-11-25", status: "in_progress" }),
+      job({ id: 4, scheduled_at: "2026-11-25" }),
+      job({ id: 5, status: "on_hold" }),
+      job({ id: 6, status: "open", assigned_staff_id: null }),
+    ], items => [...items], now, { offers: false, completedLimit: Infinity });
+    expect(groups.map(group => [group.label, group.items.length])).toEqual([
+      ["To handle", 3], ["Upcoming", 1], ["On hold", 1],
+    ]);
+  });
+
+  it("selects today's pending visit before tomorrow and excludes missed, held, completed and offered work", () => {
+    const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
+    const today = job({ id: 1, scheduled_at: at(24, 14), scheduled_end_at: at(24, 17) });
+    const tomorrow = job({ id: 2, scheduled_at: at(25, 8) });
+    const excluded = [
+      job({ id: 3, scheduled_at: at(24, 8), scheduled_end_at: at(24, 11) }),
+      job({ id: 4, scheduled_at: at(24, 13), status: "on_hold" }),
+      job({ id: 5, scheduled_at: at(24, 13), status: "closed" }),
+      job({ id: 6, scheduled_at: at(24, 13), status: "open", assigned_staff_id: null }),
+      job({ id: 7, scheduled_at: null }),
+    ];
+    expect(nextPendingJob([tomorrow, ...excluded, today], now)?.id).toBe(1);
+    expect(nextPendingJob(excluded, now)).toBeUndefined();
   });
 });
