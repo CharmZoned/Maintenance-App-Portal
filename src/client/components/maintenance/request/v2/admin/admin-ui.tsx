@@ -115,7 +115,7 @@ export function TextField({
           inputMode={inputMode}
           value={value}
           placeholder={placeholder}
-          required={required}
+          aria-required={required || undefined}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={error ? true : undefined}
@@ -158,7 +158,7 @@ export function TextAreaField({
         id={id}
         rows={rows}
         value={value}
-        required={required}
+        aria-required={required || undefined}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? describedBy : undefined}
@@ -200,6 +200,7 @@ export function SelectField({
   children,
   error,
   hint,
+  required,
   ...rest
 }: {
   id: string;
@@ -221,6 +222,7 @@ export function SelectField({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? describedBy : undefined}
+        aria-required={required || undefined}
         className={cn(
           "w-full rounded-sm bg-card px-3 text-[0.9375rem] text-foreground shadow-edge outline-none focus:shadow-[inset_0_0_0_2px_var(--ring),0_0_0_3px_var(--brand-tint)] disabled:opacity-50",
           FIELD_CLASS,

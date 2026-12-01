@@ -178,6 +178,7 @@ function RejectChangeOrder({
       open={open}
       onOpenChange={onOpenChange}
       title="Reject the change order?"
+      description="The proposed change is turned down."
       consequences={["The job continues at the approved price and scope.", "The worker is told it was rejected."]}
       primaryLabel="Reject change order"
       busy={action.busy}

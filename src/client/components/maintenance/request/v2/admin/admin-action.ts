@@ -86,7 +86,13 @@ export function describeFailure(error: unknown): ActionFailure {
 /** The failure's message when it is about `field` (or one of its sub-fields), else undefined. */
 export function fieldError(failure: ActionFailure | null, ...fields: string[]): string | undefined {
   if (!failure?.field) return undefined;
-  return fields.some((f) => failure.field === f || failure.field!.startsWith(`${f}[`) || failure.field!.startsWith(`${f}.`))
+  // Client checks name fields in camelCase (`staffId`), the server's HINT in snake_case (`staff_id`).
+  const norm = (s: string) => s.replace(/_/g, "").toLowerCase();
+  const field = norm(failure.field);
+  return fields.some((f) => {
+    const want = norm(f);
+    return field === want || field.startsWith(`${want}[`) || field.startsWith(`${want}.`);
+  })
     ? failure.message
     : undefined;
 }

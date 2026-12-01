@@ -97,6 +97,7 @@ function ReassignDialog({ ctx, open, onOpenChange }: { ctx: AdminPanelContext; o
       open={open}
       onOpenChange={onOpenChange}
       title="Reassign this job?"
+      description="Take the job off the current worker."
       consequences={[
         "The current worker is removed from the job.",
         hasVisit ? "The planned visit is cancelled." : "Any planned visit is cancelled.",
@@ -138,6 +139,7 @@ function CancelDialog({ ctx, open, onOpenChange }: { ctx: AdminPanelContext; ope
         if (!next) setSubmitted(false);
       }}
       title="Cancel this request?"
+      description="Ends the request for everyone."
       consequences={[
         "Open offers and landlord approvals are withdrawn.",
         "Any planned visit is cancelled.",
@@ -197,6 +199,7 @@ function ReopenDialog({ ctx, open, onOpenChange }: { ctx: AdminPanelContext; ope
         if (!next) setSubmitted(false);
       }}
       title="Reopen this request?"
+      description="For work that needs another visit."
       consequences={[
         "The request goes back to authorized.",
         "A $0 warranty price is added; schedule the new visit next.",

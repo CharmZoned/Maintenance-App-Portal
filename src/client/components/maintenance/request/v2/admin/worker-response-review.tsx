@@ -361,6 +361,7 @@ function RejectCounter({
       open={open}
       onOpenChange={onOpenChange}
       title="Reject the counter?"
+      description="The worker's counter is turned down."
       consequences={[
         `${workerLabel}'s offer is closed as declined.`,
         "You can then re-offer the job, to them or another worker.",

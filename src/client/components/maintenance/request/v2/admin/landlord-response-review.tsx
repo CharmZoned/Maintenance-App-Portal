@@ -114,6 +114,7 @@ export function WithdrawOfferDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Withdraw the offer?"
+      description="Stops the current offer and any approval that depends on it."
       consequences={[
         "The open offer is withdrawn; the worker can no longer accept it.",
         "Any landlord approval waiting on it is withdrawn too.",

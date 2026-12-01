@@ -84,7 +84,7 @@ export function RescheduleButton({ ctx }: { ctx: AdminPanelContext }) {
         open={open}
         onOpenChange={setOpen}
         title="Reschedule the visit"
-        description={current ? `Now: ${current}.` : undefined}
+        description={current ? `Now: ${current}.` : "Pick the new window."}
         primaryLabel="Reschedule"
         primaryDisabled={!visitPatchFor(choice)}
         busy={action.busy}
