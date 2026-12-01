@@ -202,3 +202,24 @@ All mutations take `p_expected_version int, p_idempotency_key uuid` last; they a
 - A worker sees only their own offer's amounts. After a reassignment, the old worker sees nothing about the new offer.
 - A landlord sees only `landlord_price_cents` (plus `previous_approved_cents`), never cost, markup or profit, and only for approvals not in `not_requested`.
 - Status history notes written by v2 RPCs contain no digits followed by `$` or `$` followed by digits. Add a test scanning all history notes after the full scenario runs.
+
+## 6. Amendment 1 (2026-12-01): clarifications raised by WS-3
+
+These are binding for both WS-2 and WS-3.
+
+1. **Action strings** (exact values):
+
+   | RPC | Parameter | Values |
+   |---|---|---|
+   | `mr_worker_respond` | `p_action` | `accept \| counter \| decline \| ask` |
+   | `mr_admin_respond` | `p_action` | `accept_counter \| counter \| reject_counter` |
+   | `mr_landlord_decide` | `p_decision` | `approve \| reject \| ask \| reconsider` |
+   | `mr_ratify_emergency` | `p_decision` | `ratify \| dispute` |
+   | `mr_decide_change_order` | `p_action` | `accept \| reject` |
+
+2. **Admin arrays.** Every element of `versions[]`, `offers[]`, `approvals[]` and `change_orders[]` carries its primary key as `id`. Nested `events[]` items carry `id` as well.
+3. **`mr_reopen`** always moves to `authorized`. The admin then schedules the new visit with `mr_schedule_visit`. There is no visit argument.
+4. **Worker `waiting_on`** is only ever `office` or `null`. Workers are never told they are waiting on the tenant or the landlord.
+5. **`mr_decide_change_order` result.** `{change_order_id, version_id?, material?}`. `version_id` and `material` are present only on `accept`.
+6. **Empty lists.** List RPCs return `[]`, never NULL. Every mutation envelope's `result` is an object; when there is nothing to return it is `{}`.
+7. **`22023` HINT.** Carries the offending parameter name, including its `p_` prefix (e.g. `p_counter_cents`). The client strips the prefix.
