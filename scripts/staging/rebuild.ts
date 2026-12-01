@@ -164,19 +164,52 @@ export function diffMigrations(repo: string[], recorded: string[]): MigrationDif
 }
 
 /**
- * `supabase db reset` drops tables and the sequences they own, but leaves a
- * sequence nothing owns, so the migration that creates one fails on every
- * rebuild after the first (`maintenance_request_number_seq`, 2026-11-24).
- * Same query as the data reset uses (see STANDALONE_SEQUENCES_SQL).
+ * What `supabase db reset` (CLI 3.2.0) leaves behind. Its drop script, embedded in
+ * the CLI binary, misses two things the migrations create again:
+ *
+ *  - Sequences no column owns. It looks for `relkind = 's'`, but Postgres marks
+ *    sequences `'S'`, so it drops none; tables take their own sequences with
+ *    them. Seen 2026-11-24 (`maintenance_request_number_seq`). Same query as the
+ *    data reset uses (see STANDALONE_SEQUENCES_SQL).
+ *  - Storage buckets. It never touches the storage schema, and
+ *    20261114002715_public_unit_listings inserts `listing-photos` without
+ *    ON CONFLICT. Seen 2026-12-01. Only EMPTY buckets are removed: a bucket
+ *    holding files keeps them (its migration upserts it), and "Reset staging
+ *    data" empties every bucket through the Storage API.
  */
 export const LEFTOVER_SEQUENCES_SQL = STANDALONE_SEQUENCES_SQL;
 
-/** Drop what `supabase db reset` leaves behind. Returns the names dropped. */
-export async function dropLeftovers(client: Queryable): Promise<string[]> {
+export const DELETE_EMPTY_BUCKETS_SQL = `delete from storage.buckets b
+  where not exists (select 1 from storage.objects o where o.bucket_id = b.id)
+  returning b.id`;
+
+/**
+ * Storage refuses a DELETE on its tables unless `storage.allow_delete_query`
+ * is 'true' (trigger storage.protect_delete). Set only for this transaction.
+ */
+export const ALLOW_STORAGE_DELETE_SQL = "select set_config('storage.allow_delete_query', 'true', true)";
+
+export interface Leftovers {
+  sequences: string[];
+  buckets: string[];
+}
+
+/** Drop what `supabase db reset` leaves behind. Returns what was dropped. */
+export async function dropLeftovers(client: Queryable): Promise<Leftovers> {
   const rows = (await client.query(LEFTOVER_SEQUENCES_SQL)).rows as Array<{ name: unknown }>;
-  const names = rows.map((row) => String(row.name));
-  for (const name of names) await client.query(`drop sequence if exists ${name} cascade`);
-  return names;
+  const sequences = rows.map((row) => String(row.name));
+  for (const name of sequences) await client.query(`drop sequence if exists ${name} cascade`);
+
+  await client.query("begin");
+  try {
+    await client.query(ALLOW_STORAGE_DELETE_SQL);
+    const deleted = (await client.query(DELETE_EMPTY_BUCKETS_SQL)).rows as Array<{ id: unknown }>;
+    await client.query("commit");
+    return { sequences, buckets: deleted.map((row) => String(row.id)).sort() };
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  }
 }
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "supabase", "migrations");
@@ -244,12 +277,10 @@ export async function main(mode: string | undefined, env: RebuildEnv, deps: Rebu
     let cleaner: Awaited<ReturnType<RebuildDeps["openDb"]>> | null = null;
     try {
       cleaner = await deps.openDb(db, caCert);
-      const dropped = await dropLeftovers(cleaner);
-      say(
-        dropped.length
-          ? `\nDropped ${dropped.length} leftover sequence(s) the CLI reset does not remove: ${dropped.join(", ")}`
-          : "\nNo leftover sequences to drop.",
-      );
+      const { sequences, buckets } = await dropLeftovers(cleaner);
+      say("\nClearing what the CLI reset does not remove:");
+      say(`  sequences nothing owns: ${sequences.length ? sequences.join(", ") : "none"}`);
+      say(`  empty storage buckets:  ${buckets.length ? buckets.join(", ") : "none"}`);
     } catch (error) {
       say(`\nRebuild staging database: FAILED while clearing leftovers - ${messageOf(error)}`);
       return 1;

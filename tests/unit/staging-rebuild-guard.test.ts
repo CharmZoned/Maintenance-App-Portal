@@ -8,6 +8,7 @@ import {
   checkRebuildTarget,
   cliDbUrl,
   diffMigrations,
+  DELETE_EMPTY_BUCKETS_SQL,
   dropLeftovers,
   LEFTOVER_SEQUENCES_SQL,
   main,
@@ -110,6 +111,8 @@ function fakeDeps(options: {
   history?: Array<{ version: string; statements: number }>;
   leftovers?: string[];
   leftoverError?: boolean;
+  emptyBuckets?: string[];
+  bucketError?: boolean;
 }) {
   const sql: string[] = [];
   const calls: Array<{ command: string; args: string[] }> = [];
@@ -135,6 +138,14 @@ function fakeDeps(options: {
             return { rows, rowCount: rows.length };
           }
           if (text.startsWith("drop ")) return { rows: [], rowCount: 0 };
+          if (text === DELETE_EMPTY_BUCKETS_SQL) {
+            if (options.bucketError) throw new Error("Direct deletion from storage tables is not allowed.");
+            const rows = (options.emptyBuckets ?? []).map((id) => ({ id }));
+            return { rows, rowCount: rows.length };
+          }
+          if (["begin", "commit", "rollback"].includes(text) || text.includes("allow_delete_query")) {
+            return { rows: [], rowCount: 0 };
+          }
           if (text.includes("supabase_migrations.schema_migrations")) return { rows: history, rowCount: history.length };
           if (text.includes("as line")) {
             // Hand the whole snapshot back on the first (table) query, nothing for the rest.
@@ -208,7 +219,7 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  test("the leftover query picks only sequences nothing owns, in public and private", async () => {
+  test("the clean-up drops only sequences nothing owns and only empty storage buckets", async () => {
     const pg = new PGlite();
     try {
       await pg.exec(`
@@ -219,18 +230,55 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
         create table public.with_identity (id bigint generated always as identity primary key);
         create sequence public.extension_seq;
         alter extension plpgsql add sequence public.extension_seq;
+
+        -- The parts of Supabase's storage schema the clean-up touches, including
+        -- the statement trigger that refuses direct deletes (storage.protect_delete).
+        create schema storage;
+        create table storage.buckets (id text primary key);
+        create table storage.objects (bucket_id text references storage.buckets (id), name text);
+        create function storage.protect_delete() returns trigger language plpgsql as $$
+        begin
+          if coalesce(current_setting('storage.allow_delete_query', true), 'false') != 'true' then
+            raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.';
+          end if;
+          return null;
+        end $$;
+        create trigger protect_buckets_delete before delete on storage.buckets
+          for each statement execute function storage.protect_delete();
+        insert into storage.buckets (id) values ('listing-photos'), ('payment-receipts'), ('maintenance-photos');
+        insert into storage.objects (bucket_id, name) values ('maintenance-photos', 'a.jpg');
       `);
       const names = (await pg.query<{ name: string }>(LEFTOVER_SEQUENCES_SQL)).rows.map((row) => row.name);
       expect(names).toEqual(["private.private_standalone_seq", "public.standalone_seq"]);
 
-      // And the drop it feeds leaves the owned ones (and their tables) working.
+      // The protection is real: a plain delete is refused.
+      await expect(pg.query(DELETE_EMPTY_BUCKETS_SQL)).rejects.toThrow(/not allowed/);
+
       const client = { query: async (text: string) => ({ rows: (await pg.query(text)).rows, rowCount: 0 }) };
-      expect(await dropLeftovers(client)).toEqual(names);
+      expect(await dropLeftovers(client)).toEqual({
+        sequences: names,
+        buckets: ["listing-photos", "payment-receipts"],
+      });
       expect((await pg.query(LEFTOVER_SEQUENCES_SQL)).rows).toEqual([]);
+      // A bucket holding files keeps them; owned sequences (and their tables) still work.
+      expect((await pg.query(`select id from storage.buckets`)).rows).toEqual([{ id: "maintenance-photos" }]);
+      expect((await pg.query(`select count(*)::int as n from storage.objects`)).rows).toEqual([{ n: 1 }]);
       await pg.exec(`insert into public.with_serial default values; insert into public.with_identity default values;`);
+      // The delete permission was for that transaction only.
+      expect((await pg.query(`select current_setting('storage.allow_delete_query', true) as v`)).rows).not.toEqual([
+        { v: "true" },
+      ]);
     } finally {
       await pg.close();
     }
+  });
+
+  test("a refused bucket delete rolls back and stops the rebuild before the CLI runs", async () => {
+    const fake = fakeDeps({ bucketError: true });
+    expect(await main("rebuild", goodEnv(), fake.deps)).toBe(1);
+    expect(fake.sql).toContain("rollback");
+    expect(fake.sql).not.toContain("commit");
+    expect(fake.calls).toEqual([]);
   });
 
   test("a failed clean-up stops the rebuild before the CLI runs", async () => {
