@@ -7,7 +7,8 @@
  * in the JSON allow-lists next to it, one reason per entry.
  *
  *   (a) no money column on a table published to Realtime (payloads skip RLS column rules);
- *   (b) no money column on MaintenanceRequests (every role reads that row);
+ *   (b) no money column on MaintenanceRequests, MaintenanceRequestStatusHistory or
+ *       Staff (rows every role, or tenants and landlords, can read; plan §3 rule 1);
  *   (c) every public table / view with a money column is FORCE RLS / security_invoker
  *       and is listed in money-tables.json;
  *   (d) every public view is security_invoker, or listed in view-exemptions.json;
@@ -48,13 +49,34 @@ const DEFINER_SCHEMAS = ["public", "private"];
 
 describe("[CAT] money and privilege catalogue guards", () => {
   test("[CAT] the column patterns match money names and skip look-alikes", () => {
-    for (const name of ["amount", "amount_paid", "worker_price_cents", "markup_bps", "profit", "margin", "payout_status"]) {
+    for (const name of [
+      "amount",
+      "amount_paid",
+      "worker_price_cents",
+      "markup_bps",
+      "profit",
+      "margin",
+      "payout_status",
+      "cost",
+      "worker_cost",
+      "cost_known",
+      "fee",
+      "trip_fee",
+      "discount",
+      "tax",
+      "tax_rate",
+      "total",
+      "invoice_total",
+      "charge",
+      "landlord_charge",
+      "charge_id",
+    ]) {
       expect(MONEY_COLUMN.test(name), name).toBe(true);
     }
     for (const name of ["monthly_rent", "market_rent", "deposit", "late_fee", "rent_due_day"]) {
       expect(RENT_COLUMN.test(name), name).toBe(true);
     }
-    for (const name of ["parent_id", "current_status", "category", "title", "rented_at"]) {
+    for (const name of ["parent_id", "current_status", "category", "title", "rented_at", "costume", "taxonomy", "feedback", "totally", "discounted_by_name", "recharged_at"]) {
       expect(MONEY_COLUMN.test(name) || RENT_COLUMN.test(name), name).toBe(false);
     }
   });
@@ -69,13 +91,15 @@ describe("[CAT] money and privilege catalogue guards", () => {
     ).toEqual([]);
   });
 
-  test("[CAT] (b) MaintenanceRequests has no money column", async () => {
-    expect(await relationExists(sql, "public", "MaintenanceRequests")).toBe(true);
-    expect(
-      await moneyColumnsOf(sql, "public", "MaintenanceRequests"),
-      "tenants, workers and landlords all read request rows; prices live in their own tables",
-    ).toEqual([]);
-  });
+  for (const relation of ["MaintenanceRequests", "MaintenanceRequestStatusHistory", "Staff"]) {
+    test(`[CAT] (b) ${relation} has no money column`, async () => {
+      expect(await relationExists(sql, "public", relation)).toBe(true);
+      expect(
+        await moneyColumnsOf(sql, "public", relation),
+        "tenants, workers and landlords read these rows; money lives in its own RLS tables",
+      ).toEqual([]);
+    });
+  }
 
   test("[CAT] (c) every public table or view with a money column is locked down", async () => {
     const problems = (await moneyRelations(sql, API_SCHEMAS))
@@ -146,7 +170,10 @@ describe("[CAT] the scans catch planted violations", () => {
     await sql(`drop schema if exists ${PROBE} cascade`);
     await sql(`create schema ${PROBE}`);
     await sql(`grant usage on schema ${PROBE} to anon, authenticated`);
-    await sql(`create table ${PROBE}.leaky (id bigint primary key, worker_price_cents bigint, note text)`);
+    await sql(
+      `create table ${PROBE}.leaky (id bigint primary key, worker_price_cents bigint, note text,
+         total_cost bigint, tax bigint, landlord_charge bigint, costume text, taxonomy text)`,
+    );
     await sql(`grant select on ${PROBE}.leaky to anon, authenticated`);
     await sql(`create table ${PROBE}.rls_only (id bigint primary key, monthly_rent numeric)`);
     await sql(`alter table ${PROBE}.rls_only enable row level security`);
@@ -170,13 +197,13 @@ describe("[CAT] the scans catch planted violations", () => {
   });
 
   test("[CAT] (a) a money column on a published table is reported", async () => {
-    expect(await realtimeMoneyColumns(sql, [PROBE])).toEqual([
-      { schema: PROBE, relation: "leaky", column: "worker_price_cents" },
-    ]);
+    expect(await realtimeMoneyColumns(sql, [PROBE])).toEqual(
+      ["landlord_charge", "tax", "total_cost", "worker_price_cents"].map((column) => ({ schema: PROBE, relation: "leaky", column })),
+    );
   });
 
   test("[CAT] (b) money columns of a named relation are reported", async () => {
-    expect(await moneyColumnsOf(sql, PROBE, "leaky")).toEqual(["worker_price_cents"]);
+    expect(await moneyColumnsOf(sql, PROBE, "leaky")).toEqual(["worker_price_cents", "total_cost", "tax", "landlord_charge"]);
     expect(await moneyColumnsOf(sql, PROBE, "rls_only")).toEqual([]);
   });
 

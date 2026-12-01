@@ -157,6 +157,14 @@ const BOUNDARY: Case[] = [
   { name: "legacy: worker only", lines: [L("labor", 20000)], markup: null },
   { name: "legacy: landlord only", lines: [], markup: null, override: 9999 },
   { name: "narrow band", lines: [L("labor", 10000)], markup: { markupBps: 1500 }, band: { minBps: 1500, maxBps: 1500 } },
+  { name: "zero base, 0%", lines: [], markup: { markupBps: 0 } },
+  { name: "zero base, flat 0", lines: [], markup: { markupFlatCents: 0 } },
+  { name: "zero base, flat 1", lines: [L("pass_through", 100)], markup: { markupFlatCents: 1 } },
+  { name: "zero base, fee above override margin", lines: [L("pass_through", 100), L("cancellation_fee", 500)], markup: null, override: 550 },
+  { name: "15% with a 14% discount", lines: [L("labor", 10000), L("discount", 1400)], markup: { markupBps: 1500 } },
+  { name: "override with a fee", lines: [L("labor", 10000), L("cancellation_fee", 4500)], markup: null, override: 15000 },
+  { name: "exactly 35%", lines: [L("labor", 10000)], markup: { markupBps: 3500 } },
+  { name: "35.01%", lines: [L("labor", 10000)], markup: { markupBps: 3501 } },
   { name: "band 0..0", lines: [L("labor", 10000)], markup: { markupFlatCents: 0 }, band: { minBps: 0, maxBps: 0 } },
 ];
 
@@ -180,6 +188,11 @@ const INVALID: Case[] = [
   { name: "override negative", lines: [L("labor", 5)], markup: null, override: -1 },
   { name: "override over max", lines: [L("labor", 5)], markup: null, override: 100_000_000_001 },
   { name: "discount above price", lines: [L("labor", 1000), L("discount", 1151)], markup: { markupBps: 1500 } },
+  {
+    name: "percentage and flat markup together",
+    lines: [L("labor", 5)],
+    markup: { markupBps: 1500, markupFlatCents: 100 } as unknown as MarkupChoice,
+  },
   { name: "inverted band", lines: [L("labor", 5)], markup: null, band: { minBps: 2000, maxBps: 1000 } },
   { name: "band over 10000", lines: [L("labor", 5)], markup: null, band: { minBps: 0, maxBps: 10001 } },
 ];
@@ -280,17 +293,5 @@ describe("[W1] pricing parity: src/client/lib/pricing.ts ≡ private.compute_mai
       expect(ts(c), c.name).toBeInstanceOf(PriceInputError);
       expect(await sqlErrorCode(c), c.name).toBe("22023");
     }
-  });
-
-  test("[W1] a markup percentage and a flat markup together are refused by SQL", async () => {
-    const res = await fetch(`${EMULATOR_URL}/__emulator/sql`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `select private.compute_maintenance_price('[{"kind":"labor","amount_cents":5}]'::jsonb, 1500, 100::bigint, null)`,
-      }),
-    });
-    expect(res.ok).toBe(false);
-    expect(((await res.json()) as { code?: string }).code).toBe("22023");
   });
 });

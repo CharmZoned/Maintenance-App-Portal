@@ -14,9 +14,14 @@ export type SqlFn = <T = Record<string, unknown>>(query: string, params?: unknow
 
 /**
  * A column that holds or reveals an amount of money (plan §13 and §18.2):
- * prices, cents, markups, profit, margins, payouts, amounts, basis points.
+ * prices, cents, markups, profit, margins, payouts, amounts, basis points
+ * (anywhere in the name), and cost, fee, discount, tax, total, charge as a
+ * whole word or an `_`-separated part (`cost`, `worker_cost`, `tax_cents`,
+ * `landlord_charge`, `charge_id`), so look-alikes such as `costume`,
+ * `taxonomy`, `feedback` or `totally` do not match.
  */
-export const MONEY_COLUMN = /(price|cents|markup|profit|margin|payout|amount|bps)/i;
+export const MONEY_COLUMN =
+  /(price|cents|markup|profit|margin|payout|amount|bps)|(^|_)(cost|costs|fee|fees|discount|discounts|tax|taxes|total|totals|charge|charges)(_|$)/i;
 
 /**
  * Rent-side money columns the pattern above misses (monthly_rent, market_rent,
@@ -202,7 +207,13 @@ export async function definerFunctions(sql: SqlFn, schemas: string[]): Promise<D
   }));
 }
 
-/** Why a pinned search_path is unsafe, or null. `$user` / `public` first lets a caller's own objects shadow built-ins. */
+/**
+ * Why a function's search_path setting is a problem, or null. Flags only two
+ * things: no pinned search_path at all, and a pinned path that includes
+ * "$user" (a caller-named schema could shadow what the function calls). It does
+ * not judge other schemas in the path (`public` is accepted), nor whether the
+ * function body schema-qualifies its references.
+ */
 export function searchPathProblem(searchPath: string | null): string | null {
   if (searchPath === null) return "does not pin search_path (SET search_path TO '')";
   if (/\$user/.test(searchPath)) return `search_path includes "$user": ${searchPath}`;

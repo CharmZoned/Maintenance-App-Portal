@@ -20,6 +20,11 @@
  *                    (then markup_cents is the markup the override implies)
  *   gross_profit   = landlord_price − tax − cost
  *   margin_bps     = gross_profit / (landlord_price − tax), half away from zero
+ *   effective_markup_cents = markup_cents − discount (fees and tax are not markup)
+ *   effective_markup_bps   = effective_markup_cents / markup_base, half away from zero
+ *   markup_flag    below_cost (gross_profit < 0) | above_35 (rate > 3500) |
+ *                  in_band (band_min ≤ rate ≤ band_max) | out_of_band; on a zero
+ *                  base: 0 → in_band, > 0 → above_35, < 0 → below_cost
  */
 import type { MarkupFlag } from "../types.supabase";
 import { applyMarkupBps, sumCents } from "./money";
@@ -81,7 +86,9 @@ export interface PricePreview {
   gross_profit: number;
   /** NULL when landlord_price − tax is 0. */
   margin_bps: number | null;
-  /** markup_cents / markup_base in bps; NULL when the base is 0. */
+  /** markup_cents − discount: what the landlord pays over cost (fees and tax are not markup). */
+  effective_markup_cents: number;
+  /** effective_markup_cents / markup_base in bps (half away from zero); NULL when the base is 0. */
   effective_markup_bps: number | null;
   is_override: boolean;
   markup_flag: MarkupFlag;
@@ -126,8 +133,9 @@ export function computePricePreview(
   if (!Array.isArray(lines)) fail("Price lines must be a JSON array");
   if (lines.length > MAX_PRICE_LINES) fail(`A price has at most ${MAX_PRICE_LINES} lines`);
 
-  const bps = markup && "markupBps" in markup ? markup.markupBps : null;
-  const flat = markup && "markupFlatCents" in markup ? markup.markupFlatCents : null;
+  const bps = markup && "markupBps" in markup ? (markup.markupBps ?? null) : null;
+  const flat = markup && "markupFlatCents" in markup ? (markup.markupFlatCents ?? null) : null;
+  if (bps != null && flat != null) fail("Give a markup percentage or a flat markup, not both");
   if (bps != null && !(Number.isInteger(bps) && bps >= 0 && bps <= 10000)) {
     fail("Markup must be between 0% and 100% (0 to 10000 basis points)");
   }
@@ -220,22 +228,22 @@ export function computePricePreview(
   const gross_profit = landlord_price - tax - cost;
   const marginDen = landlord_price - tax;
   const margin_bps = marginDen === 0 ? null : ratioBps(gross_profit, marginDen);
-  const effective_markup_bps = markup_base === 0 ? null : ratioBps(markup_cents, markup_base);
+  // One definition for every mode: the markup the landlord pays over cost,
+  // less any discount. Fees and tax are not markup.
+  const effective_markup_cents = markup_cents - discount;
+  const effective_markup_bps = markup_base === 0 ? null : ratioBps(effective_markup_cents, markup_base);
 
   let markup_flag: MarkupFlag;
   if (gross_profit < 0) {
     markup_flag = "below_cost";
+  } else if (effective_markup_bps === null) {
+    markup_flag = effective_markup_cents > 0 ? "above_35" : effective_markup_cents < 0 ? "below_cost" : "in_band";
+  } else if (effective_markup_bps > HIGH_MARKUP_BPS) {
+    markup_flag = "above_35";
+  } else if (effective_markup_bps >= band.minBps && effective_markup_bps <= band.maxBps) {
+    markup_flag = "in_band";
   } else {
-    const rate = bps != null && override == null ? bps : effective_markup_bps;
-    if (rate == null) {
-      markup_flag = markup_cents > 0 ? "above_35" : markup_cents < 0 ? "out_of_band" : "in_band";
-    } else if (rate > HIGH_MARKUP_BPS) {
-      markup_flag = "above_35";
-    } else if (rate < band.minBps || rate > band.maxBps) {
-      markup_flag = "out_of_band";
-    } else {
-      markup_flag = "in_band";
-    }
+    markup_flag = "out_of_band";
   }
 
   return {
@@ -251,6 +259,7 @@ export function computePricePreview(
     landlord_price,
     gross_profit,
     margin_bps,
+    effective_markup_cents,
     effective_markup_bps,
     is_override: override != null,
     markup_flag,

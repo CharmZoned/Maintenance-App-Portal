@@ -92,9 +92,28 @@ describe("computePricePreview (plan §11)", () => {
     });
   });
 
+  test("one effective-markup definition: a discount counts against the markup, a fee does not count as markup", () => {
+    const discounted = computePricePreview([labor(10000), { kind: "discount", amount_cents: 1400 }], { markupBps: 1500 });
+    expect(discounted).toMatchObject({ markup_cents: 1500, effective_markup_cents: 100, effective_markup_bps: 100, markup_flag: "out_of_band" });
+    const withFee = computePricePreview([labor(10000), { kind: "cancellation_fee", amount_cents: 4500 }], null, 15000);
+    expect(withFee).toMatchObject({ markup_cents: 500, effective_markup_cents: 500, effective_markup_bps: 500, gross_profit: 5000, markup_flag: "out_of_band" });
+    // Zero base: no markup → in band whatever the mode; a positive one → above_35.
+    expect(computePricePreview([], { markupBps: 0 }).markup_flag).toBe("in_band");
+    expect(computePricePreview([], { markupFlatCents: 0 }).markup_flag).toBe("in_band");
+    expect(computePricePreview([{ kind: "pass_through", amount_cents: 5000 }], { markupFlatCents: 1 }).markup_flag).toBe("above_35");
+    // A tiny base rounds honestly: 1¢ at 15% is a 0¢ markup, 0%.
+    expect(computePricePreview([labor(1)], { markupBps: 1500 })).toMatchObject({ markup_cents: 0, markup_flag: "out_of_band" });
+  });
+
+  test("a percentage and a flat markup together are refused", () => {
+    expect(() =>
+      computePricePreview([labor(1)], { markupBps: 1500, markupFlatCents: 100 } as unknown as { markupBps: number }),
+    ).toThrow(PriceInputError);
+  });
+
   test("no markup at all (legacy snapshot) with an override keeps the landlord amount exactly", () => {
     const p = computePricePreview([labor(20000)], null, 24050);
-    expect(p).toMatchObject({ landlord_price: 24050, markup_cents: 4050, is_override: true });
+    expect(p).toMatchObject({ landlord_price: 24050, markup_cents: 4050, effective_markup_bps: 2025, is_override: true });
   });
 
   test.each([

@@ -542,6 +542,8 @@ export interface Database {
           band_min_bps: number;
           band_max_bps: number;
           gross_profit_cents: number | null;
+          /** false only on a legacy snapshot with no worker price: cost unknown, markup_flag NULL; exclude from profit reports. */
+          cost_known: boolean;
           supersedes_id: number | null;
           landlord_id_snapshot: number | null;
           scope_text_worker: string | null;
@@ -1290,6 +1292,7 @@ export interface Database {
           landlord_price: number;
           gross_profit: number;
           margin_bps: number | null;
+          effective_markup_cents: number;
           effective_markup_bps: number | null;
           is_override: boolean;
           markup_flag: MarkupFlag;

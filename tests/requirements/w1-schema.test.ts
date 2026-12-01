@@ -28,9 +28,11 @@ import {
   resetWorld,
   signInApp,
   sql,
+  sqlAs,
   type PersonaKey,
   type World,
 } from "../support/harness";
+import { MONEY_COLUMN } from "../catalogue/catalogue";
 import { EMULATOR_URL } from "../support/ports";
 
 let world: World;
@@ -322,7 +324,8 @@ describe("[W1] new tables: each role sees only its own slice", () => {
       `select column_name from information_schema.columns
         where table_schema = 'public' and table_name = 'MaintenanceRequests'`,
     );
-    expect(cols.map((c) => c.column_name).filter((c) => /price|cents|markup|profit|payout|amount|approv/.test(c))).toEqual([]);
+    // The catalogue's money pattern (tests/catalogue/catalogue.ts), plus approval state (plan §3 rule 1).
+    expect(cols.map((c) => c.column_name).filter((c) => MONEY_COLUMN.test(c) || /approv/.test(c))).toEqual([]);
   });
 });
 
@@ -505,7 +508,7 @@ describe("[W1] approval backstop: no scheduling or work without an approved pric
     expect(await mr(id)).toMatchObject({ work_stage: "submitted", status: "Open", assigned_staff_id: null });
   });
 
-  test("[W1] an admin cannot bypass it through the API either", async () => {
+  test("[W1] an admin's direct API writes of stage or status are refused before they reach the backstop (column grant, v2 guard)", async () => {
     const id = await newV2Request("Admin bypass");
     const direct = await admin
       .from("MaintenanceRequests")
@@ -782,12 +785,26 @@ describe("[W1] price versions, lines, offers, approvals and events are immutable
     expect(forged.error?.code).toBe("23514");
     expect(forged.error?.message).toMatch(/does not match its lines/);
     const v = await makeVersion(id);
-    const extra = await sqlTry(
-      `insert into public."MaintenancePriceLines" (version_id, line_no, kind, amount_cents, markup_applies)
-       values ($1, 9, 'materials', 500, true)`,
-      [v],
+    // In the same transaction a non-matching line fails the totals check at commit.
+    const sameTx = await sqlTry(
+      `with v as (
+         select private.create_price_version($1, 'admin_counter', 'draft', '[{"kind":"labor","amount_cents":100}]'::jsonb,
+                                             1500, null, null, 'override') as id)
+       insert into public."MaintenancePriceLines" (version_id, line_no, kind, amount_cents, markup_applies)
+       select v.id, 9, 'materials', 500, true from v`,
+      [await newV2Request("Totals, same transaction")],
     );
-    expect(extra.error?.code).toBe("23514");
+    expect(sameTx.error?.code).toBe("23514");
+    // In a later transaction any line is refused, even 0¢ (review minor 2).
+    for (const amount of [500, 0]) {
+      const extra = await sqlTry(
+        `insert into public."MaintenancePriceLines" (version_id, line_no, kind, amount_cents, markup_applies)
+         values ($1, 9, 'labor', $2, true)`,
+        [v, amount],
+      );
+      expect(extra.error?.code, `${amount}¢`).toBe("42501");
+      expect(extra.error?.message).toMatch(/same transaction/);
+    }
     expect(await count("MaintenancePriceLines", "version_id = $1", [v])).toBe(1);
   });
 
@@ -1048,8 +1065,10 @@ describe("[W1] legacy prices are backfilled as legacy price versions", () => {
     const landlordOnly = await newRequest("Legacy landlord only");
     const workerOnly = await newRequest("Legacy worker only");
     const belowCost = await newRequest("Legacy below cost");
+    const zeroWorker = await newRequest("Legacy explicit $0 worker");
     const prices: Array<[number, number | null, number | null]> = [
       [both, 200.0, 240.5],
+      [zeroWorker, 0, 80],
       [landlordOnly, null, 99.99],
       [workerOnly, 0.07, null],
       [belowCost, 333.33, 100.0],
@@ -1084,14 +1103,27 @@ describe("[W1] legacy prices are backfilled as legacy price versions", () => {
       gross_profit_cents: 4050,
       is_override: true,
       markup_flag: "out_of_band",
+      cost_known: true,
       landlord_id_snapshot: world.landlord.id,
       lines: [{ kind: "labor", amount_cents: 20000 }],
     });
+    // No worker price row: the cost was never recorded, so no flag and cost_known = false
+    // (reports exclude these from profit figures).
     expect(await legacyVersion(landlordOnly)).toMatchObject({
       worker_comp_cents: 0,
       landlord_price_cents: 9999,
       is_override: true,
+      cost_known: false,
+      markup_flag: null,
       lines: [],
+    });
+    // An explicit $0 worker price is a known cost.
+    expect(await legacyVersion(zeroWorker)).toMatchObject({
+      worker_comp_cents: 0,
+      landlord_price_cents: 8000,
+      cost_known: true,
+      markup_flag: "above_35",
+      lines: [{ kind: "labor", amount_cents: 0 }],
     });
     expect(await legacyVersion(workerOnly)).toMatchObject({
       worker_comp_cents: 7,
@@ -1160,5 +1192,270 @@ describe("[W1] internal staff notes are written by the office only (Wave 0 follo
     expect(expectOk(await sam.from("MaintenanceRequestStaffNotes").select("notes").eq("maintenance_request_id", id))).toEqual([
       { notes: "Side gate code 4321" },
     ]);
+  });
+});
+
+// ── Review fixes (Wave 1 independent review) ─────────────────────────
+describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, place and tenant", () => {
+  const schedule = (id: number) =>
+    v2Update(
+      id,
+      `work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = $2, scheduled_for = now() + interval '1 day'`,
+      [world.staff.worker.id],
+    );
+
+  async function approvedJob(title: string): Promise<{ id: number; version: number }> {
+    const id = await newV2Request(title);
+    const version = await makeVersion(id);
+    await approveVersion(version);
+    await sql(`insert into public."MaintenanceRequestWorkflow" (request_id, approved_price_version_id) values ($1, $2)`, [id, version]);
+    expect((await schedule(id)).error).toBeNull();
+    return { id, version };
+  }
+
+  test("[W1] M1: the backstop is reached through the superuser sql() route and reports HINT NEEDS_APPROVAL", async () => {
+    const id = await newV2Request("Backstop via sql()");
+    const staff = Number(world.staff.worker.id);
+    // Plain superuser SQL under a v2 flow: refused at commit by the backstop.
+    await expect(
+      sql(
+        `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+         update public."MaintenanceRequests"
+            set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = $2, scheduled_for = now() + interval '1 day'
+          where id = $1 and (select count(*) from f) = 1`,
+        [id, staff],
+      ),
+    ).rejects.toThrow(/no approved price/);
+    // The same write with the constraint made immediate, to read the HINT.
+    await expect(
+      sql(`do $$
+        declare h text;
+        begin
+          perform set_config('lg.mr_flow', 'v2_test', true);
+          set constraints all immediate;
+          update public."MaintenanceRequests"
+             set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = ${staff},
+                 scheduled_for = now() + interval '1 day'
+           where id = ${id};
+        exception when others then
+          get stacked diagnostics h = pg_exception_hint;
+          raise exception 'refused: % (sqlstate=%, hint=%)', sqlerrm, sqlstate, h;
+        end $$`),
+    ).rejects.toThrow(/sqlstate=P0001, hint=NEEDS_APPROVAL/);
+    expect(await mr(id)).toMatchObject({ work_stage: "submitted" });
+  });
+
+  test("[W1] M1: an approved pointer to a proposed, rejected or superseded version does not authorize", async () => {
+    for (const status of ["proposed", "rejected", "superseded"] as const) {
+      const id = await newV2Request(`Pointer to ${status}`);
+      const v = await makeVersion(id);
+      if (status !== "proposed") await sql(`update public."MaintenancePriceVersions" set status = $2 where id = $1`, [v, status]);
+      await sql(`insert into public."MaintenanceRequestWorkflow" (request_id, approved_price_version_id) values ($1, $2)`, [id, v]);
+      const res = await schedule(id);
+      expect(res.error?.code, status).toBe("P0001");
+      expect(await mr(id), status).toMatchObject({ work_stage: "submitted" });
+    }
+  });
+
+  test("[W1] M1: superseding the approved version of a scheduled job is re-checked, unless the same transaction re-approves", async () => {
+    const { id, version } = await approvedJob("Supersede after scheduling");
+    const alone = await sqlTry(`update public."MaintenancePriceVersions" set status = 'superseded' where id = $1`, [version]);
+    expect(alone.error?.code).toBe("P0001");
+    expect((await sql<{ status: string }>(`select status from public."MaintenancePriceVersions" where id = $1`, [version]))[0].status).toBe(
+      "approved",
+    );
+    // A change order done properly: supersede, approve the new version and re-point, in one transaction.
+    const next = await makeVersion(id, { kind: "change_order" });
+    await sql(`do $$
+      begin
+        update public."MaintenancePriceVersions" set status = 'superseded' where id = ${version};
+        update public."MaintenancePriceVersions" set status = 'approved', approved_at = now() where id = ${next};
+        update public."MaintenanceRequestWorkflow" set approved_price_version_id = ${next} where request_id = ${id};
+      end $$`);
+    expect(await mr(id)).toMatchObject({ work_stage: "scheduled" });
+    // Starting work later still needs the (now re-pointed) approval: fine.
+    expect((await v2Update(id, `work_stage = 'in_progress', status = 'In Progress', started_at = now()`)).error).toBeNull();
+  });
+
+  test("[W1] M1: an emergency needs a kind = 'emergency' version that is not rejected or superseded", async () => {
+    const rejected = await newV2Request("Emergency on a rejected version");
+    const rv = await makeVersion(rejected, { kind: "emergency" });
+    await sql(`update public."MaintenancePriceVersions" set status = 'rejected' where id = $1`, [rv]);
+    await sql(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_until) values ($1, $2, now() + interval '1 hour')`,
+      [rejected, rv],
+    );
+    expect((await schedule(rejected)).error?.code).toBe("P0001");
+
+    const ordinary = await newV2Request("Emergency on an ordinary version");
+    const ov = await makeVersion(ordinary);
+    await sql(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_until) values ($1, $2, now() + interval '1 hour')`,
+      [ordinary, ov],
+    );
+    expect((await schedule(ordinary)).error?.code).toBe("P0001");
+
+    const real = await newV2Request("Real emergency");
+    const ev = await makeVersion(real, { kind: "emergency" });
+    await sql(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_until) values ($1, $2, now() + interval '1 hour')`,
+      [real, ev],
+    );
+    expect((await schedule(real)).error).toBeNull();
+    // Superseding the emergency version of a scheduled job is re-checked too.
+    expect((await sqlTry(`update public."MaintenancePriceVersions" set status = 'superseded' where id = $1`, [ev])).error?.code).toBe("P0001");
+  });
+
+  test("[W1] M1: an emergency window is capped at 72 hours from its server-set declaration", async () => {
+    const id = await newV2Request("Emergency cap");
+    const ev = await makeVersion(id, { kind: "emergency" });
+    const tenYears = await sqlTry(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_until) values ($1, $2, now() + interval '10 years')`,
+      [id, ev],
+    );
+    expect(tenYears.error?.code).toBe("23514");
+    // Forward-dating the declaration does not widen the window: it is set to now().
+    const forward = await sqlTry(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_declared_at, emergency_until)
+       values ($1, $2, now() + interval '10 days', now() + interval '10 days 1 hour')`,
+      [id, ev],
+    );
+    expect(forward.error?.code).toBe("23514");
+    await sql(
+      `insert into public."MaintenanceRequestWorkflow" (request_id, emergency_version_id, emergency_declared_at, emergency_until)
+       values ($1, $2, now() - interval '5 days', now() + interval '72 hours')`,
+      [id, ev],
+    );
+    const [w] = await sql<{ fresh: boolean }>(
+      `select emergency_declared_at > now() - interval '1 minute' as fresh from public."MaintenanceRequestWorkflow" where request_id = $1`,
+      [id],
+    );
+    expect(w.fresh).toBe(true);
+    const extend = await sqlTry(
+      `update public."MaintenanceRequestWorkflow" set emergency_until = now() + interval '73 hours' where request_id = $1`,
+      [id],
+    );
+    expect(extend.error?.code).toBe("23514");
+  });
+
+  test("[W1] M2: an admin cannot move a scheduled v2 job to another trade, unit, property or tenant; priority and vendor stay editable", async () => {
+    const { id } = await approvedJob("Keep trade and place");
+    // (Moving the property alone is also refused earlier, by the unit/property match trigger.)
+    const changes: Array<[string, unknown[]]> = [
+      [`category = 'Electrical'`, []],
+      [`unit_id = $2, property_id = $3`, [world.units.other.id, world.otherProperty.id]],
+      [`unit_id = null, property_id = $2`, [world.otherProperty.id]],
+      [`submitted_by_tenant_id = $2`, [world.tenants.tenant2.id]],
+    ];
+    for (const [set, params] of changes) {
+      await expect(
+        sqlAs("admin", `update public."MaintenanceRequests" set ${set} where id = $1 returning id`, [id, ...params]),
+        set,
+      ).rejects.toThrow(/trade, place, tenant/);
+      expect((await sqlTry(`update public."MaintenanceRequests" set ${set} where id = $1`, [id, ...params])).error?.code, set).toBe(
+        "42501",
+      );
+    }
+    expect(await mr(id)).toMatchObject({
+      category: "Plumbing",
+      unit_id: world.units.a.id,
+      property_id: world.property.id,
+      submitted_by_tenant_id: world.tenants.tenant.id,
+    });
+    await sqlAs("admin", `update public."MaintenanceRequests" set priority = 'Urgent', vendor_id = $2 where id = $1`, [
+      id,
+      world.vendor.id,
+    ]);
+    expect(await mr(id)).toMatchObject({ priority: "Urgent", vendor_id: world.vendor.id });
+    // A v2 flow may still re-place a job (Wave 2 RPCs re-price and re-approve it).
+    expect((await v2Update(id, `category = 'Electrical'`)).error).toBeNull();
+  });
+
+  test("[W1] minor 1: a v2 request is never demoted; only the adoption flow promotes v1 to v2", async () => {
+    const v2 = await newV2Request("No demotion");
+    for (const flow of ["v2_test", "v2_adopt"]) {
+      const res = await sqlTry(
+        `with f as (select set_config('lg.mr_flow', $2, true) as flow)
+         update public."MaintenanceRequests" set workflow_version = 1, work_stage = null
+          where id = $1 and (select count(*) from f) = 1`,
+        [v2, flow],
+      );
+      expect(res.error?.code, flow).toBe("42501");
+      expect(res.error?.message).toMatch(/workflow version/);
+    }
+    const v1 = await newRequest("Adopt me properly");
+    expect((await v2Update(v1, `workflow_version = 2, work_stage = 'submitted'`)).error?.code).toBe("42501");
+    const adopted = await sqlTry(
+      `with f as (select set_config('lg.mr_flow', 'v2_adopt', true) as flow)
+       update public."MaintenanceRequests" set workflow_version = 2, work_stage = 'submitted'
+        where id = $1 and (select count(*) from f) = 1`,
+      [v1],
+    );
+    expect(adopted.error).toBeNull();
+    expect(await mr(v1)).toMatchObject({ workflow_version: 2, work_stage: "submitted" });
+  });
+
+  test("[W1] minor 3: the v2 tables cannot be truncated by the API roles, even if TRUNCATE were granted back", async () => {
+    const tables = [...NEW_TABLES];
+    const privs = await sql<{ t: string; role: string; can: boolean }>(
+      `select t, role, has_table_privilege(role, format('public.%I', t), 'TRUNCATE') as can
+         from unnest($1::text[]) as t, unnest(array['anon', 'authenticated', 'service_role']) as role`,
+      [tables],
+    );
+    expect(privs.filter((p) => p.can)).toEqual([]);
+    const triggers = await sql<{ relname: string }>(
+      `select c.relname from pg_trigger g join pg_class c on c.oid = g.tgrelid
+        where g.tgname = 'w1_deny_truncate' and c.relname = any($1)`,
+      [tables],
+    );
+    expect(triggers).toHaveLength(tables.length);
+    const before = await count("MaintenanceWorkflowEvents");
+    await expect(
+      sql(`do $$
+        begin
+          grant truncate on public."MaintenanceWorkflowEvents" to authenticated;
+          perform set_config('role', 'authenticated', true);
+          truncate public."MaintenanceWorkflowEvents";
+        end $$`),
+    ).rejects.toThrow(/cannot be truncated/);
+    expect(await count("MaintenanceWorkflowEvents")).toBe(before);
+    const [after] = await sql<{ can: boolean }>(
+      `select has_table_privilege('authenticated', 'public."MaintenanceWorkflowEvents"', 'TRUNCATE') as can`,
+    );
+    expect(after.can).toBe(false);
+  });
+
+  test("[W1] minor 10: v2 history keeps its worker, landlord and receipt rows (FK NO ACTION refuses the delete)", async () => {
+    const [staff] = await sql<{ id: string }>(
+      `insert into public."Staff" (first_name, last_name, email, job_title) values ('Old', 'Hand', 'old.hand@test.local', 'Plumber') returning id`,
+    );
+    const [landlord] = await sql<{ id: string }>(
+      `insert into public."Landlords" (first_name, last_name, email) values ('Gone', 'Owner', 'gone.owner@test.local') returning id`,
+    );
+    const id = await newV2Request("History keeps its people");
+    const [photo] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequestPhotos" (maintenance_request_id, storage_path, uploaded_by_user_id, uploaded_by_role)
+       values ($1, $2, $3, 'maintenance') returning id`,
+      [id, `${id}/${randomUUID()}.png`, world.users.worker.id],
+    );
+    const v = await makeVersion(id, {
+      lines: [
+        { kind: "labor", amount_cents: 20000 },
+        { kind: "materials", amount_cents: 1500, receipt_photo_id: Number(photo.id) },
+      ],
+    });
+    await sql(
+      `insert into public."MaintenanceJobOffers" (request_id, price_version_id, staff_id, worker_amount_cents) values ($1, $2, $3, 20000)`,
+      [id, v, staff.id],
+    );
+    await sql(
+      `insert into public."LandlordApprovals" (request_id, price_version_id, landlord_id, landlord_price_cents, status)
+       values ($1, $2, $3, 25800, 'pending')`,
+      [id, v, landlord.id],
+    );
+    expect((await sqlTry(`delete from public."Staff" where id = $1`, [staff.id])).error?.code).toBe("23503");
+    expect((await sqlTry(`delete from public."Landlords" where id = $1`, [landlord.id])).error?.code).toBe("23503");
+    expect((await sqlTry(`delete from public."MaintenanceRequestPhotos" where id = $1`, [photo.id])).error?.code).toBe("23503");
+    expect(await count("MaintenanceJobOffers", "staff_id = $1", [staff.id])).toBe(1);
   });
 });
