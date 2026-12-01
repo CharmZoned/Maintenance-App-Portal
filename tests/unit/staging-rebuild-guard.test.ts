@@ -8,8 +8,12 @@ import {
   checkRebuildTarget,
   cliDbUrl,
   diffMigrations,
+  DELETE_BUCKETS_SQL,
   dropLeftovers,
   LEFTOVER_SEQUENCES_SQL,
+  MULTIPART_TABLES_SQL,
+  PLAIN_INSERT_BUCKETS,
+  plainInsertBucketsIn,
   main,
   repoMigrationVersions,
   resetCommand,
@@ -110,6 +114,8 @@ function fakeDeps(options: {
   history?: Array<{ version: string; statements: number }>;
   leftovers?: string[];
   leftoverError?: boolean;
+  emptyBuckets?: string[];
+  bucketError?: boolean;
 }) {
   const sql: string[] = [];
   const calls: Array<{ command: string; args: string[] }> = [];
@@ -135,6 +141,16 @@ function fakeDeps(options: {
             return { rows, rowCount: rows.length };
           }
           if (text.startsWith("drop ")) return { rows: [], rowCount: 0 };
+          if (text === DELETE_BUCKETS_SQL) {
+            if (options.bucketError) throw new Error("Direct deletion from storage tables is not allowed.");
+            const rows = (options.emptyBuckets ?? []).map((id) => ({ id }));
+            return { rows, rowCount: rows.length };
+          }
+          if (text === MULTIPART_TABLES_SQL) return { rows: [{ parts: true, uploads: true }], rowCount: 1 };
+          if (text.startsWith("delete from storage.")) return { rows: [], rowCount: 0 };
+          if (["begin", "commit", "rollback"].includes(text) || text.includes("allow_delete_query")) {
+            return { rows: [], rowCount: 0 };
+          }
           if (text.includes("supabase_migrations.schema_migrations")) return { rows: history, rowCount: history.length };
           if (text.includes("as line")) {
             // Hand the whole snapshot back on the first (table) query, nothing for the rest.
@@ -208,7 +224,7 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  test("the leftover query picks only sequences nothing owns, in public and private", async () => {
+  test("the clean-up drops orphan sequences and the storage buckets the migrations would trip over", async () => {
     const pg = new PGlite();
     try {
       await pg.exec(`
@@ -219,18 +235,102 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
         create table public.with_identity (id bigint generated always as identity primary key);
         create sequence public.extension_seq;
         alter extension plpgsql add sequence public.extension_seq;
+
+        -- The parts of Supabase's storage schema the clean-up touches: buckets, objects,
+        -- multipart uploads (no ON DELETE CASCADE to buckets), and the statement trigger
+        -- that refuses direct deletes (storage.protect_delete).
+        create schema storage;
+        create table storage.buckets (id text primary key);
+        create table storage.objects (bucket_id text references storage.buckets (id), name text);
+        create table storage.s3_multipart_uploads (id text primary key, bucket_id text not null references storage.buckets (id));
+        create table storage.s3_multipart_uploads_parts (
+          id serial primary key,
+          upload_id text not null references storage.s3_multipart_uploads (id) on delete cascade,
+          bucket_id text not null references storage.buckets (id)
+        );
+        create function storage.protect_delete() returns trigger language plpgsql as $$
+        begin
+          if coalesce(current_setting('storage.allow_delete_query', true), 'false') != 'true' then
+            raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.';
+          end if;
+          return null;
+        end $$;
+        create trigger protect_buckets_delete before delete on storage.buckets
+          for each statement execute function storage.protect_delete();
+        create trigger protect_objects_delete before delete on storage.objects
+          for each statement execute function storage.protect_delete();
+
+        insert into storage.buckets (id) values ('listing-photos'), ('payment-receipts'), ('maintenance-photos');
+        -- listing-photos holds a file; its migration inserts without ON CONFLICT, so it must go anyway.
+        insert into storage.objects (bucket_id, name) values ('listing-photos', 'a.jpg'), ('maintenance-photos', 'b.jpg');
+        -- payment-receipts has no objects but an unfinished multipart upload.
+        insert into storage.s3_multipart_uploads (id, bucket_id) values ('u1', 'payment-receipts'), ('u2', 'maintenance-photos');
+        insert into storage.s3_multipart_uploads_parts (upload_id, bucket_id) values ('u1', 'payment-receipts'), ('u2', 'maintenance-photos');
       `);
       const names = (await pg.query<{ name: string }>(LEFTOVER_SEQUENCES_SQL)).rows.map((row) => row.name);
       expect(names).toEqual(["private.private_standalone_seq", "public.standalone_seq"]);
 
-      // And the drop it feeds leaves the owned ones (and their tables) working.
-      const client = { query: async (text: string) => ({ rows: (await pg.query(text)).rows, rowCount: 0 }) };
-      expect(await dropLeftovers(client)).toEqual(names);
+      // The protection is real: a plain delete is refused.
+      await expect(pg.query(DELETE_BUCKETS_SQL, [[...PLAIN_INSERT_BUCKETS]])).rejects.toThrow(/not allowed/);
+
+      const client = {
+        query: async (text: string, values?: unknown[]) => {
+          const result = await pg.query(text, values);
+          return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
+        },
+      };
+      expect(await dropLeftovers(client)).toEqual({
+        sequences: names,
+        buckets: ["listing-photos", "payment-receipts"],
+        objects: 1,
+      });
       expect((await pg.query(LEFTOVER_SEQUENCES_SQL)).rows).toEqual([]);
+      // The bucket holding files (and its upload) is kept, objects and all.
+      expect((await pg.query(`select id from storage.buckets`)).rows).toEqual([{ id: "maintenance-photos" }]);
+      expect((await pg.query(`select bucket_id, name from storage.objects`)).rows).toEqual([
+        { bucket_id: "maintenance-photos", name: "b.jpg" },
+      ]);
+      expect((await pg.query(`select bucket_id from storage.s3_multipart_uploads`)).rows).toEqual([
+        { bucket_id: "maintenance-photos" },
+      ]);
+      expect((await pg.query(`select bucket_id from storage.s3_multipart_uploads_parts`)).rows).toEqual([
+        { bucket_id: "maintenance-photos" },
+      ]);
+      // Owned sequences (and their tables) still work.
       await pg.exec(`insert into public.with_serial default values; insert into public.with_identity default values;`);
+      // The delete permission was for that transaction only.
+      expect((await pg.query(`select current_setting('storage.allow_delete_query', true) as v`)).rows).not.toEqual([
+        { v: "true" },
+      ]);
     } finally {
       await pg.close();
     }
+  });
+
+  test("PLAIN_INSERT_BUCKETS lists every bucket a migration inserts without ON CONFLICT", () => {
+    const migrations = join(__dirname, "..", "..", "supabase", "migrations");
+    expect([...PLAIN_INSERT_BUCKETS].sort()).toEqual(plainInsertBucketsIn(migrations));
+  });
+
+  test("plainInsertBucketsIn skips upserts and reads the bucket id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "buckets-"));
+    writeFileSync(
+      join(dir, "1_a.sql"),
+      `INSERT INTO storage.buckets (id, name) VALUES ('kept', 'kept') ON CONFLICT (id) DO UPDATE SET name = excluded.name;
+       insert into storage.buckets (id, name)
+       values (
+         'plain', 'plain'
+       );`,
+    );
+    expect(plainInsertBucketsIn(dir)).toEqual(["plain"]);
+  });
+
+  test("a refused bucket delete rolls back and stops the rebuild before the CLI runs", async () => {
+    const fake = fakeDeps({ bucketError: true });
+    expect(await main("rebuild", goodEnv(), fake.deps)).toBe(1);
+    expect(fake.sql).toContain("rollback");
+    expect(fake.sql).not.toContain("commit");
+    expect(fake.calls).toEqual([]);
   });
 
   test("a failed clean-up stops the rebuild before the CLI runs", async () => {
