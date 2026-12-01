@@ -155,7 +155,8 @@ export type ReadyHomeModel = {
   kpis: { id: string; label: string; value: string; detail: string; href: string }[];
   attention: AttentionItem[];
   attentionAll: AttentionItem[];
-  attentionUrgent: number;
+  /** Open Emergency (priority "urgent") requests; High priority rows are listed but not counted here. */
+  attentionEmergency: number;
   attentionPartial: boolean;
   properties: PropertyCardModel[];
   rent: RentCardModel;
@@ -300,7 +301,7 @@ export function buildReadyHome(input: {
     ],
     attention: attentionAll.slice(0, ATTENTION_CAP),
     attentionAll,
-    attentionUrgent: openOrders.filter((order) => order.priority === "urgent" || order.priority === "high").length,
+    attentionEmergency: openOrders.filter((order) => order.priority === "urgent").length,
     attentionPartial: orders == null || charges == null || leases == null || documents == null,
     properties: input.properties.map((property) =>
       propertyCard(property, {
@@ -417,10 +418,12 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         pending,
         marketed: null,
       });
-      // Only a successful data response advances freshness; failed sections stay unavailable.
-      if ([openOrders, billed, charges, leases, documents, pending, inbox].some((value) => value !== null)) {
-        setUpdatedAt(Date.now());
-      }
+      // The shared stamp covers every section, so it is set only when every read succeeded.
+      // Any failed read (null) leaves Home without a freshness stamp.
+      const allLoaded = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox].every(
+        (value) => value !== null,
+      );
+      setUpdatedAt(allLoaded ? Date.now() : null);
       setBundleLoading(false);
     })();
     return () => {
@@ -741,7 +744,7 @@ export function MobileReadyHome({ model, updatedAt, navigate, onDownload, downlo
     <CollapsibleSection sectionId="owner-attention" title="Needs your attention"
       count={model.attentionPartial ? undefined : model.attentionAll.length}
       defaultOpen={model.attentionAll.length > 0}
-      status={model.attentionUrgent > 0 ? <SectionStatusChip tone="danger">{model.attentionUrgent} urgent</SectionStatusChip> : model.attentionPartial ? <SectionStatusChip tone="warning">Partial data</SectionStatusChip> : undefined}
+      status={model.attentionEmergency > 0 ? <SectionStatusChip tone="danger">{model.attentionEmergency} {model.attentionEmergency === 1 ? "emergency" : "emergencies"}</SectionStatusChip> : model.attentionPartial ? <SectionStatusChip tone="warning">Partial data</SectionStatusChip> : undefined}
       summary={model.attentionPartial ? `${model.attentionAll.length} known items · Some information couldn't be loaded` : model.attentionAll.length ? "Ranked by urgency" : "Nothing needs you right now"}>
       <ul className="divide-y divide-border">
         {attention.map(item => <li key={item.id}>

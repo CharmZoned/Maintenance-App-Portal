@@ -687,16 +687,33 @@ describe("landlord mobile home", () => {
     })) });
     expect(model.attention).toHaveLength(5);
     expect(model.attentionAll).toHaveLength(8);
-    expect(model.attentionUrgent).toBe(8);
+    expect(model.attentionEmergency).toBe(8);
     expect(model.attentionAll[0].id).toBe("priority-8");
     const html = renderMobile(model, 2);
     expect(html).toContain("Show all 8");
-    expect(html).toContain("8 urgent");
+    expect(html).toContain("8 emergencies");
     const attention = html.slice(html.indexOf('id="owner-attention"'), html.indexOf('id="owner-rent"'));
     expect(attention).toContain("Urgent repair 8");
     expect(attention).toContain("Urgent repair 6");
     expect(attention).not.toContain("Urgent repair 5");
     expect(html).toMatch(/aria-expanded="true"/);
+  });
+
+  it("counts only Emergency requests in the attention chip, not High priority", () => {
+    const high = mobileModel({ orders: [1, 2].map((id) => order({
+      id, title: `Outlet ${id}`, status: "open", priority: "high", created_at: "2026-11-10T12:00:00Z",
+    })) });
+    expect(high.attentionAll).toHaveLength(2);
+    expect(high.attentionEmergency).toBe(0);
+    const highHtml = visibleText(renderMobile(high));
+    expect(highHtml).not.toMatch(/\d+ (urgent|emergenc)/);
+
+    const mixed = mobileModel({ orders: [
+      order({ id: 1, title: "Gas smell", status: "open", priority: "urgent", created_at: "2026-11-10T12:00:00Z" }),
+      order({ id: 2, title: "Outlet", status: "open", priority: "high", created_at: "2026-11-10T12:00:00Z" }),
+    ] });
+    expect(mixed.attentionEmergency).toBe(1);
+    expect(renderMobile(mixed)).toContain("1 emergency");
   });
 
   it("uses the shell unread count and keeps navigation KPIs separate from disclosures", () => {

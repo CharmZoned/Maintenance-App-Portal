@@ -97,6 +97,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
       setLoadError(null);
       setRent(null);
       setRentLoading(false);
+      setUpdatedAt(null);
       try {
         const [ctx, woList] = await Promise.all([
           getTenantHomeContext(),
@@ -113,7 +114,6 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
           if (!cancelled) setDocCount(count);
         }
         if (cancelled) return;
-        setUpdatedAt(Date.now());
 
         // Rent is loaded separately so a ledger failure does not blank Home.
         if (ctx?.tenant_id != null) {
@@ -132,8 +132,10 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
             }
           })();
         } else if (!cancelled) {
+          // No tenant record means no ledger to read; every read that ran succeeded.
           setRent(RENT_UNAVAILABLE);
           setRentLoading(false);
+          setUpdatedAt(Date.now());
         }
       } catch (err) {
         if (!cancelled) {
