@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as data from "@/lib/data";
 import { buildInbox } from "@/lib/inbox";
+import { amountTextToCents, centsToAmountText, remainingCents } from "@/components/rent/payment-dialog";
 import {
   anonClient,
   clientFor,
@@ -606,7 +607,9 @@ describe("[W0] D9 a manual payment is recorded once", () => {
     expect(await paymentsOn(chargeId)).toHaveLength(1);
   });
 
-  test("[W0] two simultaneous calls with the same key record one payment", async () => {
+  // PGlite has one connection, so these two calls run one after the other: this
+  // checks the replay path, not row locking (that needs a real Postgres).
+  test("[W0] two back-to-back calls with the same key (serialized by PGlite) record one payment", async () => {
     const chargeId = await freshCharge("2098-02");
     const key = randomUUID();
     const call = () => admin.rpc("record_payment", { p_charge_id: chargeId, p_amount: 300, p_idempotency_key: key });
@@ -663,5 +666,318 @@ describe("[W0] D9 a manual payment is recorded once", () => {
     expect((await tenant.rpc("record_payment", { p_charge_id: chargeId, p_amount: 1 })).error?.message).toMatch(
       /Only admins/,
     );
+  });
+});
+
+// ── Review fixes ────────────────────────────────────────────────────
+// 20261201130000..130400: C1, M1, M2, M3, M4 and the D3 / D9 minors.
+
+describe("[W0] C1 one photo row per stored file", () => {
+  let id: number;
+  let tenantPath: string;
+
+  beforeAll(async () => {
+    id = await unitRequest("Duplicate row attack");
+    await signInApp("tenant");
+    tenantPath = (await data.uploadMaintenancePhoto(id, pngFile("problem.png"))).storage_path;
+    await assign(id, world.staff.worker.id);
+    await signInApp("worker");
+    await data.updateWorkOrder(id, { status: "in_progress" }, { previousStatus: "scheduled" });
+  });
+
+  const plant = (path: string) =>
+    sam
+      .from("MaintenanceRequestPhotos")
+      .insert({
+        maintenance_request_id: id,
+        storage_path: path,
+        uploaded_by_user_id: world.users.worker.id,
+        uploaded_by_role: "maintenance",
+      })
+      .select("id");
+
+  test("[W0] a worker cannot add their own row naming the tenant photo's file", async () => {
+    const res = await plant(tenantPath);
+    expect(res.error?.message).toMatch(/already saved/);
+    expect(await sql(`select 1 from public."MaintenanceRequestPhotos" where storage_path = $1`, [tenantPath])).toHaveLength(1);
+    // So the tenant's file stays out of reach.
+    expect((await sam.storage.from(BUCKET).update(tenantPath, pngFile("x.png"))).error).not.toBeNull();
+    expect((await sam.storage.from(BUCKET).remove([tenantPath])).data ?? []).toEqual([]);
+    expect(await objectExists(tenantPath)).toBe(true);
+  });
+
+  test("[W0] a worker cannot adopt a stored file whose row was removed", async () => {
+    await signInApp("tenant");
+    const orphan = await data.uploadMaintenancePhoto(id, pngFile("orphan.png"));
+    expectOk(await tenant.from("MaintenanceRequestPhotos").delete().eq("id", orphan.id).select("id"));
+    expect(await objectExists(orphan.storage_path)).toBe(true);
+    expect((await plant(orphan.storage_path)).error?.message).toMatch(/already saved/);
+  });
+
+  test("[W0] the worker cannot complete the job with the tenant's photo", async () => {
+    await signInApp("worker");
+    await expect(
+      data.updateWorkOrder(id, { status: "closed", resolution_notes: "Done." }, { previousStatus: "in_progress" }),
+    ).rejects.toThrow(/photo of the finished work/);
+  });
+
+  test("[W0] a stored file cannot be replaced once the job is completed, and tenants never replace files", async () => {
+    await signInApp("worker");
+    const proof = await data.uploadMaintenancePhoto(id, pngFile("proof.png"));
+    expect((await sam.storage.from(BUCKET).update(proof.storage_path, pngFile("proof-2.png"))).error).toBeNull();
+    await data.updateWorkOrder(id, { status: "closed", resolution_notes: "Done." }, { previousStatus: "in_progress" });
+    expect((await sam.storage.from(BUCKET).update(proof.storage_path, pngFile("proof-3.png"))).error).not.toBeNull();
+    // Admin can still replace a file.
+    expect((await admin.storage.from(BUCKET).update(proof.storage_path, pngFile("proof-4.png"))).error).toBeNull();
+
+    const other = await unitRequest("Tenant replace");
+    await signInApp("tenant");
+    const mine = await data.uploadMaintenancePhoto(other, pngFile("mine.png"));
+    expect((await tenant.storage.from(BUCKET).update(mine.storage_path, pngFile("mine-2.png"))).error).not.toBeNull();
+  });
+
+  test("[W0] storage paths are unique in the database", async () => {
+    const [idx] = await sql<{ def: string }>(
+      `select indexdef as def from pg_indexes where indexname = 'maintenance_request_photos_storage_path_key'`,
+    );
+    expect(idx.def).toMatch(/UNIQUE INDEX .*\(storage_path\)/);
+  });
+});
+
+describe("[W0] M1 historical internal comments: office-only unless provably for the current worker", () => {
+  const correct = (ids: number[]) =>
+    sql(`select private.w0_correct_internal_comment_audience($1::bigint[])`, [`{${ids.join(",")}}`]);
+  const audienceOf = async (commentId: number) =>
+    (
+      await sql<{ audience_staff_id: number | null }>(
+        `select audience_staff_id from public."MaintenanceRequestComments" where id = $1`,
+        [commentId],
+      )
+    )[0].audience_staff_id;
+  const officeNote = async (requestId: number, body: string) =>
+    Number(
+      (
+        await sql<{ id: string }>(
+          `insert into public."MaintenanceRequestComments" (maintenance_request_id, body, visibility, author_role)
+           values ($1, $2, 'internal', 'admin') returning id`,
+          [requestId, body],
+        )
+      )[0].id,
+    );
+  /** What the first D6 backfill did: give the row to whoever holds the job now. */
+  const oldBackfill = (commentId: number, staffId: number) =>
+    sql(`update public."MaintenanceRequestComments" set audience_staff_id = $2 where id = $1`, [commentId, staffId]);
+
+  test("[W0] a note from the previous worker's era goes office-only; the current worker keeps theirs", async () => {
+    const id = await unitRequest("History correction");
+    await assign(id, world.staff.worker.id);
+    const samEra = await officeNote(id, "Sam gets $150");
+    const samOwn = Number(
+      (
+        await sql<{ id: string }>(
+          `insert into public."MaintenanceRequestComments"
+             (maintenance_request_id, body, visibility, author_role, author_staff_id)
+           values ($1, 'Sam: need a part', 'internal', 'maintenance', $2) returning id`,
+          [id, world.staff.worker.id],
+        )
+      )[0].id,
+    );
+    // Sam hands it back, the office gives it to Riley.
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = null, status = 'Open', scheduled_for = null where id = $1`,
+      [id],
+    );
+    await assign(id, world.staff.worker2.id);
+    const rileyEra = await officeNote(id, "Riley gets $160");
+    for (const c of [samEra, rileyEra]) await oldBackfill(c, world.staff.worker2.id);
+
+    await correct([samEra, samOwn, rileyEra]);
+    expect(await audienceOf(samEra), "Sam's era is not Riley's").toBeNull();
+    expect(await audienceOf(samOwn), "worker-written rows keep their author").toBe(world.staff.worker.id);
+    expect(await audienceOf(rileyEra)).toBe(world.staff.worker2.id);
+    expect((await riley.from("MaintenanceRequestComments").select("body").eq("maintenance_request_id", id)).data).toEqual([
+      { body: "Riley gets $160" },
+    ]);
+  });
+
+  test("[W0] a direct reassignment with no status change is caught by the recorded hand-over", async () => {
+    const id = await unitRequest("Silent reassignment");
+    await assign(id, world.staff.worker.id);
+    const samEra = await officeNote(id, "For Sam");
+    await sql(`update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`, [id, world.staff.worker2.id]);
+    await oldBackfill(samEra, world.staff.worker2.id);
+    await correct([samEra]);
+    expect(await audienceOf(samEra)).toBeNull();
+  });
+
+  test("[W0] no worker now, or no sign of when the worker took it: office-only", async () => {
+    const open = await unitRequest("Nobody holds it");
+    const n1 = await officeNote(open, "Unassigned note");
+    await oldBackfill(n1, world.staff.worker.id);
+    await correct([n1]);
+    expect(await audienceOf(n1)).toBeNull();
+
+    // Assigned without a trace (status already In Progress, set by SQL): cannot prove it.
+    const silent = await unitRequest("No trace");
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2, status = 'In Progress', started_at = now() where id = $1`,
+      [silent, world.staff.worker.id],
+    );
+    await sql(`delete from private.maintenance_request_handovers where maintenance_request_id = $1`, [silent]);
+    const n2 = await officeNote(silent, "Hmm");
+    await oldBackfill(n2, world.staff.worker.id);
+    await correct([n2]);
+    expect(await audienceOf(n2)).toBeNull();
+  });
+});
+
+describe("[W0] M2 office notes written while nobody holds the job reach the next worker only", () => {
+  const bodiesSeenBy = async (client: SupabaseClient, id: number) =>
+    ((await client.from("MaintenanceRequestComments").select("body").eq("maintenance_request_id", id).order("id")).data ?? []).map(
+      (c) => c.body as string,
+    );
+
+  test("[W0] a pooled job's gate code reaches the worker who accepts it; a release does not pass it on", async () => {
+    const id = await unitRequest("Gate code");
+    expectOk(
+      await admin.rpc("offer_maintenance_request", {
+        p_request_id: id,
+        p_scheduled_for: inDays(1),
+        p_worker_price: 100,
+        p_landlord_price: 150,
+      }),
+    );
+    await signInApp("admin");
+    await data.addMaintenanceComment(id, "Gate code 1234", "internal");
+    expectOk(await sam.rpc("accept_maintenance_request", { p_request_id: id }));
+    expect(await bodiesSeenBy(sam, id)).toEqual(["Gate code 1234"]);
+
+    expectOk(await sam.rpc("release_maintenance_request", { p_request_id: id, p_reason: "Too far" }));
+    await signInApp("admin");
+    await data.addMaintenanceComment(id, "Key is under the mat", "internal");
+    await data.updateWorkOrder(
+      id,
+      { status: "scheduled", assigned_staff_id: world.staff.worker2.id, scheduled_at: inDays(2) },
+      { previousStatus: "open" },
+    );
+    expect(await bodiesSeenBy(riley, id), "only notes written after Sam handed it back").toEqual(["Key is under the mat"]);
+    expect((await bodiesSeenBy(admin, id)).length).toBe(3);
+  });
+
+  test("[W0] a job reopened to New keeps the earlier worker's notes away from the next worker", async () => {
+    const id = await unitRequest("Reopened to New");
+    await assign(id, world.staff.worker.id);
+    await signInApp("admin");
+    await data.addMaintenanceComment(id, "Sam: owner pays late", "internal");
+    await data.updateWorkOrder(id, { status: "open", assigned_staff_id: null, scheduled_at: null }, { previousStatus: "scheduled" });
+    await data.addMaintenanceComment(id, "Next worker: dog in yard", "internal");
+    await assign(id, world.staff.worker2.id);
+    expect(await bodiesSeenBy(riley, id)).toEqual(["Next worker: dog in yard"]);
+  });
+});
+
+describe("[W0] M3 rent payments are whole cents", () => {
+  test("[W0] record_payment refuses more than two decimal places (22023)", async () => {
+    const [lease] = await sql<{ id: number }>(
+      `insert into public."Leases" (unit_id, primary_tenant_id, start_date, end_date, monthly_rent)
+       values ($1, $2, '2026-01-01', '2026-12-31', 1450) returning id`,
+      [world.units.b.id, world.tenants.tenant2.id],
+    );
+    const [charge] = await sql<{ id: number }>(
+      `insert into public."RentCharges" (lease_id, period, due_date, amount) values ($1, '2097-01', '2097-01-01', 1450) returning id`,
+      [lease.id],
+    );
+    for (const bad of [1449.8999999999999, 10.005]) {
+      const res = await admin.rpc("record_payment", { p_charge_id: charge.id, p_amount: bad });
+      expect(res.error?.code, String(bad)).toBe("22023");
+    }
+    const ok = expectOk(await admin.rpc("record_payment", { p_charge_id: charge.id, p_amount: 1449.9 })) as {
+      amount_paid: number;
+      status: string;
+    };
+    expect(ok).toMatchObject({ status: "partial" });
+    expect(Number(ok.amount_paid)).toBe(1449.9);
+  });
+
+  test("[W0] the payment dialog prefills and parses in cents", () => {
+    expect(remainingCents({ amount: 1450, amount_paid: 0.1 })).toBe(144990);
+    expect(remainingCents({ amount: 100, amount_paid: 150 })).toBe(0);
+    expect(centsToAmountText(144990)).toBe("1449.90");
+    expect(centsToAmountText(145000)).toBe("1450");
+    expect(amountTextToCents("1449.9")).toBe(144990);
+    expect(amountTextToCents("12.345")).toBeNull();
+    expect(amountTextToCents("0")).toBeNull();
+    expect(amountTextToCents("")).toBeNull();
+  });
+});
+
+describe("[W0] D9 replay must be the same payment", () => {
+  test("[W0] the same key with a different amount is refused; the same payment replays", async () => {
+    // The Unit 2B lease the M3 test made.
+    const [lease] = await sql<{ id: number }>(`select id from public."Leases" where unit_id = $1 limit 1`, [
+      world.units.b.id,
+    ]);
+    const [charge] = await sql<{ id: number }>(
+      `insert into public."RentCharges" (lease_id, period, due_date, amount) values ($1, '2097-02', '2097-02-01', 1450) returning id`,
+      [lease.id],
+    );
+    const key = randomUUID();
+    const pay = (amount: number, reference = "chk 101") =>
+      admin.rpc("record_payment", {
+        p_charge_id: charge.id,
+        p_amount: amount,
+        p_method: "check",
+        p_reference: reference,
+        p_paid_at: "2097-02-03",
+        p_idempotency_key: key,
+      });
+    expectOk(await pay(500));
+    expectOk(await pay(500), "replay of the same payment");
+    expect((await pay(600)).error?.code).toBe("22023");
+    expect((await pay(500, "chk 102")).error?.code).toBe("22023");
+    expect(await sql(`select 1 from public."Payments" where charge_id = $1`, [charge.id])).toHaveLength(1);
+  });
+});
+
+describe("[W0] M4 the delete archive keeps prices, staff notes and read marks", () => {
+  test("[W0] admin Delete archives every table that cascades with the request", async () => {
+    const id = await unitRequest("Archive everything");
+    await assign(id, world.staff.worker.id);
+    await sql(`insert into public."MaintenanceRequestWorkerPrices" (maintenance_request_id, amount) values ($1, 120)`, [id]);
+    await sql(`insert into public."MaintenanceRequestLandlordPrices" (maintenance_request_id, amount) values ($1, 180)`, [id]);
+    await sql(`insert into public."MaintenanceRequestStaffNotes" (maintenance_request_id, notes) values ($1, 'Side door')`, [id]);
+    expectOk(
+      await sam
+        .from("MaintenanceThreadReads")
+        .upsert({ maintenance_request_id: id, thread: "shared", last_read_at: new Date().toISOString() })
+        .select(),
+    );
+    await signInApp("admin");
+    await data.deleteWorkOrder(id);
+    const [a] = await sql<{
+      worker_prices: Array<{ amount: number }>;
+      landlord_prices: Array<{ amount: number }>;
+      staff_notes: Array<{ notes: string }>;
+      thread_reads: Array<{ user_id: string; thread: string }>;
+    }>(`select * from private.maintenance_request_archive where request_id = $1`, [id]);
+    expect(a.worker_prices.map((p) => Number(p.amount))).toEqual([120]);
+    expect(a.landlord_prices.map((p) => Number(p.amount))).toEqual([180]);
+    expect(a.staff_notes.map((n) => n.notes)).toEqual(["Side door"]);
+    expect(a.thread_reads).toEqual([expect.objectContaining({ user_id: world.users.worker.id, thread: "shared" })]);
+  });
+});
+
+describe("[W0] D3 a worker cannot move a job back to New by editing it", () => {
+  test("[W0] status Open is refused for the assigned worker; release still works", async () => {
+    const id = await unitRequest("No sneaky Open");
+    await assign(id, world.staff.worker.id);
+    const res = await sam.from("MaintenanceRequests").update({ status: "Open" }).eq("id", id).select();
+    expect(res.error?.message).toMatch(/release it/);
+    expect((await row<{ status: string }>(id)).status).toBe("Scheduled");
+    expectOk(await sam.rpc("release_maintenance_request", { p_request_id: id, p_reason: "Sick" }));
+    expect(await row<{ status: string; assigned_staff_id: number | null }>(id)).toMatchObject({
+      status: "Open",
+      assigned_staff_id: null,
+    });
   });
 });
