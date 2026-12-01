@@ -7,15 +7,24 @@
 --    early when unit_id IS NULL. Guarding property_id in
 --    private.protect_maintenance_request() prevents an assigned worker from
 --    re-pointing a common-area job onto another landlord's property.
+--    Baseline: body is 20261124120000_request_completion_fixes.sql (including
+--    the completion-photo window kept in step with private.work_photo_since in
+--    20261124130000_work_photo_cap_per_visit.sql), plus
+--    NEW.property_id IS NOT DISTINCT FROM OLD.property_id on the four RPC flows
+--    (accept, release, tenant_fix, tenant_reopen) and
+--    OR NEW.property_id IS DISTINCT FROM OLD.property_id in the field lock.
 --
 -- 2. Common-area visibility in private.landlord_can_see_staff() and
 --    private.staff_assigned_to_property().
---    Both helpers previously INNER JOINed "Units", hiding the assigned worker
---    from the landlord and hiding the property from the assigned worker on
---    common-area requests (unit_id IS NULL). Switch both to LEFT JOIN "Units"
---    with COALESCE(unit.property_id, request.property_id).
+--    Baseline: 20261114233000_visibility_helpers_require_approved.sql. Both
+--    helpers previously INNER JOINed "Units", hiding the assigned worker from
+--    the landlord and hiding the property from the assigned worker on
+--    common-area requests (unit_id IS NULL). Split each helper into a
+--    unit-scoped EXISTS branch and a common-area (unit_id IS NULL) EXISTS
+--    branch backed by a partial index on (assigned_staff_id, property_id).
 --
--- 3. Remove tenant_can_see_landlord() from landlords_select.
+-- 3. Remove tenant_can_see_landlord() from landlords_select and revoke its
+--    EXECUTE grant from authenticated.
 --    Tenants have no UI path that reads public."Landlords" directly; removing
 --    that branch closes landlord contact fields (email, phone, notes) to
 --    tenants, matching how 20261119090000 closed them to workers.
@@ -205,7 +214,11 @@ $function$;
 COMMENT ON FUNCTION private.protect_maintenance_request() IS
   'Non-admins cannot rewrite submission fields (including property_id), schedule, pool or tenant-confirmation fields; maintenance cannot reassign and needs a stored work photo to complete. accept/release/tenant_fix/tenant_reopen RPCs pass through shape-checked.';
 
--- ── 2. Common-area visibility helpers (LEFT JOIN "Units") ───────────
+-- ── 2. Common-area visibility helpers (unit + common-area branches) ──
+
+CREATE INDEX IF NOT EXISTS maintenance_requests_common_area_staff_idx
+  ON public."MaintenanceRequests" (assigned_staff_id, property_id)
+  WHERE unit_id IS NULL;
 
 CREATE OR REPLACE FUNCTION private.landlord_can_see_staff(target_staff bigint)
 RETURNS boolean
@@ -214,15 +227,23 @@ STABLE
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public."MaintenanceRequests" AS request
-    LEFT JOIN public."Units" AS unit ON unit.id = request.unit_id
-    JOIN public."Properties" AS property
-      ON property.id = COALESCE(unit.property_id, request.property_id)
-    WHERE request.assigned_staff_id = target_staff
-      AND property.landlord_id = (SELECT private.current_landlord_id())
-  )
+  SELECT
+    EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequests" AS request
+      JOIN public."Units" AS unit ON unit.id = request.unit_id
+      JOIN public."Properties" AS property ON property.id = unit.property_id
+      WHERE request.assigned_staff_id = target_staff
+        AND property.landlord_id = (SELECT private.current_landlord_id())
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequests" AS request
+      JOIN public."Properties" AS property ON property.id = request.property_id
+      WHERE request.assigned_staff_id = target_staff
+        AND request.unit_id IS NULL
+        AND property.landlord_id = (SELECT private.current_landlord_id())
+    )
 $function$;
 
 COMMENT ON FUNCTION private.landlord_can_see_staff(bigint) IS
@@ -235,13 +256,21 @@ STABLE
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public."MaintenanceRequests" AS request
-    LEFT JOIN public."Units" AS unit ON unit.id = request.unit_id
-    WHERE COALESCE(unit.property_id, request.property_id) = target_property
-      AND request.assigned_staff_id = (SELECT private.current_staff_id())
-  )
+  SELECT
+    EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequests" AS request
+      JOIN public."Units" AS unit ON unit.id = request.unit_id
+      WHERE unit.property_id = target_property
+        AND request.assigned_staff_id = (SELECT private.current_staff_id())
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public."MaintenanceRequests" AS request
+      WHERE request.unit_id IS NULL
+        AND request.property_id = target_property
+        AND request.assigned_staff_id = (SELECT private.current_staff_id())
+    )
 $function$;
 
 COMMENT ON FUNCTION private.staff_assigned_to_property(bigint) IS
@@ -257,7 +286,9 @@ CREATE POLICY landlords_select ON public."Landlords"
     OR (id = (SELECT private.current_landlord_id()))
   );
 
+REVOKE EXECUTE ON FUNCTION private.tenant_can_see_landlord(bigint) FROM authenticated;
+
 COMMENT ON FUNCTION private.tenant_can_see_landlord(bigint) IS
-  'Unused since 20261201230500: tenants no longer read Landlords rows so landlord contact fields stay private.';
+  'Unused since 20261201230500 (EXECUTE revoked from authenticated): tenants no longer read Landlords rows so landlord contact fields stay private.';
 
 NOTIFY pgrst, 'reload schema';

@@ -896,18 +896,19 @@ describe("[R7] Permissions", () => {
         expect((await landlord.from("MaintenanceRequests").select("id").eq("id", mapleId)).data).toEqual([{ id: mapleId }]);
 
         const worker = await clientFor("worker");
-        expectDenied(
-          await worker.from("MaintenanceRequests").update({ property_id: world.property.id }).eq("id", birchId).select(),
-          "worker re-points another landlord's common-area job onto Maple Court",
-        );
-        expectDenied(
-          await worker.from("MaintenanceRequests").update({ property_id: world.otherProperty.id }).eq("id", mapleId).select(),
-          "worker re-points Maple Court's common-area job onto Birch House",
-        );
-        expectDenied(
-          await worker.from("MaintenanceRequests").update({ property_id: null }).eq("id", mapleId).select(),
-          "worker clears property_id on a common-area job",
-        );
+        for (const [label, targetId, nextPropertyId] of [
+          ["worker re-points another landlord's common-area job onto Maple Court", birchId, world.property.id],
+          ["worker re-points Maple Court's common-area job onto Birch House", mapleId, world.otherProperty.id],
+          ["worker clears property_id on a common-area job", mapleId, null],
+        ] as const) {
+          const result = await worker
+            .from("MaintenanceRequests")
+            .update({ property_id: nextPropertyId })
+            .eq("id", targetId)
+            .select();
+          expectDenied(result, label);
+          expect(result.error?.message ?? "", label).toMatch(/cannot be changed/i);
+        }
 
         const rows = await sql<{ id: number; property_id: number }>(
           `select id, property_id from public."MaintenanceRequests" where id = any($1::bigint[]) order by id`,
@@ -941,23 +942,36 @@ describe("[R7] Permissions", () => {
     });
 
     test("common-area assignment lets the worker see the property and the landlord see the assigned worker", async () => {
-      // worker2 is approved and has no unit-scoped jobs in the base fixture.
-      const worker2 = await clientFor("worker2");
-      const landlord = await clientFor("landlord");
-      expect((await worker2.from("Properties").select("id")).data).toEqual([]);
-      expect((await landlord.from("Staff").select("id")).data).toEqual([{ id: world.staff.worker.id }]);
-
-      const [birchJob] = await sql<{ id: number }>(
-        `insert into public."MaintenanceRequests"
-           (title, description, category, unit_id, property_id, assigned_staff_id, scheduled_for, status)
-         values ('Birch roof leak', 'Common area', 'Roof / leaks', null, $1, $2, now() + interval '1 day', 'Scheduled')
-         returning id`,
-        [world.otherProperty.id, world.staff.worker2.id],
+      const [beforeStatus] = await sql<{ account_status: string }>(
+        `select account_status from public.user_roles where user_id = $1`,
+        [world.users.worker2.id],
       );
-      const birchJobId = Number(birchJob.id);
+      const changedWorker2Status = beforeStatus?.account_status !== "approved";
+      if (changedWorker2Status) {
+        await sql(`update public.user_roles set account_status = 'approved' where user_id = $1`, [
+          world.users.worker2.id,
+        ]);
+      }
+
+      let birchJobId: number | null = null;
       let mapleJobId: number | null = null;
 
       try {
+        // worker2 is approved and has no unit-scoped jobs in the base fixture.
+        const worker2 = await clientFor("worker2");
+        const landlord = await clientFor("landlord");
+        expect((await worker2.from("Properties").select("id")).data).toEqual([]);
+        expect((await landlord.from("Staff").select("id")).data).toEqual([{ id: world.staff.worker.id }]);
+
+        const [birchJob] = await sql<{ id: number }>(
+          `insert into public."MaintenanceRequests"
+             (title, description, category, unit_id, property_id, assigned_staff_id, scheduled_for, status)
+           values ('Birch roof leak', 'Common area', 'Roof / leaks', null, $1, $2, now() + interval '1 day', 'Scheduled')
+           returning id`,
+          [world.otherProperty.id, world.staff.worker2.id],
+        );
+        birchJobId = Number(birchJob.id);
+
         // worker2 sees Birch House via staff_assigned_to_property(), not Maple Court.
         expect((await worker2.from("Properties").select("id")).data).toEqual([{ id: world.otherProperty.id }]);
         // Maple Court's landlord still does not see worker2 while worker2 is only on Birch House.
@@ -978,8 +992,16 @@ describe("[R7] Permissions", () => {
         const visibleStaff = ((await landlord.from("Staff").select("id")).data ?? []).map((s) => s.id).sort((a, b) => a - b);
         expect(visibleStaff).toEqual([world.staff.worker.id, world.staff.worker2.id].sort((a, b) => a - b));
       } finally {
-        const ids = mapleJobId !== null ? [birchJobId, mapleJobId] : [birchJobId];
-        await sql(`delete from public."MaintenanceRequests" where id = any($1::bigint[])`, [ids]);
+        const ids = [birchJobId, mapleJobId].filter((id): id is number => id !== null);
+        if (ids.length > 0) {
+          await sql(`delete from public."MaintenanceRequests" where id = any($1::bigint[])`, [ids]);
+        }
+        if (changedWorker2Status && beforeStatus) {
+          await sql(`update public.user_roles set account_status = $2 where user_id = $1`, [
+            world.users.worker2.id,
+            beforeStatus.account_status,
+          ]);
+        }
       }
     });
 
@@ -987,6 +1009,11 @@ describe("[R7] Permissions", () => {
       const tenant = await clientFor("tenant");
       expect((await tenant.from("Landlords").select("*")).data).toEqual([]);
       expect((await tenant.from("Landlords").select("id, email, mobile_phone, notes").eq("id", world.landlord.id)).data).toEqual([]);
+
+      const [priv] = await sql<{ can_exec: boolean }>(
+        `select has_function_privilege('authenticated', 'private.tenant_can_see_landlord(bigint)', 'EXECUTE') as can_exec`,
+      );
+      expect(priv.can_exec).toBe(false);
 
       const landlord = await clientFor("landlord");
       expect((await landlord.from("Landlords").select("id")).data).toEqual([{ id: world.landlord.id }]);
