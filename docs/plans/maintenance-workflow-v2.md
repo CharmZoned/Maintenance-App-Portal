@@ -1,6 +1,6 @@
 # Maintenance workflow v2: pricing, negotiation, approval and settlement
 
-**Status:** DRAFT for owner review. No code, schema or data changes are made until this plan is approved.
+**Status:** DRAFT. Owner decisions recorded 2026-12-01 (§21); decision #2 is still open. No code, schema or data changes are made until the plan is approved.
 **Date:** 2026-12-01
 **Base branch:** `staging`. Production is `main` ([ADR-0001](../adr/0001-environments-and-promotion.md)).
 **Inputs:** seven parallel discovery audits, consolidated and cross-checked by the orchestrator:
@@ -160,7 +160,7 @@ Also noted but **out of scope** for this plan (Stripe is on hold): the Stripe we
 
    A server setting, `maintenance_workflow_v2_enabled`, decides which version new requests get. Build-time UI flags only switch screens.
 9. **Flow flags for non-admin RPCs.** SECURITY DEFINER does not change `auth.uid()` or `current_role()`, so the existing triggers still judge the caller's role.
-   - Every v2 RPC sets one transaction-local `lg.mr_flow` value: `v2_accept`, `v2_schedule`, `v2_start`, `v2_hold`, `v2_complete`, `v2_cancel`, `v2_reopen`, and so on.
+   - Every v2 RPC sets one transaction-local `lg.mr_flow` value: `v2_accept`, `v2_start`, `v2_hold`, `v2_complete`, `v2_cancel`, `v2_reopen`, and so on.
    - Both `protect_maintenance_request` **and** `keep_visit_window` (`20261124093000:48-56`, which has no bypass today) shape-check that value, the way they already check `accept`/`release`.
 10. **Status is written explicitly, never derived by a trigger.** Postgres fires `UPDATE OF status` triggers only when `status` is in the statement's SET list. That covers the history logger, `reset_tenant_fix_on_reopen`, and the photo cutoff read by `work_photo_since`.
     - Every v2 RPC therefore SETs `work_stage` **and** `status`, taking the value from the shared IMMUTABLE function `private.legacy_status_for_stage(stage)`.
@@ -201,7 +201,7 @@ sequenceDiagram
     L->>A: Reconsider(target, reason) / Reject / Question (private landlord↔office)
     A->>W: Re-price → new offer version (worker re-accepts only if comp changed)
   end
-  W->>T: Schedule visit (tenant notified, no money)
+  A->>T: Admin schedules visit (tenant + worker notified, no money)
   W->>A: In progress … Change order (if needed) → new version → landlord re-approval if material
   W->>A: Work complete (notes, before/after photos, receipts, final cost lines)
   A->>A: Verify & close → final price version locked, invoice issued
@@ -336,12 +336,12 @@ These are derived from ledger SUMs inside the finance RPCs and cached in the adm
 | Submit / withdraw (pre-dispatch) | ✓ | | | ✓ |
 | Request info from a party | | | | ✓ |
 | Provide requested info | ✓ (if asked) | ✓ (if asked) | ✓ (if asked) | |
-| Triage, price, override markup (reason required), create offer, reassign, withdraw | | | | ✓ (above-cap or negative-margin override needs elevated approval **[D]**) |
+| Triage, price, set any custom markup (percent or flat $), create offer, reassign, withdraw | | | | ✓ (no approval gate; above 35% and below-cost prices are colour-flagged) |
 | Accept / counter / decline / ask on own offer | | ✓ | | |
 | Accept counter / counter / reject counter | | | | ✓ |
 | Approve / reject / ask / request reconsideration | | | ✓ (own, on the pending version only) | |
 | Declare emergency | | | | ✓ |
-| Schedule / reschedule visit | | ✓ once authorized **[D]** | | ✓ |
+| Schedule / reschedule visit | | | | ✓ (admin only; keeps the 2026-11-18 decision) |
 | Start / hold / resume / complete | | ✓ (assigned) | | ✓ (not complete) |
 | Propose change order | | ✓ | | ✓ |
 | Verify and close, reopen, cancel | tenant "not fixed" reopen (existing RPC, v2 branch: only from `work_completed`, or `closed` within the warranty window; never `cancelled` or invoiced) | | | ✓ |
@@ -371,7 +371,6 @@ Dialogs stay at six fields or fewer; anything larger becomes a page section, or 
 | Tenant | Withdraw request | new | only in `submitted`/`reviewing` |
 | Worker | "Offers for you" inbox | modify My jobs "Job offers" (un-flagged) | earn amount, area (no tenant name), window, expiry, badge count |
 | Worker | Offer card on the request page | new; replaces the Accept button | Accept · Counter (amount + reason) · Decline (reason) · Ask; states: pending, countered, expired, superseded, taken |
-| Worker | Schedule visit | modify `VisitWindowFields` | if the worker schedules **[D]** |
 | Worker | Change-order sheet | new | scope delta, extra comp/materials, photos, reason; "work blocked" banner while a material CO is pending |
 | Worker | Completion | modify `CompleteJobDialog` → full sheet | adds final cost lines, receipts, "Agreed $X · Final $Y + reason" |
 | Worker | Payout status | new, read-only | "Payout: Pending / Paid 17 Nov" |
@@ -456,7 +455,7 @@ cancel_note               text, hold_note text           -- free text lives here
 | Table | Key columns | Integrity | Readers |
 |---|---|---|---|
 | `MarkupRules` | `scope` (default / category / landlord / property), `category`, `landlord_id`, `property_id`, `markup_bps`, `min_bps`, `max_bps`, `active`, `created_by` | one active rule per scope key (partial unique) | admin |
-| `MaintenancePriceVersions` | `request_id`, `version_no`, `kind` (initial / worker_counter / admin_counter / change_order / reconsideration / emergency / final / legacy / warranty / cancellation), the totals **derived from its lines** by `compute_maintenance_price` (`worker_comp_cents` = labor + trip, `materials_cents`, `pass_through_cents`, `discount_cents`, `fee_cents`, `tax_cents`, `markup_base_cents`), `markup_bps` (NULL allowed only for `kind = legacy`), `markup_source`, `markup_cents`, `landlord_price_cents`, `is_override`, `override_reason`, `override_approved_by` (second admin when outside the cap or margin < 0), `gross_profit_cents` (GENERATED), `status` (draft / proposed / approved / superseded / rejected), `supersedes_id`, `landlord_id_snapshot`, `scope_text_worker`, `scope_text_landlord`, `scope_hash`, `created_by`, `idempotency_key` | UNIQUE(request, version_no); UNIQUE(id, request_id) as the target of composite FKs. Partial unique: one `approved`, one `draft`/`proposed`. A trigger allows only `status` / `approved_at` changes and only legal transitions. | **admin only** |
+| `MaintenancePriceVersions` | `request_id`, `version_no`, `kind` (initial / worker_counter / admin_counter / change_order / reconsideration / emergency / final / legacy / warranty / cancellation), the totals **derived from its lines** by `compute_maintenance_price` (`worker_comp_cents` = labor + trip, `materials_cents`, `pass_through_cents`, `discount_cents`, `fee_cents`, `tax_cents`, `markup_base_cents`), `markup_bps` (NULL allowed only for `kind = legacy`), `markup_source`, `markup_cents`, `landlord_price_cents`, `is_override`, `override_reason` (optional), `markup_flag` (in_band / out_of_band / above_35 / below_cost), `gross_profit_cents` (GENERATED), `status` (draft / proposed / approved / superseded / rejected), `supersedes_id`, `landlord_id_snapshot`, `scope_text_worker`, `scope_text_landlord`, `scope_hash`, `created_by`, `idempotency_key` | UNIQUE(request, version_no); UNIQUE(id, request_id) as the target of composite FKs. Partial unique: one `approved`, one `draft`/`proposed`. A trigger allows only `status` / `approved_at` changes and only legal transitions. | **admin only** |
 | `MaintenancePriceLines` | `version_id`, `kind` (labor / trip / materials / pass_through / tax / discount / cancellation_fee), `description`, `amount_cents`, `markup_applies`, `receipt_photo_id` | immutable | admin |
 | `MaintenanceJobOffers` | `request_id`, `price_version_id`, `staff_id` (NULL = pool; pool is phase 2), `worker_amount_cents` (snapshot), `status` (§5.2), `expires_at`, `responded_at`, `response_reason`, `idempotency_key` | one active offer per request (partial unique on open / countered / info_requested) | admin; `staff_id = current_staff_id()` |
 | `MaintenanceOfferEvents` | `offer_id`, `seq`, `kind` (offer / worker_counter / admin_counter / accept / decline / info_request / info_reply / withdraw / expire), `actor_role`, `worker_amount_cents`, `reason` | append-only, UNIQUE(offer, seq) | admin; the offer's worker |
@@ -588,12 +587,12 @@ Common signature tail: `p_expected_version int, p_idempotency_key uuid`.
 | `mr_request_info(req, from_party, question)` / `mr_provide_info(req, answer)` | admin / the party asked | Sets or clears `info_requested_from`; the message goes to the right channel |
 | `mr_triage(req, priority, category)` | admin | `submitted`/`reviewing` |
 | `mr_declare_emergency(req, reason, cap_lines jsonb, until)` | admin | Creates an `emergency` version (≤ cap) and sets `emergency_version_id`/`emergency_until`. Work may start; the landlord is notified to ratify. Audited. |
-| `mr_create_offer(req, staff_id, lines jsonb, markup_bps?, landlord_override_cents?, override_reason?, scope_worker, scope_landlord, expires_at)` → `{version_id, offer_id}` | admin | Creates a price version (`proposed`) plus an offer; stage → `reviewing`. Supersedes any open offer. Override outside the policy band needs a reason. Above the cap, or with a negative margin, the version stays `draft` until `mr_approve_override(version_id)` is called by a **different** admin; this sets `override_approved_by`. There is no "owner" role today. |
+| `mr_create_offer(req, staff_id, lines jsonb, markup_bps? \| markup_flat_cents?, landlord_override_cents?, note?, scope_worker, scope_landlord, expires_at)` → `{version_id, offer_id}` | admin | Creates a price version (`proposed`) plus an offer; stage → `reviewing`. Supersedes any open offer. Any custom markup is accepted; the server computes and stores `markup_flag` for the colour coding. |
 | `mr_worker_respond(offer_id, action, counter_cents?, reason?)` | the offer's worker | `accept` → offer accepted, landlord approval auto-created (or, P2, NTE auto-approve). `counter` → new `worker_counter` version (reason required). `decline` → admin notified. `ask` → `worker_office` message. |
 | `mr_admin_respond(offer_id, action, comp_cents?, markup_bps?, reason?)` | admin | `accept_counter` / `counter` / `reject`; recalculates landlord price and profit |
 | `mr_reassign(req, staff_id, reason)` / `mr_withdraw_offer(req, reason)` | admin | Supersedes the offer. Landlord re-approval only if the price changes materially. |
 | `mr_landlord_decide(approval_id, decision, note?, target_cents?)` | owning landlord | Only on `pending`, with a matching version. `approve` → `approved_price_version_id` set, stage → `authorized`. `reject` / `info` / `reconsider` → admin. |
-| `mr_schedule_visit(req, start, end)` | admin, or assigned worker **[D]** | `authorized` / `scheduled` / reopen; creates or updates a `MaintenanceVisits` row and the legacy `scheduled_for` |
+| `mr_schedule_visit(req, start, end)` | admin | `authorized` / `scheduled` / reopen; creates or updates a `MaintenanceVisits` row and the legacy `scheduled_for` (existing `keep_visit_window` rules unchanged) |
 | `mr_start_work(req)` / `mr_hold(req, kind, reason, follow_up)` / `mr_resume(req)` | assigned worker or admin | Start requires approval or emergency; times are server-set |
 | `mr_propose_change_order(req, scope, worker_delta_cents, materials_delta_cents, reason)` | worker or admin | Creates a CO. Admin re-prices into a new version. If material → `on_hold(change_order)` plus a landlord approval. |
 | `mr_decide_change_order(co_id, action, ...)` | admin | accept → new version / reject |
@@ -646,14 +645,23 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 
 **Markup resolution (most specific wins):** `property > landlord > category > default`.
 - Each version snapshots `markup_bps` and `markup_source` (`rule:<id>` / `override` / `legacy`).
-- Policy band: suggested default 15%, band 10–20%. Outside the band a reason is required. Above a cap (suggested 35%), or with a negative margin, an elevated approval is required **[D]**.
+- **Markup policy (decided 2026-12-01):**
+  - The default is 15%, and 10–20% is the normal band.
+  - Admins may enter **any custom markup**, either as a percentage (any `markup_bps` 0–10000) or as a flat dollar amount (stored as `markup_source = 'custom_flat'` with `markup_cents` given directly).
+  - There is no approval gate and no required reason; an optional note is kept.
+  - The admin UI colour-codes the result:
+    - neutral inside 10–20%;
+    - a soft hint outside the band;
+    - a **distinct highlight above 35%**;
+    - a red warning when the landlord price is below cost (negative margin).
+  - The flags are stored on the version (`markup_flag`: `in_band` / `out_of_band` / `above_35` / `below_cost`) so `/finance` reports can filter on them.
 
 **Edge cases:**
 
 | Case | Handling |
 |---|---|
 | Zero cost | Price is 0 unless overridden. Margin and markup show `—`. |
-| Landlord price override below cost | Allowed only with reason plus elevated approval; flagged in reports |
+| Landlord price override below cost | Allowed; red warning in the composer; flagged `below_cost` in reports |
 | Counter, reassign or change order | Always a new version, recalculated |
 | Final cost differs from approved | `final` version. If it exceeds approved by the material threshold, landlord ratification is needed before invoicing; otherwise the admin absorbs the difference or bills it per policy **[D]**. |
 | Cancellation after dispatch | Optional `cancellation_fee` line (trip charge) **[D]** |
@@ -718,7 +726,7 @@ The UI always labels "Markup 20%" and "Margin 16.67%" separately.
 | Evidence tampering | D1 fix: storage writes bound to `uploaded_by_user_id`; completion proof immutable |
 | Premature or self-close | Workers can reach `work_completed` at most; `closed` is admin-only; the approval CHECK binds admins too |
 | Property changes owner | `landlord_id` snapshotted on approvals and invoices; the new owner does not inherit the old owner's financials |
-| Admin account compromise exposes all margins | **Recommend MFA (AAL2) for admin before finance ships [D]**; enable leaked-password protection (pending dashboard toggle) |
+| Admin account compromise exposes all margins | Owner decided **no MFA requirement** (2026-12-01). Mitigations: enable leaked-password protection (pending dashboard toggle); audit every price, override and payment action; keep the admin count small. |
 | Disintermediation | Worker contact exposed to tenant and landlord today (D10) **[D]** |
 
 **Audit:** `MaintenanceWorkflowEvents` (append-only, no grants) records every pricing, override, emergency, approval, payment, payout and adjustment action with actor, before/after, reason and txid. Wave 0 also adds role and account-status change events.
@@ -836,7 +844,6 @@ Release ── R1 expand (flag off) ► R2 UI flag on (staging → prod new requ
 - Disputes workflow.
 - Server-persisted notification preferences.
 - Realtime invalidation with private channels.
-- Admin MFA if not done earlier.
 - Monthly landlord statements.
 - PDF invoices and receipts.
 
@@ -954,17 +961,17 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 
 | # | Decision | Recommended default |
 |---|---|---|
-| 1 ⚠ | Approval order | **Sequential**: worker accepts first, then the landlord approves. NTE auto-approve in phase 2. |
-| 2 ⚠ | Is Landlord Gopher merchant of record (landlord pays LG, LG pays worker)? | Yes, as existing code comments imply. 1099 and tax implications go to the accountant. |
-| 3 ⚠ | Markup default, band, cap, and who overrides | 15% default; 10–20% band (reason outside it); 35% cap or negative margin needs a **second admin** to approve (`mr_approve_override`) |
+| 1 ✅ | Approval order | **Decided:** sequential. The worker accepts first, then the landlord approves. NTE auto-approve in phase 2. |
+| 2 ⚠ | Is Landlord Gopher merchant of record (landlord pays LG, LG pays worker)? | **Open: awaiting owner answer.** Recommended: yes, as existing code comments imply. |
+| 3 ✅ | Markup default, band, cap, and who overrides | **Decided:** 15% default; 10–20% normal band; admins may set any custom markup (percent or flat $); above 35% is colour-highlighted on the admin side, with no approval gate (§11) |
 | 4 | Markup on materials? On trip charges? | Materials yes (configurable); trip yes; pass-through fees no; tax never |
-| 5 ⚠ | Material-change threshold | Landlord price up more than max($100, 10%) vs last approved; or any category/unit/trade change |
-| 6 ⚠ | Emergency: who declares, and the cap | Admin only; $500 make-safe cap (per-landlord override later); landlord ratifies after |
-| 7 ⚠ | Who schedules the visit? (reverses the 2026-11-18 "admin only" decision) | Worker schedules once authorized; admin can override |
+| 5 ✅ | Material-change threshold | **Decided:** landlord price up more than max($100, 10%) vs last approved, or any change of trade or scope |
+| 6 ✅ | Emergency: who declares, and the cap | **Decided:** admin only; $500 make-safe cap; landlord ratifies after |
+| 7 ✅ | Who schedules the visit? | **Decided:** admins schedule (the 2026-11-18 decision stands) |
 | 8 | Offer and approval expiry, reminders | Offer 24h (4h for urgent); approval 48h (4h for urgent); reminder at 50% and T-2h; escalate to admins |
 | 9 | Targeted vs pool offers | Targeted in the MVP; pool later |
 | 10 | Can workers see counter history and the bidder count? | Own history yes; bidder count never |
-| 11 ⚠ | Landlord in the shared tenant thread? Make `internal` admin-only? | Keep landlord in the shared thread with a clear label. Private landlord↔office and worker↔office talk uses request-linked `OfficeMessages`. `internal` comments are scoped per worker in Wave 0; making them admin-only later is optional. |
+| 11 ✅ | Where price discussion happens | **Decided:** price discussion goes in private, request-linked office threads (`OfficeMessages`), never the shared thread. Landlord stays in the shared thread with a clear label; `internal` comments are scoped per worker in Wave 0. |
 | 12 | Tenant sees "awaiting owner approval"? | No: the tenant sees "Reviewing" or "Scheduling" |
 | 13 | Tenant sees worker name before authorization? | No; only after authorization |
 | 14 | Worker contact visible to tenants and landlords (disintermediation) | Hide email and company from tenant and landlord; keep first name; phone only on the visit day **[confirm]** |
@@ -978,7 +985,7 @@ Each decision has a recommended default. Wave 0 and Wave 1 can start with these 
 | 22 | Sales tax on repairs | Accountant to confirm by state; `tax_cents` = 0 until then |
 | 23 | Currency | USD only |
 | 24 | "Billed spend" meaning on landlord dashboards | Invoiced amount (switch from "closed + current price") |
-| 25 ⚠ | Admin MFA before margins and payments ship | Yes |
+| 25 ✅ | Admin MFA before margins and payments ship | **Decided:** not required |
 | 26 | Email provider (paid service) and SMS | Resend-class transactional email in phase 2; SMS later |
 | 27 | pg_cron vs external cron for reminders | pg_cron in production; direct calls in tests |
 | 28 | Error reporting vendor (paid service) | Sentry-class with PII and money scrubbing |
@@ -1004,7 +1011,7 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 | **M5:** Idempotency design holes | §3 rule 5: `private.rpc_idempotency` keyed by actor + rpc + key |
 | **M6:** Creation paths unconstrained | §8.1 BEFORE INSERT trigger; §10 `mr_create_request` |
 | **M7:** Backfill could violate the markup CHECK; `legacy_unknown` missing | §9 (NULL bps for legacy); §5.3 enum |
-| **M8:** Formula gaps (discount, fee, trip); "owner" role doesn't exist | §11 formula; §8.2 derived totals; §10 `mr_approve_override` by a second admin |
+| **M8:** Formula gaps (discount, fee, trip); "owner" role doesn't exist | §11 formula; §8.2 derived totals; §10/§11 (superseded by the owner decision: custom markup is allowed with colour flags, no approval gate) |
 | **M9:** Billed-spend consumers had no owner | WS-5 |
 | **M10:** A permanent emergency flag bypasses approval forever | §5.1 scoped emergency (version + window) |
 | **Minor:** D1/D4/D6 citations, Wave 0 scope, reminder timing, missing state transitions, close history row, approval state visible to the tenant, change-order scoping, the `40001` overload, seed fixtures | fixed in §1, §2.4, §5.1, §8, §12, §14, §15 |
