@@ -38,8 +38,8 @@ Verified via Supabase MCP (2026-11-13). Later phase migrations may `CREATE OR RE
 
 | Policy | Cmd | Predicate (summary) |
 |--------|-----|---------------------|
-| `maintenance_comments_select` | SELECT | `can_select_maintenance_request` AND (`tenant_visible` OR role in admin/landlord/maintenance) |
-| `maintenance_comments_insert` | INSERT | author ids match caller; visibility enum; update ACL **or** tenant + `tenant_visible` + select ACL |
+| `maintenance_comments_select` | SELECT | `can_select_maintenance_request` AND (`tenant_visible` OR role in admin/maintenance) |
+| `maintenance_comments_insert` | INSERT | author ids match caller; visibility enum; update ACL **or** (tenant|landlord) + `tenant_visible` + select ACL |
 | `maintenance_comments_delete` | DELETE | admin |
 
 ### `MaintenanceRequestPhotos`

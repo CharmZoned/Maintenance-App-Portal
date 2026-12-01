@@ -478,7 +478,12 @@ export function App() {
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} viewerUserId={viewerIds.userId} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerUserId={viewerIds.userId}
+                viewerDisplayName={displayName}
+              />
             )}
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />

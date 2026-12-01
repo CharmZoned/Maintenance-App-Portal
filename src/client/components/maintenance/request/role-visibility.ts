@@ -22,7 +22,7 @@ export interface RequestSectionVisibility {
   cost: "worker" | "landlord" | "both" | null;
   /** Cost / vendor are tappable to edit (admin). */
   costVendorEditable: boolean;
-  /** Message box under the timeline. Landlord: off (request messaging out of scope per SOW). */
+  /** Message box under the timeline. Landlords post tenant_visible comments (no internal toggle). */
   composer: boolean;
   /** Add-photo tile in the photos card. */
   addPhotos: boolean;
@@ -81,7 +81,7 @@ const VISIBILITY: Record<RequestViewerRole, RequestSectionVisibility> = {
     vendor: false,
     cost: "landlord",
     costVendorEditable: false,
-    composer: false,
+    composer: true,
     addPhotos: false,
     editAndDelete: false,
     workerStatusActions: false,

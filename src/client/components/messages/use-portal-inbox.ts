@@ -199,8 +199,11 @@ export function usePortalInbox({
     const read: Promise<Array<{ created_at: string }>> =
       selectedRequestId != null
         ? listMaintenanceComments(selectedRequestId).then((rows) => {
-            // RLS already hides internal notes from tenants; this keeps it so if a policy ever widens.
-            const shown = role === "tenant" ? rows.filter((r) => r.visibility === "tenant_visible") : rows;
+            // RLS already hides internals from tenants/landlords; keep a client filter if a policy ever widens.
+            const shown =
+              role === "tenant" || role === "landlord"
+                ? rows.filter((r) => r.visibility === "tenant_visible")
+                : rows;
             if (!cancelled) setComments(shown);
             return shown;
           })
@@ -271,7 +274,11 @@ export function usePortalInbox({
       const requestId = selectedRequestId;
       const key = requestKey(requestId);
       try {
-        const created = await addMaintenanceComment(requestId, body, role === "tenant" ? "tenant_visible" : visibility);
+        const created = await addMaintenanceComment(
+          requestId,
+          body,
+          role === "tenant" || role === "landlord" ? "tenant_visible" : visibility,
+        );
         recordReply(key, { kind: "request", requestId }, {
           at: created.created_at,
           body: created.body,

@@ -104,8 +104,8 @@ import {
  * panel keep the same grid with an empty right track. Tablet: one column with
  * Actions before Details. Phone: one column, actions last, sticky primary bar.
  *
- * No "Landlord conversation" card: request messaging with the landlord is out
- * of scope per the SOW.
+ * Landlord conversation lives in the shared Timeline (tenant_visible comments
+ * + composer), not a separate card.
  */
 
 // ── Pure helpers (exported for tests) ──────────────────────────────
@@ -416,9 +416,9 @@ export function RequestDetailView({
       buildTimeline(
         order,
         history,
-        // Landlord (and the read-only viewer): status events only (spec §2.4;
-        // request messaging out of scope).
-        role === "landlord" || role === "viewer" ? [] : comments,
+        // Read-only viewer: status events only. Landlord sees tenant_visible
+        // comments (same thread as tenants); RLS already hides internals.
+        role === "viewer" ? [] : comments,
         {
           staffById: staffMap,
           tenantName: reporter || undefined,
@@ -830,6 +830,7 @@ export function RequestDetailPage({
   viewerStaffId = null,
   viewerTenantId = null,
   viewerUserId = null,
+  viewerDisplayName = null,
 }: {
   id: number;
   navigate: (to: string) => void;
@@ -839,6 +840,8 @@ export function RequestDetailPage({
   viewerTenantId?: number | null;
   /** Viewer's own auth user id: their status changes read "You". */
   viewerUserId?: string | null;
+  /** Viewer's display name (auth metadata / account): "You" avatars keep real initials. */
+  viewerDisplayName?: string | null;
 }) {
   const app = useApp();
   const role = viewerRoleFrom(app);
@@ -1019,9 +1022,10 @@ export function RequestDetailPage({
     return admins.length === 1 ? staffIdForAccount(admins[0], staff) : null;
   }, [accounts, staff]);
 
-  // Status changes carry the auth user id. The timeline shows the viewer's own
-  // as "You" (with their real initials); admins also resolve other staff and
-  // the reporting tenant through the accounts list.
+  // Status changes / comments carry the auth user id. The timeline shows the
+  // viewer's own as "You" (with their real initials); admins also resolve other
+  // staff and the reporting tenant through the accounts list. Landlords (and
+  // anyone without a staff/tenant row) fall back to viewerDisplayName.
   const tenantIdOfOrder = order?.tenant_id ?? null;
   const tenantNameOfOrder = order ? personName(order.tenant_first_name, order.tenant_last_name) : "";
   const nameForUserId = useMemo(() => {
@@ -1031,7 +1035,7 @@ export function RequestDetailPage({
         ? tenantNameOfOrder || null
         : myStaffId != null
           ? assigneeName({ assigned_staff_id: myStaffId }, staffMap)
-          : null;
+          : viewerDisplayName?.trim() || null;
     return (userId: string): string | null => {
       if (viewerUserId && userId === viewerUserId) return myName;
       const account = byUser.get(userId);
@@ -1041,7 +1045,17 @@ export function RequestDetailPage({
       if (account.tenant_id != null && account.tenant_id === tenantIdOfOrder) return tenantNameOfOrder || null;
       return null;
     };
-  }, [accounts, viewerUserId, staff, staffMap, tenantIdOfOrder, tenantNameOfOrder, role, myStaffId]);
+  }, [
+    accounts,
+    viewerUserId,
+    viewerDisplayName,
+    staff,
+    staffMap,
+    tenantIdOfOrder,
+    tenantNameOfOrder,
+    role,
+    myStaffId,
+  ]);
 
   const unresolvedTitle = role === "landlord" ? landlordRequestShellTitle() : "Request";
   const unresolvedHeading = role !== "landlord";

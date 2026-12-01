@@ -18,8 +18,8 @@ import { requestDayInSentence, requestStatusFromDb, type RequestStatus } from "@
  *
  * Every entry carries a person (name + role tag + initials) so the UI can draw
  * the who-line and avatar. Internal entries are dropped for tenant / landlord
- * viewers HERE, so a caller can never render them by mistake. The landlord
- * gets status events only (request messaging is out of scope per the SOW).
+ * viewers HERE, so a caller can never render them by mistake. Landlords see
+ * the same tenant_visible conversation as tenants (plus status events).
  *
  * Fix for the tenant "History out of order" bug ("Status · In progress" listed
  * under the creation date although it happened today): every entry is ordered
@@ -31,7 +31,7 @@ import { requestDayInSentence, requestStatusFromDb, type RequestStatus } from "@
 /**
  * Who is looking at the request page. Worker = the `maintenance` app role.
  * `viewer` is the safe read-only fallback when the app flags name no known
- * role (status events only, like the landlord, and no prices).
+ * role (status events only, no messages, and no prices).
  */
 export type RequestViewerRole = "admin" | "maintenance" | "tenant" | "landlord" | "viewer";
 
@@ -227,8 +227,14 @@ function messageActor(c: MaintenanceComment, people: TimelinePeople, viewer: Req
       const mine = c.author_staff_id != null && people.viewerStaffId === c.author_staff_id;
       return mine ? you("Maintenance", real) : person(real ?? "The worker", "Maintenance");
     }
-    case "landlord":
-      return person("The landlord", "Landlord");
+    case "landlord": {
+      const mine =
+        people.viewerUserId != null &&
+        c.author_user_id != null &&
+        people.viewerUserId === c.author_user_id;
+      const named = c.author_user_id ? people.nameForUserId?.(c.author_user_id)?.trim() || null : null;
+      return mine ? you("Landlord", named) : person(named || "The landlord", "Landlord");
+    }
     case "admin": {
       const id = c.author_staff_id ?? people.soleAdminStaffId ?? null;
       const real = staffName(people, id);
@@ -403,7 +409,7 @@ function chronological<T extends { created_at: string; id: number }>(rows: reado
  * @param messages  listMaintenanceComments(order.id)
  * @param people    names the page could resolve (see TimelinePeople)
  * @param role      the viewer; tenant / landlord / viewer never receive internal
- *                  entries, and the landlord and viewer receive no messages at all
+ *                  entries, and the read-only viewer receives no messages at all
  * @param options   formatting hooks (tests pin the day label)
  */
 export function buildTimeline(
@@ -478,8 +484,8 @@ export function buildTimeline(
     });
   }
 
-  // ── Messages (not for the landlord: request messaging is out of scope) ──
-  if (role !== "landlord" && role !== "viewer") {
+  // ── Messages (viewer: none; landlord/tenant: tenant_visible only) ──
+  if (role !== "viewer") {
     for (const c of messages) {
       const internal = c.visibility === "internal";
       if (internal && !staff) continue;

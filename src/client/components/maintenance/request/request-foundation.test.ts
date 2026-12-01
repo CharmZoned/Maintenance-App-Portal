@@ -125,7 +125,7 @@ describe("role visibility", () => {
     expect(sectionsForRole("admin")).toMatchObject({ actionsPanel: true, internalNotes: true, cost: "both", composer: true });
     expect(sectionsForRole("maintenance")).toMatchObject({ actionsPanel: true, workerStatusActions: true, cost: "worker", vendor: false });
     expect(sectionsForRole("tenant")).toMatchObject({ actionsPanel: false, internalNotes: false, composer: true, cost: null });
-    expect(sectionsForRole("landlord")).toMatchObject({ actionsPanel: false, composer: false, cost: "landlord" });
+    expect(sectionsForRole("landlord")).toMatchObject({ actionsPanel: false, composer: true, cost: "landlord" });
     expect(viewerRoleFrom({ isAdmin: false, isTenant: false, isLandlord: false, canEditWorkOrders: true })).toBe("maintenance");
   });
 

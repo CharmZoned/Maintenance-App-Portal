@@ -366,6 +366,8 @@ export interface MaintenanceComment {
   author_role: string | null;
   author_staff_id: number | null;
   author_tenant_id: number | null;
+  /** Auth user who wrote the comment (for landlord "You" and multi-author threads). */
+  author_user_id?: string | null;
   created_at: string;
 }
 

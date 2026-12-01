@@ -62,9 +62,9 @@ import {
  * TODO(data-gap): no support-contact record and no property photo column.
  * TODO(data-gap): no document-share event for this read-only role, so the
  * success banner (document shared) has nothing live to show.
- * Messages: the owner's conversations are their office thread (request
- * messaging with owners is out of scope), read with the shared inbox rule —
- * so this card, the Messages badge and the Messages page show one number.
+ * Messages: office thread plus request conversations, read with the shared
+ * inbox rule — so this card, the Messages badge and the Messages page show
+ * one number.
  */
 
 const LEASE_SOON_DAYS = 60;
@@ -239,6 +239,21 @@ export function buildReadyHome(input: {
     names.length <= 2 ? names.join(" · ") : `${names.slice(0, 2).join(" · ")} · +${names.length - 2}`;
 
   const lateByProperty = lateCounts(charges ?? [], input.now);
+  // Unread request threads roll up onto the owning property (same inbox rule).
+  const unreadByProperty = new Map<number, number>();
+  if (orders != null && input.inbox) {
+    const propertyByRequest = new Map(
+      orders
+        .filter((order) => order.property_id != null)
+        .map((order) => [order.id, order.property_id as number]),
+    );
+    for (const conversation of input.inbox) {
+      if (conversation.kind !== "request" || !conversation.unread) continue;
+      const propertyId = propertyByRequest.get(conversation.requestId);
+      if (propertyId == null) continue;
+      unreadByProperty.set(propertyId, (unreadByProperty.get(propertyId) ?? 0) + 1);
+    }
+  }
 
   return {
     greeting: greetingTitle(input.now, input.name),
@@ -288,8 +303,7 @@ export function buildReadyHome(input: {
       propertyCard(property, {
         open: (orders ?? []).filter((order) => order.property_id === property.id && isOpenRequest(order)).length,
         late: lateByProperty.get(property.id) ?? 0,
-        // Owners have no per-property conversations (their one thread is with the office).
-        unread: 0,
+        unread: unreadByProperty.get(property.id) ?? 0,
         ordersKnown: orders != null,
         chargesKnown: charges != null,
       }),
@@ -301,7 +315,7 @@ export function buildReadyHome(input: {
       pending,
     }),
     maintenance: maintenanceCard(orders, billed, input.now),
-    messages: messageCard(input.inbox ?? null, input.userId ?? null, input.now),
+    messages: messageCard(input.inbox ?? null, input.userId ?? null, orders, input.now),
     activity:
       orders == null
         ? { unavailable: true, days: [] }
@@ -1541,10 +1555,16 @@ function maintenanceCard(
 function messageCard(
   inbox: InboxConversation[] | null,
   userId: string | null,
+  orders: WorkOrder[] | null,
   now: Date,
 ): ReadyHomeModel["messages"] {
   if (inbox == null) return { unavailable: true, unread: 0, threads: [] };
-  const threads = portalInboxThreads({ viewer: { role: "landlord", userId }, workOrders: [], inbox });
+  // Pass orders so request rows use workOrderThreadTitle (MR-… · title), matching Messages.
+  const threads = portalInboxThreads({
+    viewer: { role: "landlord", userId },
+    workOrders: orders ?? [],
+    inbox,
+  });
   return {
     unavailable: false,
     // The shared count: the same number as the Messages badge and page.
@@ -1556,7 +1576,7 @@ function messageCard(
       time: formatMessageTime(thread.updatedAt, now),
       unread: thread.unread,
       href: `/messages?thread=${encodeURIComponent(thread.id)}`,
-      icon: "user",
+      icon: thread.kind === "request" ? "wrench" : "user",
     })),
   };
 }
