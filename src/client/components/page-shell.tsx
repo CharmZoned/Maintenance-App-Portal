@@ -1,9 +1,9 @@
-import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/chrome/notification-bell";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import { AdminPageShell } from "@/components/chrome/admin-page-shell";
+import { PortalNavMenu } from "@/components/chrome/portal-nav-menu";
 
 /**
  * Page toolbar + scroll pane (Figma Page header / PageShell).
@@ -56,25 +56,8 @@ export function PageShell({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className={cn("flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6", compactMobile && "max-md:px-4", chrome?.onOpenMenu && "max-md:pl-2")}>
-        {chrome?.onOpenMenu ? (
-          <button
-            type="button"
-            onClick={chrome.onOpenMenu}
-            aria-label={
-              chrome.menuCount
-                ? `Open navigation menu, ${chrome.menuCount} unread conversation${chrome.menuCount === 1 ? "" : "s"}`
-                : "Open navigation menu"
-            }
-            aria-haspopup="dialog"
-            className="relative -mr-1 flex size-11 shrink-0 items-center justify-center rounded-sm text-foreground transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-          >
-            <Menu aria-hidden size={22} strokeWidth={2} absoluteStrokeWidth />
-            {chrome.menuCount ? (
-              <span aria-hidden className="absolute right-2 top-2 size-2.5 rounded-full bg-brand ring-2 ring-background" />
-            ) : null}
-          </button>
-        ) : null}
+      <header className={cn("flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6", compactMobile && "max-md:px-4", chrome?.portalMenu && "max-md:pl-2")}>
+        {chrome?.portalMenu ? <PortalNavMenu {...chrome.portalMenu} className="md:hidden" /> : null}
         <div className="min-w-0 flex-1 leading-none">
           {titleIsPageHeading ? (
             <h1 className="lg-title truncate">{title}</h1>
