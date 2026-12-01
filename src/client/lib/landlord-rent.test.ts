@@ -5,6 +5,7 @@ import {
   buildLandlordPaymentHistoryModel,
   buildLandlordPropertyRentModel,
   buildLandlordRentRollModel,
+  paymentHistoryScreenState,
   rentHistoryHref,
   rentRollHref,
 } from "./landlord-rent";
@@ -145,6 +146,8 @@ describe("landlord rent view models", () => {
     expect(model.rows[0]?.status.label).toBe("Paid");
     expect(model.rows[0]?.howPaid).toContain("ACH");
     expect(model.rows[1]?.status.label).toMatch(/^Late/);
+    expect(model.rows[1]?.howPaid).toContain("Zelle");
+    expect(model.rows[1]?.howPaid).toContain("awaiting verification");
     expect(model.rows[1]?.tenantId).toBe(6);
     expect(model.footnote).toContain("read-only");
   });
@@ -167,7 +170,7 @@ describe("landlord rent view models", () => {
     expect(rentHistoryHref(5)).toBe("/rent/history/5");
   });
 
-  it("counts one charge per unit in KPIs when turnover leaves two charges for a period", () => {
+  it("keeps KPI totals aligned with one row per charge after turnover", () => {
     const prior = charge({
       id: 50,
       lease_id: 1,
@@ -198,10 +201,45 @@ describe("landlord rent view models", () => {
       awaiting: [],
       period: "2026-11",
     });
-    expect(model.rows).toHaveLength(1);
-    expect(model.rows[0]?.chargeId).toBe(50);
-    expect(model.kpis[0]?.value).toBe("$1,400");
+    expect(model.rows).toHaveLength(2);
+    expect(model.rows.map((r) => r.chargeId).sort()).toEqual([50, 51]);
+    expect(model.kpis[0]?.value).toBe("$2,850");
     expect(model.kpis[1]?.value).toBe("$1,400");
+  });
+
+  it("scopes awaiting KPI to the selected period and marks load failure as unknown", () => {
+    const otherPeriod: PaymentAwaitingVerification = {
+      id: 1,
+      charge_id: 99,
+      tenant_id: 5,
+      amount: 900,
+      method: "zelle",
+      reported_at: "2026-10-02T12:00:00Z",
+      charge: charge({ id: 99, period: "2026-10", amount: 900, amount_paid: 0, status: "open" }),
+    };
+    const scoped = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [charge()],
+      paymentsByCharge: new Map(),
+      awaiting: [otherPeriod],
+      period: "2026-11",
+    });
+    expect(scoped.kpis[3]?.value).toBe("$0");
+    expect(scoped.awaitingCount).toBe(0);
+
+    const unknown = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [charge()],
+      paymentsByCharge: new Map(),
+      awaiting: null,
+      period: "2026-11",
+    });
+    expect(unknown.kpis[3]?.value).toBe("—");
+    expect(unknown.kpis[3]?.caption).toContain("Couldn't load");
   });
 
   it("builds payment history newest-first from ledger payments", () => {
@@ -238,7 +276,44 @@ describe("landlord rent view models", () => {
     expect(model.tenantName).toBe("Tina Renter");
     expect(model.leaseLine).toContain("Unit 1A");
     expect(model.balanceBadge?.label).toBe("Paid up");
+    expect(model.rows).toHaveLength(2);
     expect(model.rows[0]?.periodLabel).toContain("November");
+    expect(model.rows[0]?.status.label).toBe("Paid");
     expect(model.rows.some((r) => r.howPaid.includes("ACH"))).toBe(true);
+  });
+
+  it("keeps charge-level status for partial payments in history", () => {
+    const partial = charge({
+      id: 8,
+      amount: 1450,
+      amount_paid: 725,
+      status: "overdue",
+      due_date: "2026-11-01",
+    });
+    const model = buildLandlordPaymentHistoryModel({
+      now,
+      tenantName: "Tina Renter",
+      unitLabel: "1A",
+      propertyName: "Maple Court",
+      lease: null,
+      charges: [partial],
+      paymentsByCharge: new Map([
+        [8, [payment({ id: 301, charge_id: 8, amount: 725, method: "zelle" as Payment["method"], paid_at: "2026-11-10T12:00:00Z" })]],
+      ]),
+      awaiting: [],
+    });
+    expect(model.rows).toHaveLength(1);
+    expect(model.rows[0]?.status.label).toMatch(/^Late|^Partial/);
+    expect(model.rows[0]?.status.label).not.toBe("Paid");
+    expect(model.rows[0]?.amountLine).toContain("left");
+    expect(model.balanceBadge?.label).toBe("Balance due");
+  });
+
+  it("orders payment history page branches error before missing", () => {
+    expect(paymentHistoryScreenState({ loading: false, error: "offline", missing: false, hasModel: false })).toBe(
+      "error",
+    );
+    expect(paymentHistoryScreenState({ loading: false, error: null, missing: true, hasModel: false })).toBe("missing");
+    expect(paymentHistoryScreenState({ loading: false, error: null, missing: false, hasModel: true })).toBe("ready");
   });
 });

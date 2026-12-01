@@ -10,7 +10,7 @@ import {
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import { listPaymentsForChargeIds } from "@/components/payments/load-tenant-payments";
-import type { PaymentAwaitingVerification } from "@/lib/data";
+import { PAYMENTS_AWAITING_VERIFICATION_LIMIT, type PaymentAwaitingVerification } from "@/lib/data";
 import { queryId, queryPeriod } from "@/lib/deep-link";
 import {
   buildLandlordRentRollModel,
@@ -38,7 +38,8 @@ export function LandlordRentRollPage({
   const [paymentsByCharge, setPaymentsByCharge] = useState<Map<number, import("@/types").Payment[]>>(
     () => new Map(),
   );
-  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[]>([]);
+  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[] | null>([]);
+  const [awaitingTruncated, setAwaitingTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -57,27 +58,29 @@ export function LandlordRentRollPage({
       setLoading(true);
       setLoadError(null);
       try {
-        const unitLists = await Promise.all(properties.map((p) => listUnits(p.id)));
-        const nextUnits = unitLists.flat();
-        // Include ended/upcoming leases so past months still resolve RentCharges after turnover.
+        // One portfolio units read (not per-property). Ended leases still needed for past months.
+        const nextUnits = await listUnits();
         const leases = await listLeases({
           unit_ids: nextUnits.map((u) => u.id),
         });
         const leaseIds = leases.map((l) => l.id);
         const nextCharges = await listCharges(period, { lease_ids: leaseIds });
         const payments = await listPaymentsForChargeIds(nextCharges.map((c) => c.id));
-        let nextAwaiting: PaymentAwaitingVerification[] = [];
+        let nextAwaiting: PaymentAwaitingVerification[] | null = [];
+        let truncated = false;
         try {
           const data = await import("@/lib/data");
           nextAwaiting = await data.listPaymentsAwaitingVerification();
+          truncated = nextAwaiting.length >= PAYMENTS_AWAITING_VERIFICATION_LIMIT;
         } catch {
-          nextAwaiting = [];
+          nextAwaiting = null;
         }
         if (cancelled) return;
         setUnits(nextUnits);
         setCharges(nextCharges);
         setPaymentsByCharge(payments);
         setAwaiting(nextAwaiting);
+        setAwaitingTruncated(truncated);
       } catch (err) {
         if (cancelled) return;
         const message = (err as Error).message;
@@ -100,12 +103,13 @@ export function LandlordRentRollPage({
         charges,
         paymentsByCharge,
         awaiting,
+        awaitingTruncated,
         period,
         propertyFilterId: propertyFilter,
         statusFilter,
         currency: settings.currency,
       }),
-    [properties, units, charges, paymentsByCharge, awaiting, period, propertyFilter, statusFilter, settings.currency],
+    [properties, units, charges, paymentsByCharge, awaiting, awaitingTruncated, period, propertyFilter, statusFilter, settings.currency],
   );
 
   return (

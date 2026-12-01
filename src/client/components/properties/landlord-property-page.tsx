@@ -19,7 +19,7 @@ import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import { listPaymentsForChargeIds } from "@/components/payments/load-tenant-payments";
 import { LandlordRentTable, RentKpiStrip, RentMonthSwitcher } from "@/components/rent/landlord-rent-ui";
-import type { PaymentAwaitingVerification } from "@/lib/data";
+import { PAYMENTS_AWAITING_VERIFICATION_LIMIT, type PaymentAwaitingVerification } from "@/lib/data";
 import {
   buildLandlordPropertyRentModel,
   rentHistoryHref,
@@ -73,7 +73,8 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
   const [charges, setCharges] = useState<RentCharge[]>([]);
   const [rentPeriodCharges, setRentPeriodCharges] = useState<RentCharge[]>([]);
   const [paymentsByCharge, setPaymentsByCharge] = useState<Map<number, Payment[]>>(() => new Map());
-  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[]>([]);
+  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[] | null>([]);
+  const [awaitingTruncated, setAwaitingTruncated] = useState(false);
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [documents, setDocuments] = useState<PropertyDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,6 +145,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       setRentPeriodCharges([]);
       setPaymentsByCharge(new Map());
       setAwaiting([]);
+      setAwaitingTruncated(false);
       setRentError(null);
       return;
     }
@@ -155,19 +157,21 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         const nextCharges = await listCharges(rentPeriod, { lease_ids: leaseIds });
         const scoped = nextCharges.filter((charge) => charge.property_id === id);
         const payments = await listPaymentsForChargeIds(scoped.map((c) => c.id));
-        let nextAwaiting: PaymentAwaitingVerification[] = [];
+        let nextAwaiting: PaymentAwaitingVerification[] | null = [];
+        let truncated = false;
         try {
           const data = await import("@/lib/data");
-          nextAwaiting = (await data.listPaymentsAwaitingVerification()).filter(
-            (row) => row.charge?.property_id === id,
-          );
+          const all = await data.listPaymentsAwaitingVerification();
+          truncated = all.length >= PAYMENTS_AWAITING_VERIFICATION_LIMIT;
+          nextAwaiting = all.filter((row) => row.charge?.property_id === id);
         } catch {
-          nextAwaiting = [];
+          nextAwaiting = null;
         }
         if (cancelled) return;
         setRentPeriodCharges(scoped);
         setPaymentsByCharge(payments);
         setAwaiting(nextAwaiting);
+        setAwaitingTruncated(truncated);
       } catch (err) {
         if (cancelled) return;
         const message = (err as Error).message;
@@ -176,6 +180,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         setRentPeriodCharges([]);
         setPaymentsByCharge(new Map());
         setAwaiting([]);
+        setAwaitingTruncated(false);
       } finally {
         if (!cancelled) setRentLoading(false);
       }
@@ -183,7 +188,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     return () => {
       cancelled = true;
     };
-  }, [property, id, leaseIds, rentPeriod, rentReloadKey, listCharges, setError]);
+  }, [property, id, leaseIds, rentPeriod, rentReloadKey, reloadKey, listCharges, setError]);
 
   const model = useMemo(() => {
     if (!property) return null;
@@ -206,10 +211,11 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       charges: rentPeriodCharges,
       paymentsByCharge,
       awaiting,
+      awaitingTruncated,
       period: rentPeriod,
       currency: settings.currency,
     });
-  }, [property, units, rentPeriodCharges, paymentsByCharge, awaiting, rentPeriod, settings.currency]);
+  }, [property, units, rentPeriodCharges, paymentsByCharge, awaiting, awaitingTruncated, rentPeriod, settings.currency]);
 
   /** Opens the owner's office thread with "About: <property> · <...about>" drafted. */
   function messageOffice(about: Array<string | null | undefined> = []) {

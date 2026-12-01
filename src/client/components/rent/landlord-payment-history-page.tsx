@@ -11,7 +11,7 @@ import {
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import { listPaymentsForChargeIds } from "@/components/payments/load-tenant-payments";
-import type { PaymentAwaitingVerification } from "@/lib/data";
+import { PAYMENTS_AWAITING_VERIFICATION_LIMIT, type PaymentAwaitingVerification } from "@/lib/data";
 import { buildLandlordPaymentHistoryModel } from "@/lib/landlord-rent";
 import { officeMessageHref } from "@/lib/messages";
 import type { Lease, Payment, RentCharge } from "@/types";
@@ -26,7 +26,8 @@ export function LandlordPaymentHistoryPage({
   const [charges, setCharges] = useState<RentCharge[]>([]);
   const [lease, setLease] = useState<Lease | null>(null);
   const [paymentsByCharge, setPaymentsByCharge] = useState<Map<number, Payment[]>>(() => new Map());
-  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[]>([]);
+  const [awaiting, setAwaiting] = useState<PaymentAwaitingVerification[] | null>([]);
+  const [awaitingTruncated, setAwaitingTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
   const [error, setLoadError] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export function LandlordPaymentHistoryPage({
             setLease(null);
             setPaymentsByCharge(new Map());
             setAwaiting([]);
+            setAwaitingTruncated(false);
           }
           return;
         }
@@ -60,18 +62,22 @@ export function LandlordPaymentHistoryPage({
           (c) => c.tenant_id == null || c.tenant_id === tenantId || leases.some((l) => l.id === c.lease_id && l.primary_tenant_id === tenantId),
         );
         const payments = await listPaymentsForChargeIds(scoped.map((c) => c.id));
-        let nextAwaiting: PaymentAwaitingVerification[] = [];
+        let nextAwaiting: PaymentAwaitingVerification[] | null = [];
+        let truncated = false;
         try {
           const data = await import("@/lib/data");
-          nextAwaiting = (await data.listPaymentsAwaitingVerification()).filter((row) => row.tenant_id === tenantId);
+          const all = await data.listPaymentsAwaitingVerification();
+          truncated = all.length >= PAYMENTS_AWAITING_VERIFICATION_LIMIT;
+          nextAwaiting = all.filter((row) => row.tenant_id === tenantId);
         } catch {
-          nextAwaiting = [];
+          nextAwaiting = null;
         }
         if (cancelled) return;
         setLease(active);
         setCharges(scoped);
         setPaymentsByCharge(payments);
         setAwaiting(nextAwaiting);
+        setAwaitingTruncated(truncated);
       } catch (err) {
         if (cancelled) return;
         const message = (err as Error).message;
@@ -108,9 +114,10 @@ export function LandlordPaymentHistoryPage({
       charges,
       paymentsByCharge,
       awaiting,
+      awaitingTruncated,
       currency: settings.currency,
     });
-  }, [missing, loading, charges, lease, tenantName, paymentsByCharge, awaiting, settings.currency]);
+  }, [missing, loading, charges, lease, tenantName, paymentsByCharge, awaiting, awaitingTruncated, settings.currency]);
 
   return (
     <PageShell
@@ -176,7 +183,7 @@ export function LandlordPaymentHistoryPage({
                     )
                   }
                 >
-                  Message {model.tenantName.split(" ")[0] || "tenant"}
+                  Message the office about {model.tenantName}
                 </Button>
                 <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
                   Message Landlord Gopher

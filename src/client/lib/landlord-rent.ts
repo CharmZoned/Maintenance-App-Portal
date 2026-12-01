@@ -1,4 +1,7 @@
-import type { PaymentAwaitingVerification } from "@/lib/data";
+import {
+  PAYMENTS_AWAITING_VERIFICATION_LIMIT,
+  type PaymentAwaitingVerification,
+} from "@/lib/data";
 import { daysBetween, formatMoney, formatPeriod, toIsoDate } from "@/lib/utils";
 import type { Lease, Payment, Property, RentCharge, Unit } from "@/types";
 
@@ -108,28 +111,40 @@ export function buildLandlordPropertyRentModel(input: {
   units: Unit[];
   charges: RentCharge[];
   paymentsByCharge: Map<number, Payment[]>;
-  awaiting: PaymentAwaitingVerification[];
+  /** null = awaiting list failed to load (KPI shows unknown, not $0). */
+  awaiting: PaymentAwaitingVerification[] | null;
   period: string;
   currency?: string;
   now?: Date;
+  /** True when the awaiting API returned a full page (queue may be truncated). */
+  awaitingTruncated?: boolean;
 }): LandlordPropertyRentModel {
   const now = input.now ?? new Date();
   const currency = input.currency ?? "USD";
-  const awaiting = input.awaiting.filter((row) => row.charge?.property_id === input.property.id);
   const charges = input.charges.filter((c) => c.property_id === input.property.id && c.period === input.period);
+  const awaiting =
+    input.awaiting == null
+      ? null
+      : input.awaiting.filter(
+          (row) => row.charge?.property_id === input.property.id && row.charge?.period === input.period,
+        );
   const occupied = input.units.filter((u) => u.status === "occupied").length;
-  const primaryCharges = primaryChargesByUnit(charges);
-  const primaryIds = new Set(primaryCharges.map((c) => c.id));
-  const awaitingPrimary = awaiting.filter((row) => primaryIds.has(row.charge_id));
-  const summary = summarizeCharges(primaryCharges, awaitingPrimary, currency, now);
+  const summary = summarizeCharges(charges, awaiting ?? [], currency, now);
   const rows = buildRowsForUnits({
     units: input.units,
-    charges: primaryCharges,
+    charges,
     paymentsByCharge: input.paymentsByCharge,
-    awaiting: awaitingPrimary,
+    awaiting: awaiting ?? [],
     currency,
     now,
     includePropertyLabel: false,
+  });
+  const awaitingKpi = awaitingKpiFields({
+    known: input.awaiting != null,
+    total: summary.awaitingTotal,
+    caption: summary.awaitingCaption,
+    truncated: Boolean(input.awaitingTruncated),
+    currency,
   });
 
   return {
@@ -156,8 +171,8 @@ export function buildLandlordPropertyRentModel(input: {
       },
       {
         label: "Awaiting verification",
-        value: formatMoney(summary.awaitingTotal, currency),
-        caption: summary.awaitingCaption ?? "None awaiting",
+        value: awaitingKpi.value,
+        caption: awaitingKpi.caption,
       },
     ],
     rows,
@@ -170,12 +185,14 @@ export function buildLandlordRentRollModel(input: {
   units: Unit[];
   charges: RentCharge[];
   paymentsByCharge: Map<number, Payment[]>;
-  awaiting: PaymentAwaitingVerification[];
+  /** null = awaiting list failed to load (KPI shows unknown, not $0). */
+  awaiting: PaymentAwaitingVerification[] | null;
   period: string;
   propertyFilterId?: number | null;
   statusFilter?: LandlordRentRollFilter;
   currency?: string;
   now?: Date;
+  awaitingTruncated?: boolean;
 }): LandlordRentRollModel {
   const now = input.now ?? new Date();
   const currency = input.currency ?? "USD";
@@ -184,22 +201,23 @@ export function buildLandlordRentRollModel(input: {
   const charges = input.charges.filter(
     (c) => c.period === input.period && (propertyId == null || c.property_id === propertyId),
   );
-  const awaiting = input.awaiting.filter(
-    (row) => propertyId == null || row.charge?.property_id === propertyId,
-  );
+  const awaiting =
+    input.awaiting == null
+      ? null
+      : input.awaiting.filter(
+          (row) =>
+            row.charge?.period === input.period &&
+            (propertyId == null || row.charge?.property_id === propertyId),
+        );
   const propertyById = new Map(input.properties.map((p) => [p.id, p]));
   const occupied = units.filter((u) => u.status === "occupied").length;
   const vacant = units.length - occupied;
-  // One charge per unit so KPIs match the table after lease turnover.
-  const primaryCharges = primaryChargesByUnit(charges);
-  const primaryIds = new Set(primaryCharges.map((c) => c.id));
-  const awaitingPrimary = awaiting.filter((row) => primaryIds.has(row.charge_id));
-  const summary = summarizeCharges(primaryCharges, awaitingPrimary, currency, now);
+  const summary = summarizeCharges(charges, awaiting ?? [], currency, now);
   let rows = buildRowsForUnits({
     units,
-    charges: primaryCharges,
+    charges,
     paymentsByCharge: input.paymentsByCharge,
-    awaiting: awaitingPrimary,
+    awaiting: awaiting ?? [],
     currency,
     now,
     includePropertyLabel: true,
@@ -207,19 +225,27 @@ export function buildLandlordRentRollModel(input: {
   });
 
   const lateCount = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late")).length;
-  const awaitingCount = awaitingPrimary.length;
+  const awaitingCount = awaiting?.length ?? 0;
+  const awaitingChargeIds = new Set((awaiting ?? []).map((a) => a.charge_id));
 
   const filter = input.statusFilter ?? "all";
   if (filter === "late") {
     rows = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late"));
   } else if (filter === "awaiting") {
-    rows = rows.filter((r) => r.chargeId != null && primaryIds.has(r.chargeId) && awaitingPrimary.some((a) => a.charge_id === r.chargeId));
+    rows = rows.filter((r) => r.chargeId != null && awaitingChargeIds.has(r.chargeId));
   }
 
   const occupiedCaption =
     vacant > 0
       ? `${occupied} occupied unit${occupied === 1 ? "" : "s"} · ${vacant} vacant`
       : `${occupied} occupied unit${occupied === 1 ? "" : "s"}`;
+  const awaitingKpi = awaitingKpiFields({
+    known: input.awaiting != null,
+    total: summary.awaitingTotal,
+    caption: summary.awaitingCaption,
+    truncated: Boolean(input.awaitingTruncated),
+    currency,
+  });
 
   return {
     eyebrow: "Your rent roll",
@@ -249,8 +275,8 @@ export function buildLandlordRentRollModel(input: {
       },
       {
         label: "Awaiting verification",
-        value: formatMoney(summary.awaitingTotal, currency),
-        caption: summary.awaitingCaption ?? "None awaiting",
+        value: awaitingKpi.value,
+        caption: awaitingKpi.caption,
       },
     ],
     rows,
@@ -277,9 +303,11 @@ export function buildLandlordPaymentHistoryModel(input: {
   lease: Lease | null;
   charges: RentCharge[];
   paymentsByCharge: Map<number, Payment[]>;
-  awaiting: PaymentAwaitingVerification[];
+  /** null = awaiting list failed to load. */
+  awaiting: PaymentAwaitingVerification[] | null;
   currency?: string;
   now?: Date;
+  awaitingTruncated?: boolean;
 }): LandlordPaymentHistoryModel {
   const now = input.now ?? new Date();
   const currency = input.currency ?? "USD";
@@ -287,7 +315,11 @@ export function buildLandlordPaymentHistoryModel(input: {
   const monthCharges = input.charges.filter((c) => c.period === period && c.status !== "waived");
   const outstanding = monthCharges.reduce((sum, c) => sum + Math.max(0, c.amount - c.amount_paid), 0);
   const paidThisMonth = monthCharges.reduce((sum, c) => sum + c.amount_paid, 0);
-  const awaitingTotal = input.awaiting.reduce((sum, a) => sum + a.amount, 0);
+  const awaiting =
+    input.awaiting == null
+      ? null
+      : input.awaiting.filter((row) => row.charge?.period === period || monthCharges.some((c) => c.id === row.charge_id));
+  const awaitingTotal = (awaiting ?? []).reduce((sum, a) => sum + a.amount, 0);
   const nextDue = nextRentDue(input.charges, input.lease, now);
 
   const paidUp = outstanding <= 0 && monthCharges.length > 0;
@@ -296,6 +328,11 @@ export function buildLandlordPaymentHistoryModel(input: {
     : outstanding > 0
       ? { label: "Balance due", tone: "warning" }
       : null;
+
+  const awaitingByCharge = new Map<number, PaymentAwaitingVerification>();
+  for (const row of awaiting ?? []) {
+    if (!awaitingByCharge.has(row.charge_id)) awaitingByCharge.set(row.charge_id, row);
+  }
 
   const rows: PaymentHistoryRow[] = [];
   const sorted = input.charges
@@ -306,29 +343,25 @@ export function buildLandlordPaymentHistoryModel(input: {
     const payments = (input.paymentsByCharge.get(charge.id) ?? [])
       .slice()
       .sort((a, b) => (b.paid_at || "").localeCompare(a.paid_at || ""));
-    if (payments.length === 0) {
-      rows.push({
-        id: `charge-${charge.id}`,
-        periodLabel: `${formatPeriod(charge.period)}\nRent charge`,
-        dueLine: shortDay(charge.due_date),
-        amountLine: formatMoneyExact(charge.amount, currency),
-        paidOnLine: "—",
-        howPaid: "—",
-        status: chargeStatusChip(charge, now),
-      });
-      continue;
-    }
-    for (const payment of payments) {
-      rows.push({
-        id: `payment-${payment.id}`,
-        periodLabel: `${formatPeriod(charge.period)}\nRent payment`,
-        dueLine: shortDay(charge.due_date),
-        amountLine: formatMoneyExact(payment.amount, currency),
-        paidOnLine: weekdayShort(payment.paid_at),
-        howPaid: howPaidLine([payment], null),
-        status: { label: "Paid", tone: "success" },
-      });
-    }
+    const pending = awaitingByCharge.get(charge.id) ?? null;
+    const remaining = Math.max(0, charge.amount - charge.amount_paid);
+    const paidAmount = charge.amount_paid;
+    const amountLine =
+      payments.length === 0 && !pending
+        ? formatMoneyExact(charge.amount, currency)
+        : remaining > 0
+          ? `${formatMoneyExact(paidAmount, currency)} paid · ${formatMoneyExact(remaining, currency)} left`
+          : formatMoneyExact(paidAmount > 0 ? paidAmount : charge.amount, currency);
+    const last = latestPayment(payments);
+    rows.push({
+      id: `charge-${charge.id}`,
+      periodLabel: `${formatPeriod(charge.period)}\nRent charge`,
+      dueLine: shortDay(charge.due_date),
+      amountLine,
+      paidOnLine: last ? weekdayShort(last.paid_at) : "—",
+      howPaid: howPaidLine(payments, pending),
+      status: chargeStatusChip(charge, now),
+    });
   }
 
   const leaseBits = [
@@ -337,6 +370,14 @@ export function buildLandlordPaymentHistoryModel(input: {
     input.lease ? `${formatMoney(input.lease.monthly_rent, currency)}/mo` : null,
     input.lease ? `Lease ${shortDay(input.lease.start_date)} – ${shortDay(input.lease.end_date, true)}` : null,
   ].filter(Boolean);
+  const awaitingKpi = awaitingKpiFields({
+    known: input.awaiting != null,
+    total: awaitingTotal,
+    caption: null,
+    truncated: Boolean(input.awaitingTruncated),
+    currency,
+    exact: true,
+  });
 
   return {
     eyebrow: "Payment history · read-only",
@@ -355,8 +396,8 @@ export function buildLandlordPaymentHistoryModel(input: {
       },
       {
         label: "Awaiting verification",
-        value: formatMoneyExact(awaitingTotal, currency),
-        caption: "",
+        value: awaitingKpi.value,
+        caption: awaitingKpi.caption,
       },
       {
         label: "Next rent due",
@@ -371,19 +412,17 @@ export function buildLandlordPaymentHistoryModel(input: {
   };
 }
 
-/** Prefer one non-waived charge per unit so KPIs and rows stay aligned. */
-function primaryChargesByUnit(charges: RentCharge[]): RentCharge[] {
-  const byUnit = new Map<number, RentCharge>();
-  const withoutUnit: RentCharge[] = [];
-  for (const charge of charges) {
-    if (charge.status === "waived") continue;
-    if (charge.unit_id == null) {
-      withoutUnit.push(charge);
-      continue;
-    }
-    if (!byUnit.has(charge.unit_id)) byUnit.set(charge.unit_id, charge);
-  }
-  return [...byUnit.values(), ...withoutUnit];
+/** UI branch order for the payment history page (error before missing). */
+export function paymentHistoryScreenState(input: {
+  loading: boolean;
+  error: string | null;
+  missing: boolean;
+  hasModel: boolean;
+}): "loading" | "error" | "missing" | "ready" {
+  if (input.loading) return "loading";
+  if (input.error) return "error";
+  if (input.missing || !input.hasModel) return "missing";
+  return "ready";
 }
 
 function buildRowsForUnits(input: {
@@ -396,11 +435,6 @@ function buildRowsForUnits(input: {
   includePropertyLabel: boolean;
   propertyById?: Map<number, Property>;
 }): LandlordRentRow[] {
-  const byUnit = new Map<number, RentCharge>();
-  for (const charge of input.charges) {
-    if (charge.unit_id == null || charge.status === "waived") continue;
-    if (!byUnit.has(charge.unit_id)) byUnit.set(charge.unit_id, charge);
-  }
   const awaitingByCharge = new Map<number, PaymentAwaitingVerification[]>();
   for (const row of input.awaiting) {
     const list = awaitingByCharge.get(row.charge_id) ?? [];
@@ -415,19 +449,87 @@ function buildRowsForUnits(input: {
     if (pa !== 0) return pa;
     return a.name.localeCompare(b.name) || a.id - b.id;
   });
+  const unitById = new Map(units.map((u) => [u.id, u]));
 
-  return units.map((unit) => {
-    const charge = byUnit.get(unit.id) ?? null;
-    const property = input.propertyById?.get(unit.property_id);
-    const propertyLabel = property?.name ?? charge?.property_name ?? null;
-    const addressLine = property
-      ? [property.address, property.city].filter(Boolean).join(", ") || null
-      : null;
-    const unitLabel = input.includePropertyLabel && propertyLabel
-      ? `${propertyLabel} · ${unit.name}`
-      : `Unit ${unit.name}`;
+  const chargeRows: LandlordRentRow[] = input.charges
+    .filter((charge) => charge.status !== "waived")
+    .slice()
+    .sort((a, b) => {
+      const ua = unitById.get(a.unit_id ?? -1);
+      const ub = unitById.get(b.unit_id ?? -1);
+      const pa = (input.propertyById?.get(ua?.property_id ?? a.property_id ?? -1)?.name || a.property_name || "").localeCompare(
+        input.propertyById?.get(ub?.property_id ?? b.property_id ?? -1)?.name || b.property_name || "",
+      );
+      if (pa !== 0) return pa;
+      const na = (ua?.name || a.unit_name || "").localeCompare(ub?.name || b.unit_name || "");
+      if (na !== 0) return na;
+      return a.id - b.id;
+    })
+    .map((charge) => {
+      const unit = charge.unit_id != null ? unitById.get(charge.unit_id) : undefined;
+      const property = unit ? input.propertyById?.get(unit.property_id) : undefined;
+      const propertyLabel = property?.name ?? charge.property_name ?? null;
+      const addressLine = property
+        ? [property.address, property.city].filter(Boolean).join(", ") || null
+        : null;
+      const unitName = unit?.name ?? charge.unit_name ?? "—";
+      const unitLabel = input.includePropertyLabel && propertyLabel
+        ? `${propertyLabel} · ${unitName}`
+        : `Unit ${unitName}`;
+      const payments = input.paymentsByCharge.get(charge.id) ?? [];
+      const pending = awaitingByCharge.get(charge.id) ?? [];
+      const who =
+        personName(charge.tenant_first_name, charge.tenant_last_name) ||
+        unit?.active_tenant_name?.trim() ||
+        "—";
+      const status = chargeStatusChip(charge, input.now);
+      const remaining = Math.max(0, charge.amount - charge.amount_paid);
+      let statusDetail: string | null = null;
+      if (status.label.startsWith("Late") && remaining > 0) {
+        statusDetail = `${formatMoney(remaining, input.currency)} outstanding`;
+      } else if (charge.status === "paid" || remaining <= 0) {
+        const last = latestPayment(payments);
+        statusDetail = last ? weekdayShort(last.paid_at) : null;
+      }
 
-    if (!charge) {
+      let paidLine = formatMoney(charge.amount_paid, input.currency);
+      if (pending.length > 0) {
+        const pendingSum = pending.reduce((s, p) => s + p.amount, 0);
+        paidLine = `${paidLine} (+ ${formatMoney(pendingSum, input.currency)} awaiting verification)`;
+      }
+
+      return {
+        id: `charge-${charge.id}`,
+        chargeId: charge.id,
+        tenantId: charge.tenant_id ?? null,
+        unitLabel,
+        propertyLabel,
+        addressLine,
+        tenantName: who,
+        dueLine: `${formatMoney(charge.amount, input.currency)} · ${shortDay(charge.due_date)}`,
+        paidLine,
+        howPaid: howPaidLine(payments, pending[0] ?? null),
+        status,
+        statusDetail,
+        vacant: false,
+      };
+    });
+
+  const chargedUnitIds = new Set(
+    input.charges.filter((c) => c.unit_id != null && c.status !== "waived").map((c) => c.unit_id as number),
+  );
+
+  const emptyUnitRows: LandlordRentRow[] = units
+    .filter((unit) => !chargedUnitIds.has(unit.id))
+    .map((unit) => {
+      const property = input.propertyById?.get(unit.property_id);
+      const propertyLabel = property?.name ?? null;
+      const addressLine = property
+        ? [property.address, property.city].filter(Boolean).join(", ") || null
+        : null;
+      const unitLabel = input.includePropertyLabel && propertyLabel
+        ? `${propertyLabel} · ${unit.name}`
+        : `Unit ${unit.name}`;
       const vacant = unit.status !== "occupied";
       return {
         id: `unit-${unit.id}`,
@@ -443,51 +545,12 @@ function buildRowsForUnits(input: {
         status: vacant
           ? { label: "Vacant", tone: "neutral" }
           : { label: "No charge", tone: "neutral" },
-        statusDetail: vacant
-          ? readinessCaption(unit)
-          : "No rent recorded this month",
+        statusDetail: vacant ? readinessCaption(unit) : "No rent recorded this month",
         vacant,
       };
-    }
+    });
 
-    const payments = input.paymentsByCharge.get(charge.id) ?? [];
-    const pending = awaitingByCharge.get(charge.id) ?? [];
-    const who =
-      personName(charge.tenant_first_name, charge.tenant_last_name) ||
-      unit.active_tenant_name?.trim() ||
-      "—";
-    const status = chargeStatusChip(charge, input.now);
-    const remaining = Math.max(0, charge.amount - charge.amount_paid);
-    let statusDetail: string | null = null;
-    if (status.label.startsWith("Late") && remaining > 0) {
-      statusDetail = `${formatMoney(remaining, input.currency)} outstanding`;
-    } else if (charge.status === "paid" || remaining <= 0) {
-      const last = latestPayment(payments);
-      statusDetail = last ? weekdayShort(last.paid_at) : null;
-    }
-
-    let paidLine = formatMoney(charge.amount_paid, input.currency);
-    if (pending.length > 0) {
-      const pendingSum = pending.reduce((s, p) => s + p.amount, 0);
-      paidLine = `${paidLine} (+ ${formatMoney(pendingSum, input.currency)} awaiting verification)`;
-    }
-
-    return {
-      id: `charge-${charge.id}`,
-      chargeId: charge.id,
-      tenantId: charge.tenant_id ?? null,
-      unitLabel,
-      propertyLabel,
-      addressLine,
-      tenantName: who,
-      dueLine: `${formatMoney(charge.amount, input.currency)} · ${shortDay(charge.due_date)}`,
-      paidLine,
-      howPaid: howPaidLine(payments, pending[0] ?? null),
-      status,
-      statusDetail,
-      vacant: false,
-    };
-  });
+  return [...chargeRows, ...emptyUnitRows];
 }
 
 function summarizeCharges(
@@ -566,15 +629,44 @@ function isLate(charge: RentCharge, today: string): boolean {
 }
 
 function howPaidLine(payments: Payment[], awaiting: PaymentAwaitingVerification | null): string {
-  if (awaiting) {
-    return `${methodLabel(awaiting.method)} · sent ${weekdayShort(awaiting.reported_at)} · awaiting verification`;
+  const parts: string[] = [];
+  if (payments.length > 0) {
+    const last = latestPayment(payments)!;
+    const ref = maskReference(last.reference);
+    const bits = [methodPhrase(last.method), ref ? `Ref ${ref}` : null, weekdayShort(last.paid_at)].filter(Boolean);
+    parts.push(payments.length === 1 ? bits.join(" · ") : `${bits.join(" · ")} (+${payments.length - 1} more)`);
   }
-  if (payments.length === 0) return "—";
-  const last = latestPayment(payments)!;
-  const ref = maskReference(last.reference);
-  const bits = [methodPhrase(last.method), ref ? `Ref ${ref}` : null, weekdayShort(last.paid_at)].filter(Boolean);
-  if (payments.length === 1) return bits.join(" · ");
-  return `${bits.join(" · ")} (+${payments.length - 1} more)`;
+  if (awaiting) {
+    parts.push(
+      `${methodLabel(awaiting.method)} · sent ${weekdayShort(awaiting.reported_at)} · awaiting verification`,
+    );
+  }
+  return parts.length ? parts.join(" · ") : "—";
+}
+
+function awaitingKpiFields(input: {
+  known: boolean;
+  total: number;
+  caption: string | null;
+  truncated: boolean;
+  currency: string;
+  exact?: boolean;
+}): { value: string; caption: string } {
+  if (!input.known) {
+    return { value: "—", caption: "Couldn't load" };
+  }
+  const value = input.exact
+    ? formatMoneyExact(input.total, input.currency)
+    : formatMoney(input.total, input.currency);
+  if (input.truncated) {
+    return {
+      value,
+      caption: input.caption
+        ? `${input.caption} · queue truncated at ${PAYMENTS_AWAITING_VERIFICATION_LIMIT}`
+        : `Queue truncated at ${PAYMENTS_AWAITING_VERIFICATION_LIMIT}`,
+    };
+  }
+  return { value, caption: input.caption ?? "None awaiting" };
 }
 
 function latestPayment(payments: Payment[]): Payment | null {
