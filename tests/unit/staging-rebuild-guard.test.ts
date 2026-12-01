@@ -1,3 +1,4 @@
+import { PGlite } from "@electric-sql/pglite";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import {
   checkRebuildTarget,
   cliDbUrl,
   diffMigrations,
+  dropLeftovers,
   LEFTOVER_SEQUENCES_SQL,
   main,
   repoMigrationVersions,
@@ -206,10 +208,29 @@ describe("staging rebuild: the drop runs only behind the guard", () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  test("the leftover query keeps sequences a column owns (serial and identity)", () => {
-    expect(LEFTOVER_SEQUENCES_SQL).toContain("c.relkind = 'S'");
-    expect(LEFTOVER_SEQUENCES_SQL).toContain("n.nspname = 'public'");
-    expect(LEFTOVER_SEQUENCES_SQL).toMatch(/deptype in \('a', 'i'\)/);
+  test("the leftover query picks only sequences nothing owns, in public and private", async () => {
+    const pg = new PGlite();
+    try {
+      await pg.exec(`
+        create schema private;
+        create sequence public.standalone_seq;
+        create sequence private.private_standalone_seq;
+        create table public.with_serial (id serial primary key);
+        create table public.with_identity (id bigint generated always as identity primary key);
+        create sequence public.extension_seq;
+        alter extension plpgsql add sequence public.extension_seq;
+      `);
+      const names = (await pg.query<{ name: string }>(LEFTOVER_SEQUENCES_SQL)).rows.map((row) => row.name);
+      expect(names).toEqual(["private.private_standalone_seq", "public.standalone_seq"]);
+
+      // And the drop it feeds leaves the owned ones (and their tables) working.
+      const client = { query: async (text: string) => ({ rows: (await pg.query(text)).rows, rowCount: 0 }) };
+      expect(await dropLeftovers(client)).toEqual(names);
+      expect((await pg.query(LEFTOVER_SEQUENCES_SQL)).rows).toEqual([]);
+      await pg.exec(`insert into public.with_serial default values; insert into public.with_identity default values;`);
+    } finally {
+      await pg.close();
+    }
   });
 
   test("a failed clean-up stops the rebuild before the CLI runs", async () => {

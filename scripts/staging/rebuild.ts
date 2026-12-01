@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { openDatabase, type Queryable } from "./database";
+import { openDatabase, STANDALONE_SEQUENCES_SQL, type Queryable } from "./database";
 import {
   createRedactor,
   describeDbTarget,
@@ -164,23 +164,12 @@ export function diffMigrations(repo: string[], recorded: string[]): MigrationDif
 }
 
 /**
- * Sequences in `public` that no table column owns (not `serial`, not identity).
- * `supabase db reset` drops tables and the sequences they own, but leaves these
- * behind, so the migration that creates one fails on every rebuild after the
- * first (`maintenance_request_number_seq`, 2026-11-24). Names come back quoted
- * by format('%I'), ready to use in DDL.
+ * `supabase db reset` drops tables and the sequences they own, but leaves a
+ * sequence nothing owns, so the migration that creates one fails on every
+ * rebuild after the first (`maintenance_request_number_seq`, 2026-11-24).
+ * Same query as the data reset uses (see STANDALONE_SEQUENCES_SQL).
  */
-export const LEFTOVER_SEQUENCES_SQL = `
-  select format('%I.%I', n.nspname, c.relname) as name
-    from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-   where c.relkind = 'S'
-     and n.nspname = 'public'
-     and not exists (
-       select 1 from pg_depend d
-        where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype in ('a', 'i')
-     )
-   order by 1`;
+export const LEFTOVER_SEQUENCES_SQL = STANDALONE_SEQUENCES_SQL;
 
 /** Drop what `supabase db reset` leaves behind. Returns the names dropped. */
 export async function dropLeftovers(client: Queryable): Promise<string[]> {
