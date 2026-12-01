@@ -157,7 +157,7 @@ describe("one request page for every role", () => {
     expect(html).toContain("Internal only");
     expect(html).not.toContain("Visible to tenant");
     expect(html).not.toContain("Landlord conversation");
-    expect(html).toContain("Worker $42.00 · Landlord $55.00");
+    expect(html).toContain("Worker $42 · Landlord $55");
   });
 
   it("tenant: same page, worker's name, no actions or internal notes, replies on the page", () => {
@@ -173,8 +173,8 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("Open request conversation");
     expect(html).not.toContain(">Updates<");
     expect(html).not.toContain(">Actions<");
-    expect(html).not.toContain("$42.00");
-    expect(html).not.toContain("$55.00");
+    expect(html).not.toContain("$42");
+    expect(html).not.toContain("$55");
   });
 
   it("tenant timeline is in time order: In progress comes after the report and the message", () => {
@@ -199,8 +199,8 @@ describe("one request page for every role", () => {
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain('type="file"');
     // In progress: the landlord price is still an estimate, so no cost is shown.
-    expect(html).not.toContain("$55.00");
-    expect(html).not.toContain("$42.00");
+    expect(html).not.toContain("$55");
+    expect(html).not.toContain("$42");
     expect(html).toContain("Sam Fixit started work");
   });
 
@@ -213,14 +213,14 @@ describe("one request page for every role", () => {
 
   it("landlord: a New job shows no cost; a completed one shows what was Billed", () => {
     const fresh = render({ role: "landlord", order: order({ status: "open", assigned_staff_id: null, landlord_price: 190 }) });
-    expect(fresh).not.toContain("$190.00");
+    expect(fresh).not.toContain("$190");
     expect(fresh).not.toContain(">Cost<");
     const done = render({
       role: "landlord",
       order: order({ status: "closed", resolution_notes: "Fixed.", completed_at: "2026-11-24T10:00:00.000Z" }),
     });
     expect(done).toContain(">Billed<");
-    expect(done).toContain("$55.00");
+    expect(done).toContain("$55");
   });
 
   it("worker on a job they do not hold: no message box, no photo upload, no tenant name", () => {
@@ -283,8 +283,8 @@ describe("one request page for every role", () => {
     expect(html).toContain("Put on hold");
     expect(html).toContain("My jobs");
     expect(html).not.toContain("Edit details");
-    expect(html).not.toContain("$55.00");
-    expect(html).toContain("$42.00");
+    expect(html).not.toContain("$55");
+    expect(html).toContain("$42");
     expect(html).toContain("Internal only");
   });
 
@@ -348,8 +348,10 @@ describe("request page helpers", () => {
     expect(placeLabel({ unit_name: "1A", property_name: "Maple Court" })).toBe("Unit 1A · Maple Court");
     expect(placeLabel({ unit_name: null, property_name: "Maple Court" })).toBe("Common area · Maple Court");
     expect(placeLabel({ unit_name: null, property_name: null })).toBe("");
-    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Worker $42.00");
-    expect(costLabelFor({ worker_price: 42, landlord_price: 55 }, "landlord")).toBe("$55.00");
+    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Worker $42");
+    expect(costLabelFor({ worker_price: 42, landlord_price: 55 }, "landlord")).toBe("$55");
+    // Same rule as formatMoney everywhere else (D8): cents only when there are some.
+    expect(costLabelFor({ worker_price: 42.5, landlord_price: 240.499 }, "both")).toBe("Worker $42.50 · Landlord $240.50");
     expect(costLabelFor({ worker_price: null, landlord_price: null }, "both")).toBeNull();
     expect(costLabelFor({ worker_price: 42, landlord_price: 55 }, null)).toBeNull();
   });
@@ -367,7 +369,7 @@ describe("request page: completion, offers and links", () => {
   it("landlord billed amount only once completed", () => {
     expect(landlordBilledLabel({ status: "in_progress", landlord_price: 55 })).toBeNull();
     expect(landlordBilledLabel({ status: "closed", landlord_price: null })).toBeNull();
-    expect(landlordBilledLabel({ status: "closed", landlord_price: 55 })).toBe("$55.00");
+    expect(landlordBilledLabel({ status: "closed", landlord_price: 55 })).toBe("$55");
   });
 
   it("office link carries property, unit, number and title", () => {
