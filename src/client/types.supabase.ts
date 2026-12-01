@@ -3,6 +3,38 @@ export type AccountStatus = "pending" | "approved" | "rejected" | "suspended";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
+/** Maintenance workflow v2 (docs/plans/maintenance-workflow-v2.md §5, §8). */
+export type MaintenanceWorkStage =
+  | "submitted"
+  | "reviewing"
+  | "authorized"
+  | "scheduled"
+  | "in_progress"
+  | "on_hold"
+  | "work_completed"
+  | "closed"
+  | "cancelled";
+export type MaintenanceHoldKind = "parts" | "access" | "change_order" | "other";
+export type MaintenanceCancelCode =
+  | "tenant_withdrew"
+  | "duplicate"
+  | "resolved_without_visit"
+  | "landlord_declined"
+  | "other";
+export type MaintenancePriceVersionKind =
+  | "initial"
+  | "worker_counter"
+  | "admin_counter"
+  | "change_order"
+  | "reconsideration"
+  | "emergency"
+  | "final"
+  | "legacy"
+  | "warranty"
+  | "cancellation";
+export type MaintenancePriceVersionStatus = "draft" | "proposed" | "approved" | "superseded" | "rejected" | "legacy";
+export type MarkupFlag = "in_band" | "out_of_band" | "above_35" | "below_cost";
+
 export interface Database {
   public: {
     Tables: {
@@ -383,6 +415,17 @@ export interface Database {
           tenant_fix_response: string | null;
           tenant_fix_responded_at: string | null;
           tenant_fix_note: string | null;
+          /** 1 = legacy, 2 = maintenance workflow v2 (20261202100000). Set by the server at insert. */
+          workflow_version: 1 | 2;
+          /** v2 stage; NULL on v1 rows. status always equals legacy_status_for_stage(work_stage) on v2 rows. */
+          work_stage: MaintenanceWorkStage | null;
+          hold_kind: MaintenanceHoldKind | null;
+          cancel_code: MaintenanceCancelCode | null;
+          admin_closed_at: string | null;
+          admin_closed_by: string | null;
+          cancelled_at: string | null;
+          /** Bumped by the server on every update (optimistic concurrency for v2 RPCs). */
+          row_version: number;
         };
         Insert: {
           id?: number;
@@ -447,6 +490,254 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["MaintenanceRequestLandlordPrices"]["Insert"]>;
+        Relationships: [];
+      };
+      MarkupRules: {
+        Row: {
+          id: number;
+          scope: "default" | "category" | "landlord" | "property";
+          category: string | null;
+          landlord_id: number | null;
+          property_id: number | null;
+          markup_bps: number;
+          min_bps: number;
+          max_bps: number;
+          active: boolean;
+          note: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        /** Admin-only reads; writes go through RPCs (none granted to clients). */
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenancePriceVersions: {
+        Row: {
+          id: number;
+          request_id: number;
+          version_no: number;
+          kind: MaintenancePriceVersionKind;
+          status: MaintenancePriceVersionStatus;
+          currency: string;
+          worker_comp_cents: number;
+          materials_cents: number;
+          pass_through_cents: number;
+          fee_cents: number;
+          discount_cents: number;
+          tax_cents: number;
+          markup_base_cents: number;
+          cost_cents: number;
+          /** NULL for legacy and custom_flat versions. */
+          markup_bps: number | null;
+          /** 'rule:<id>' | 'system_default' | 'override' | 'custom_flat' | 'legacy' */
+          markup_source: string;
+          /** Signed: the implied markup when the landlord price is overridden. NULL only on a legacy version with no landlord price. */
+          markup_cents: number | null;
+          landlord_price_cents: number | null;
+          is_override: boolean;
+          override_reason: string | null;
+          markup_flag: MarkupFlag | null;
+          band_min_bps: number;
+          band_max_bps: number;
+          gross_profit_cents: number | null;
+          supersedes_id: number | null;
+          landlord_id_snapshot: number | null;
+          scope_text_worker: string | null;
+          scope_text_landlord: string | null;
+          scope_hash: string | null;
+          approved_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          idempotency_key: string | null;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenancePriceLines: {
+        Row: {
+          id: number;
+          version_id: number;
+          line_no: number;
+          kind: "labor" | "trip" | "materials" | "pass_through" | "tax" | "discount" | "cancellation_fee";
+          description: string | null;
+          amount_cents: number;
+          markup_applies: boolean;
+          receipt_photo_id: number | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceJobOffers: {
+        Row: {
+          id: number;
+          request_id: number;
+          price_version_id: number;
+          staff_id: number | null;
+          currency: string;
+          worker_amount_cents: number;
+          status: "open" | "accepted" | "countered" | "declined" | "info_requested" | "withdrawn" | "expired" | "superseded";
+          expires_at: string | null;
+          responded_at: string | null;
+          response_reason: string | null;
+          idempotency_key: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceOfferEvents: {
+        Row: {
+          id: number;
+          offer_id: number;
+          seq: number;
+          kind:
+            | "offer"
+            | "worker_counter"
+            | "admin_counter"
+            | "accept"
+            | "decline"
+            | "info_request"
+            | "info_reply"
+            | "withdraw"
+            | "expire";
+          actor_role: "admin" | "maintenance" | "system";
+          actor_user_id: string | null;
+          worker_amount_cents: number | null;
+          reason: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      LandlordApprovals: {
+        Row: {
+          id: number;
+          request_id: number;
+          price_version_id: number;
+          landlord_id: number;
+          currency: string;
+          landlord_price_cents: number;
+          scope_text: string | null;
+          status:
+            | "not_requested"
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "info_requested"
+            | "reconsideration_requested"
+            | "withdrawn"
+            | "expired"
+            | "superseded"
+            | "auto_approved_nte"
+            | "emergency_pending_ratification"
+            | "ratified"
+            | "disputed"
+            | "grandfathered";
+          requested_at: string | null;
+          responded_by: string | null;
+          responded_at: string | null;
+          response_note: string | null;
+          reconsider_target_cents: number | null;
+          expires_at: string | null;
+          idempotency_key: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceChangeOrders: {
+        Row: {
+          id: number;
+          request_id: number;
+          seq: number;
+          staff_id: number | null;
+          requested_by_role: "admin" | "maintenance";
+          requested_by: string | null;
+          scope_change: string;
+          currency: string;
+          worker_delta_cents: number;
+          materials_delta_cents: number;
+          reason: string | null;
+          is_material: boolean | null;
+          status: "proposed" | "admin_accepted" | "rejected" | "withdrawn" | "applied";
+          resulting_price_version_id: number | null;
+          decided_by: string | null;
+          decided_at: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceVisits: {
+        Row: {
+          id: number;
+          request_id: number;
+          visit_no: number;
+          staff_id: number | null;
+          window_start: string;
+          window_end: string | null;
+          status: "planned" | "done" | "missed" | "cancelled";
+          scheduled_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceRequestWorkflow: {
+        Row: {
+          request_id: number;
+          current_price_version_id: number | null;
+          approved_price_version_id: number | null;
+          info_requested_from: "tenant" | "worker" | "landlord" | null;
+          emergency_version_id: number | null;
+          emergency_until: string | null;
+          emergency_reason: string | null;
+          emergency_declared_by: string | null;
+          emergency_declared_at: string | null;
+          offered_staff_id: number | null;
+          cancel_note: string | null;
+          hold_note: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceWorkflowEvents: {
+        Row: {
+          id: number;
+          request_id: number | null;
+          event_type: string;
+          axis: "operational" | "approval" | "financial";
+          from_state: string | null;
+          to_state: string | null;
+          entity: string | null;
+          entity_id: number | null;
+          actor_user_id: string | null;
+          actor_role: string | null;
+          payload: Json;
+          reason: string | null;
+          dedupe_key: string | null;
+          txid: number;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
         Relationships: [];
       };
       OfficeMessages: {
@@ -976,6 +1267,37 @@ export interface Database {
           p_approve?: boolean;
         };
         Returns: Database["public"]["Tables"]["user_roles"]["Row"];
+      };
+      preview_maintenance_price: {
+        /** Admin only (others get 42501). Lines as in src/client/lib/pricing.ts PriceLineInput. */
+        Args: {
+          p_lines: Json;
+          p_markup_bps?: number | null;
+          p_markup_flat_cents?: number | null;
+          p_override_cents?: number | null;
+          p_request_id?: number | null;
+        };
+        Returns: {
+          worker_comp: number;
+          materials: number;
+          pass_through: number;
+          fee: number;
+          discount: number;
+          tax: number;
+          cost: number;
+          markup_base: number;
+          markup_cents: number;
+          landlord_price: number;
+          gross_profit: number;
+          margin_bps: number | null;
+          effective_markup_bps: number | null;
+          is_override: boolean;
+          markup_flag: MarkupFlag;
+          band_min_bps: number;
+          band_max_bps: number;
+          default_markup_bps: number;
+          default_markup_source: string;
+        };
       };
     };
     Enums: { app_role: AppRole };
