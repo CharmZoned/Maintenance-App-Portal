@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { centsToDollars, sumCents, toCents } from "./money";
 import type { BilledRow } from "./billed-spend";
 import {
   mapLandlord,
@@ -2447,8 +2448,9 @@ type DashboardWoRow = {
   created_at: string;
 };
 
-function chargeBalance(c: DashboardChargeRow): number {
-  return Number(c.amount) - Number(c.amount_paid);
+/** Outstanding balance in integer cents (no float drift). */
+function chargeBalanceCents(c: DashboardChargeRow): number {
+  return (toCents(c.amount) ?? 0) - (toCents(c.amount_paid) ?? 0);
 }
 
 async function loadDashboardAggregateRows(period: string): Promise<{
@@ -2595,10 +2597,16 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     .sort((a, b) => a.end_date.localeCompare(b.end_date));
   const upcomingTop = upcoming.slice(0, 5);
 
-  const month_outstanding = charges
-    .filter((c) => c.status !== "paid" && c.status !== "waived")
-    .reduce((s, c) => s + chargeBalance(c), 0);
-  const month_collected = charges.reduce((s, c) => s + Number(c.amount_paid), 0);
+  const month_outstanding = centsToDollars(
+    sumCents(
+      charges
+        .filter((c) => c.status !== "paid" && c.status !== "waived")
+        .map(chargeBalanceCents),
+    ),
+  );
+  const month_collected = centsToDollars(
+    sumCents(charges.map((c) => toCents(c.amount_paid) ?? 0)),
+  );
   const overdue = charges.filter(
     (c) =>
       c.status === "overdue" ||
@@ -2623,7 +2631,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     upcoming_move_outs: upcoming.length,
     month_outstanding,
     month_collected,
-    overdue_total: overdue.reduce((s, c) => s + chargeBalance(c), 0),
+    overdue_total: centsToDollars(sumCents(overdue.map(chargeBalanceCents))),
     overdue_count: overdue.length,
     open_work_orders: openWo.length,
     urgent_work_orders: urgentWo.length,
