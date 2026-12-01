@@ -1015,3 +1015,50 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 | **M9:** Billed-spend consumers had no owner | WS-5 |
 | **M10:** A permanent emergency flag bypasses approval forever | §5.1 scoped emergency (version + window) |
 | **Minor:** D1/D4/D6 citations, Wave 0 scope, reminder timing, missing state transitions, close history row, approval state visible to the tenant, change-order scoping, the `40001` overload, seed fixtures | fixed in §1, §2.4, §5.1, §8, §12, §14, §15 |
+
+---
+
+## Appendix B: Wave 0 status (2026-12-01)
+
+**Done on `claude/sweet-planck-ckopqu`** (local emulator only; nothing applied to staging or production). It covers D1–D6, D8 and D9, plus the fixes from an independent code review.
+
+**Migrations**
+
+| Migration | What it does |
+|---|---|
+| `20261201120000_w0_storage_photo_uploader_bind` | Photo storage writes are bound to the uploader (D1) |
+| `…120100_w0_worker_services_admin_only` | Only the office can set a worker's trades (D2) |
+| `…120200_w0_protect_trigger_close_gaps` | Workers can't change priority, vendor or property; Closed requests are frozen for workers; start and close times are set by the server (D3) |
+| `…120300_w0_request_delete_archive` | Deleting a request archives it first. Hard delete keeps working. (D4) |
+| `…120400_w0_landlord_owns_property_level` | Landlords can see property-level requests (D5) |
+| `…120500_w0_internal_comment_audience_staff` | Internal comments are scoped to a worker (D6) |
+| `…120600_w0_payments_idempotency` | Manual payments are idempotent and deletions are recorded (D9) |
+| `…130000_w0_photo_path_unique` | Review C1: one photo row per storage path, so a duplicate row can't adopt another user's file |
+| `…130100_w0_comment_audience_correction` | Review M1 and M2: conservative backfill, office notes handed to the next assignee, and a hand-over log |
+| `…130200_w0_record_payment_cents_and_replay` | Review M3: amounts must be whole cents, and a replay with a different payload is refused |
+| `…130300_w0_archive_more_children` | Review M4: the archive also keeps prices, staff notes and thread reads |
+| `…130400_w0_block_worker_reopen_to_open` | A worker can't move a job back to Open, except through the release flow |
+
+**Client**
+- `src/client/lib/money.ts`: integer-cents helpers.
+- `formatMoney` now shows cents when the amount isn't a whole dollar.
+- Totals are summed in cents across the dashboards, rent and landlord pages.
+- The payment dialog works in cents and uses an idempotency key per dialog open.
+- The worker's trades are shown read-only.
+
+**Tests**
+
+| Suite | Result |
+|---|---|
+| `pnpm test` | 1,263 passed (baseline was 1,067). The `[W0]` suite has 47 tests; its defect tests fail on the pre-fix schema. |
+| e2e | 32 passed |
+| smoke | 14 passed |
+| typecheck and build | green |
+
+**Follow-ups found in Wave 0, not yet done**
+1. **`MaintenanceRequestStaffNotes`** is never shown in the portal. Even so, the assigned worker can write to it through the API, and any later assignee can read it. Make it admin-write-only, or clear it on hand-over. Small; fold into Wave 1.
+2. **Request page locale.** The request page used to force `en-US` money formatting; it now follows the browser's locale like the rest of the app (`formatMoney`). The business is USD-only, so this has no effect for US browsers.
+3. **Admin direct reassignment** keeps the previous worker's `started_at`. v2 RPCs replace direct reassignment (Wave 2).
+4. **Concurrency.** PGlite runs one connection, so the "simultaneous" tests run serially. The real-Postgres concurrency CI job (WS-7) is still needed.
+5. **Leftover float sums.** `payments-model.ts` `formatUsd` (always shows two decimals) and the rent page's remaining displays should move to `money.ts`.
+6. **Release ordering is unchanged.** Wave 0 must ship to production after the existing backlog release (§9 prerequisites).
