@@ -788,7 +788,7 @@ function SuccessCard({
   return (
     <div className={cn(sectionCardClass("max-w-[720px] gap-4 p-6"))}>
       <p className="lg-label uppercase text-muted-foreground">Request sent</p>
-      <h2 className="lg-heading text-foreground">Thanks — we’ve got it.</h2>
+      <h2 className="lg-section text-foreground">Thanks — we’ve got it.</h2>
       <p className="lg-body text-muted-foreground">
         {request.request_number ? `${request.request_number} · ` : ""}
         {request.title}. Landlord Gopher will review it and update the request page.

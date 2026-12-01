@@ -51,7 +51,7 @@ export function MessageThreadRow({
             <span className="truncate text-sm font-semibold text-foreground">{thread.counterpart}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{time}</span>
           </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-foreground/80">
+          <div className="text-sm mt-0.5 flex min-w-0 items-center gap-1.5 text-foreground/80">
             {thread.kind === "request" ? (
               <Wrench className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             ) : (
@@ -59,7 +59,7 @@ export function MessageThreadRow({
             )}
             <span className="truncate">{thread.title}</span>
           </div>
-          <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{thread.preview}</p>
+          <p className="text-xs mt-0.5 truncate text-muted-foreground">{thread.preview}</p>
         </div>
       ) : (
         <div className="min-w-0 flex-1" aria-hidden>
@@ -74,7 +74,7 @@ export function MessageThreadRow({
           </div>
           <p
             className={cn(
-              "mt-1 truncate text-[13px]",
+              "text-sm mt-1 truncate",
               thread.empty ? "italic text-muted-foreground/80" : "text-muted-foreground",
             )}
           >

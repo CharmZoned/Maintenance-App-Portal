@@ -40,10 +40,10 @@ export function PortalNav({
           stacked && "pr-14",
         )}
       >
-        <span className="app-icon size-5 rounded-xs text-[0.625rem] font-semibold" aria-hidden>
+        <span className="lg-micro app-icon size-5 rounded-xs" aria-hidden>
           LG
         </span>
-        <span className="truncate text-[0.9375rem] font-semibold text-foreground">{PORTAL_BRAND}</span>
+        <span className="lg-subsection truncate text-foreground">{PORTAL_BRAND}</span>
       </a>
       <nav
         aria-label="Primary"
@@ -75,7 +75,7 @@ export function PortalNav({
             >
               <span className="truncate">{item.label}</span>
               {showCount ? (
-                <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1.5 py-px text-[0.6875rem] font-medium text-on-brand">
+                <span className="lg-micro inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1.5 py-px text-on-brand">
                   {item.count}
                 </span>
               ) : null}

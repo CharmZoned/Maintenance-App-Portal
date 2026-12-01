@@ -213,7 +213,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
           <Button variant="ghost" size="icon" className="size-11 md:size-8" onClick={() => shiftMonth(-1)} aria-label="Previous month">
             <ChevronLeft className="h-4 w-4" aria-hidden />
           </Button>
-          <h2 className="min-w-[8.5rem] text-center text-[15px] font-semibold tabular-nums" aria-live="polite">
+          <h2 className="lg-section min-w-[8.5rem] text-center tabular-nums" aria-live="polite">
             {monthLabel}
           </h2>
           <Button variant="ghost" size="icon" className="size-11 md:size-8" onClick={() => shiftMonth(1)} aria-label="Next month">
@@ -245,7 +245,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Card className="overflow-hidden p-2 sm:p-4">
             <div
-              className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+              className="lg-micro grid grid-cols-7 gap-1 text-center uppercase text-muted-foreground"
               aria-hidden
             >
               {WEEKDAYS.map((d) => (
@@ -307,7 +307,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
                         <span
                           key={ev.id}
                           className={cn(
-                            "truncate rounded px-1 py-0.5 text-[10px] leading-tight",
+                            "lg-micro truncate rounded px-1 py-0.5",
                             ev.missed ? "font-medium text-warning" : "text-foreground/90",
                           )}
                           title={ev.title}
@@ -318,7 +318,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
                         </span>
                       ))}
                       {list.length > 3 && (
-                        <span className="px-1 text-[10px] text-muted-foreground">+{list.length - 3} more</span>
+                        <span className="lg-micro px-1 text-muted-foreground">+{list.length - 3} more</span>
                       )}
                     </span>
                   </button>

@@ -28,7 +28,7 @@ export class PortalErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-12 text-center">
-          <h1 className="text-xl font-semibold tracking-tight">Something went wrong</h1>
+          <h1 className="lg-title">Something went wrong</h1>
           <p className="max-w-md text-sm text-muted-foreground">
             This screen failed to load. The rest of the portal is still available — try again, or
             open another section from the menu.

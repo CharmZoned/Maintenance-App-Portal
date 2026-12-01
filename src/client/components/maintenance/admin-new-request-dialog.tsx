@@ -654,7 +654,7 @@ export function AdminNewRequestDialog({
               <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-1 flex-col">
                 <div className="flex items-start gap-3 border-b border-border px-4 py-3 md:border-0 md:px-5 md:pb-0 md:pt-5">
                   <div className="min-w-0 flex-1 space-y-1 pt-2 md:pt-0">
-                    <DialogPrimitive.Title className="text-[17px] font-semibold leading-[22px]">
+                    <DialogPrimitive.Title className="lg-section">
                       New request
                     </DialogPrimitive.Title>
                     <DialogPrimitive.Description className="text-sm leading-5 text-muted-foreground">

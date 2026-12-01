@@ -110,7 +110,7 @@ export function RequestActionsPanel(props: RequestActionsPanelProps) {
       aria-label="Actions"
       className="flex w-full shrink-0 flex-col gap-3 rounded-md border border-border bg-card p-4 md:p-5 lg:w-80"
     >
-      <h2 className="text-[17px] font-semibold leading-[22px] text-foreground">
+      <h2 className="lg-section text-foreground">
         <span className="md:hidden">More actions</span>
         <span className="hidden md:inline">Actions</span>
       </h2>
@@ -379,8 +379,8 @@ function ValueRow({
   return (
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">{label}</p>
-        <p className="break-words text-[15px] leading-[22px] text-foreground">{value}</p>
+        <p className="text-xs font-medium leading-[18px] text-muted-foreground">{label}</p>
+        <p className="text-sm break-words leading-[22px] text-foreground">{value}</p>
       </div>
       {actionLabel && onAction ? (
         <button

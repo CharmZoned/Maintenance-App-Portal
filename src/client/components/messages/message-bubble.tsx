@@ -28,7 +28,7 @@ export function MessageBubble({
       <div className="flex flex-wrap items-center gap-1.5">
         <p
           className={cn(
-            "text-[11px] font-medium",
+            "lg-micro",
             outgoing ? "text-brand-text" : "text-muted-foreground",
           )}
         >
@@ -37,7 +37,7 @@ export function MessageBubble({
         {showVisibilityLabel && visibility ? (
           <span
             className={cn(
-              "rounded-xs px-1.5 py-px text-[10px] font-medium",
+              "lg-micro rounded-xs px-1.5 py-px",
               visibility === "internal"
                 ? "bg-background text-muted-foreground shadow-edge"
                 : "bg-brand-tint text-brand-text",
@@ -48,7 +48,7 @@ export function MessageBubble({
         ) : null}
       </div>
       <p className="text-sm text-foreground whitespace-pre-wrap">{body}</p>
-      <p className="text-[11px] text-muted-foreground">{time}</p>
+      <p className="lg-micro text-muted-foreground">{time}</p>
     </div>
   );
 }

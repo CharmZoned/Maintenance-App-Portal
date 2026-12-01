@@ -74,7 +74,7 @@ export function PayRentView({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <section className="rounded-lg border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold leading-7 text-foreground">1. Choose an amount</h2>
+            <h2 className="lg-section text-foreground">1. Choose an amount</h2>
             <div role="radiogroup" aria-label="Payment amount" className="mt-4 space-y-3">
               <button
                 type="button"
@@ -167,7 +167,7 @@ export function PayRentView({
           </section>
 
           <section className="rounded-lg border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold leading-7 text-foreground">
+            <h2 className="lg-section text-foreground">
               2. Choose a payment method
             </h2>
             <div
@@ -219,7 +219,7 @@ export function PayRentView({
         </div>
 
         <section className="rounded-lg border border-border bg-card p-5 lg:self-start">
-          <h2 className="text-lg font-semibold leading-7 text-foreground">3. Review your payment</h2>
+          <h2 className="lg-section text-foreground">3. Review your payment</h2>
           <dl className="mt-5 space-y-3 text-sm">
             <ReviewRow label="Home" value={homeLabel} />
             <ReviewRow label="Payment method" value={payMethodLabel(method)} />
@@ -228,8 +228,8 @@ export function PayRentView({
           </dl>
           <div className="my-5 h-px bg-border" />
           <div className="flex items-baseline justify-between gap-3">
-            <p className="text-lg font-semibold text-foreground">Total to debit</p>
-            <p className="text-2xl font-semibold tabular-nums text-foreground">{formatUsd(total)}</p>
+            <p className="lg-section text-foreground">Total to debit</p>
+            <p className="lg-stat tabular-nums text-foreground">{formatUsd(total)}</p>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Initiation date · {formatPayDate(initiationDate)}

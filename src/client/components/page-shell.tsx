@@ -77,9 +77,9 @@ export function PageShell({
         ) : null}
         <div className="min-w-0 flex-1 leading-none">
           {titleIsPageHeading ? (
-            <h1 className="truncate text-[1.375rem] font-semibold tracking-[-0.01em]">{title}</h1>
+            <h1 className="lg-title truncate">{title}</h1>
           ) : (
-            <p className="truncate text-[1.375rem] font-semibold tracking-[-0.01em]">{title}</p>
+            <p className="lg-title truncate">{title}</p>
           )}
           {meta ? (
             <div className="mt-0.5 truncate text-sm leading-snug text-muted-foreground">{meta}</div>

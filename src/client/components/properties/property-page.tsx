@@ -88,7 +88,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
         <button
           type="button"
           onClick={() => navigate("/properties")}
-          className="inline-flex items-center gap-1.5 text-[1.375rem] font-semibold leading-tight tracking-[-0.01em] transition-colors duration-150 hover:text-muted-foreground"
+          className="lg-title inline-flex items-center gap-1.5 transition-colors duration-150 hover:text-muted-foreground"
         >
           <ArrowLeft className="size-4 text-muted-foreground" aria-hidden />
           Properties
@@ -103,8 +103,8 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-[1.375rem] font-semibold leading-tight tracking-[-0.01em]">{property.name}</h1>
-                <span className="rounded-full border bg-muted/30 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <h1 className="lg-title">{property.name}</h1>
+                <span className="lg-micro rounded-full border bg-muted/30 px-2 py-0.5 text-muted-foreground">
                   {PROPERTY_TYPE_LABELS[property.type] ?? property.type}
                 </span>
               </div>
@@ -137,7 +137,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
 
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[1.0625rem] font-semibold leading-tight">Units</h2>
+            <h2 className="lg-section">Units</h2>
             {app.canMutatePortfolio && (
               <Button size="sm" onClick={() => { setEditingUnit(undefined); setUnitDialogOpen(true); }}>
                 <Plus className="mr-1 h-4 w-4" /> New unit
@@ -160,11 +160,11 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize", STATUS_TONE[u.status])}>
+                      <span className={cn("lg-micro inline-flex items-center rounded-full border px-2 py-0.5 capitalize", STATUS_TONE[u.status])}>
                         {u.status}
                       </span>
                       {u.readiness_status !== "ready" && (
-                        <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold", READINESS_TONE[u.readiness_status])}>
+                        <span className={cn("lg-micro inline-flex items-center rounded-full border px-2 py-0.5", READINESS_TONE[u.readiness_status])}>
                           {UNIT_READINESS_LABELS[u.readiness_status] ?? u.readiness_status}
                         </span>
                       )}
@@ -187,7 +187,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
 
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[1.0625rem] font-semibold leading-tight">Maintenance requests</h2>
+            <h2 className="lg-section">Maintenance requests</h2>
             {app.canCreateWorkOrders && (
               <Button size="sm" variant="outline" onClick={() => setWoDialogOpen(true)}>
                 <Plus className="mr-1 h-4 w-4" /> New request
@@ -258,7 +258,7 @@ function SummaryCard({ label, value, tone = "default" }: { label: string; value:
   return (
     <Card className="p-4">
       <div className="stat-label">{label}</div>
-      <div className={cn("mt-1 text-xl font-semibold tabular-nums", tone === "warn" && "text-warning")}>{value}</div>
+      <div className={cn("lg-stat mt-1 tabular-nums", tone === "warn" && "text-warning")}>{value}</div>
     </Card>
   );
 }

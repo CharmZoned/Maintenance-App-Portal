@@ -30,10 +30,10 @@ export function StripeCardOverlay({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[390px] gap-5 sm:max-w-[420px]">
         <DialogHeader className="space-y-2 text-left">
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="lg-micro uppercase text-muted-foreground">
             Payments / Method details
           </p>
-          <DialogTitle className="text-2xl font-semibold leading-8">Credit / debit card</DialogTitle>
+          <DialogTitle className="lg-section">Credit / debit card</DialogTitle>
           <DialogDescription className="text-sm text-foreground">
             Test payment · {formatUsd(amount)}
           </DialogDescription>

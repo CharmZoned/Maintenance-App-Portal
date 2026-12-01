@@ -272,7 +272,7 @@ export function AssignAccountDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-[13px]">
+        <dl className="text-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md bg-muted/60 px-3 py-2.5">
           <dt className="text-muted-foreground">Email</dt>
           <dd className="min-w-0 break-words text-foreground">{user.email ?? "—"}</dd>
           <dt className="text-muted-foreground">Sign-up</dt>
@@ -311,16 +311,16 @@ export function AssignAccountDialog({
                 />
                 <span className="text-sm font-medium text-foreground">{ROLE_LABEL[r]}</span>
                 {user.intent_role === r ? (
-                  <span className="w-fit rounded-xs bg-brand-tint px-1.5 py-px text-[11px] font-medium text-brand-text">
+                  <span className="lg-micro w-fit rounded-xs bg-brand-tint px-1.5 py-px text-brand-text">
                     Their choice
                   </span>
                 ) : null}
-                <span className="text-[12px] leading-4 text-muted-foreground">{ROLE_HINT[r]}</span>
+                <span className="text-xs leading-4 text-muted-foreground">{ROLE_HINT[r]}</span>
               </label>
             ))}
           </div>
           {role === "admin" ? (
-            <p className="flex items-start gap-1.5 text-[13px] text-warning">
+            <p className="text-sm flex items-start gap-1.5 text-warning">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               Admins can see and change every record, including tenant screening data.
             </p>
@@ -358,7 +358,7 @@ export function AssignAccountDialog({
                     className="sr-only"
                   />
                   <span className="text-sm font-medium text-foreground">{title}</span>
-                  <span className="text-[12px] leading-4 text-muted-foreground">{hint}</span>
+                  <span className="text-xs leading-4 text-muted-foreground">{hint}</span>
                 </label>
               ))}
             </div>
@@ -367,11 +367,11 @@ export function AssignAccountDialog({
               <div className="space-y-1.5">
                 <Label htmlFor={`${uid}-link`}>{recordLabel}</Label>
                 {options === null ? (
-                  <p className="text-[13px] text-destructive">
+                  <p className="text-sm text-destructive">
                     The {recordLabel.toLowerCase()} list didn’t load. Close this, retry on People, or create a new record instead.
                   </p>
                 ) : options.length === 0 ? (
-                  <p className="text-[13px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     No {recordLabel.toLowerCase()} records yet. Create one from this sign-up instead.
                   </p>
                 ) : (
@@ -396,7 +396,7 @@ export function AssignAccountDialog({
                     </SelectContent>
                   </Select>
                 )}
-                <p id={`${uid}-link-hint`} className="text-[12px] text-muted-foreground">
+                <p id={`${uid}-link-hint`} className="text-xs text-muted-foreground">
                   {emailMatch && String(emailMatch.id) === linkId
                     ? "Matches the email they signed up with."
                     : "Records already linked to another login can’t be chosen."}
@@ -427,7 +427,7 @@ export function AssignAccountDialog({
                   </div>
                 ) : null}
                 {user.signup_address && role !== "maintenance" ? (
-                  <p className="text-[12px] text-muted-foreground sm:col-span-2">
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
                     Their sign-up address is saved in the record’s notes.
                   </p>
                 ) : null}
@@ -437,15 +437,15 @@ export function AssignAccountDialog({
         ) : null}
 
         {unconfirmed ? (
-          <p className="rounded-sm bg-warning-tint px-3 py-2 text-[13px] text-warning" role="status">
+          <p className="text-sm rounded-sm bg-warning-tint px-3 py-2 text-warning" role="status">
             They haven’t confirmed their email yet. Approve once they click the link we emailed.
           </p>
         ) : noUnitNote ? (
-          <p className="text-[13px] text-muted-foreground">{noUnitNote}</p>
+          <p className="text-xs text-muted-foreground">{noUnitNote}</p>
         ) : null}
 
         {error ? (
-          <p role="alert" className="flex items-start gap-1.5 rounded-sm bg-destructive-tint px-3 py-2 text-[13px] text-destructive">
+          <p role="alert" className="text-sm flex items-start gap-1.5 rounded-sm bg-destructive-tint px-3 py-2 text-destructive">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {error}
           </p>

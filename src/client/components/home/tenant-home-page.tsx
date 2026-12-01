@@ -224,7 +224,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Your space, at a glance
             </p>
-            <h2 className="text-2xl font-semibold leading-8 tracking-[-0.01em] text-foreground md:text-[2.125rem] md:leading-[2.625rem]">
+            <h2 className="lg-section text-foreground">
               Welcome home.
             </h2>
             <p className="text-sm leading-[1.375rem] text-muted-foreground">
@@ -321,7 +321,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
   }).slice(0, 2);
   return <div className="space-y-4">
     <header className="space-y-1">
-      <h2 className="text-lg font-semibold">Welcome home.</h2>
+      <h2 className="lg-section">Welcome home.</h2>
       <UpdatedAgo updatedAt={updatedAt} />
     </header>
     <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
@@ -337,7 +337,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
     <RentCard rent={rent} loading={rentLoading} onPay={() => navigate("/payments")} onLedger={() => navigate("/payments/ledger")} compact />
     <section aria-labelledby="tenant-maintenance-heading" className="rounded-lg border border-border bg-card p-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="tenant-maintenance-heading" className="text-base font-semibold">Maintenance</h2>
+        <h2 id="tenant-maintenance-heading" className="lg-section">Maintenance</h2>
         <span className="text-xs text-muted-foreground">{openCount} open</span>
       </div>
       {active.length ? <ul className="divide-y divide-border">
@@ -405,7 +405,7 @@ function PropertyCard({
           Your home
         </p>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="text-2xl font-semibold leading-8 text-foreground">{propertyName}</h3>
+          <h3 className="lg-section text-foreground">{propertyName}</h3>
           {unitLabel ? (
             <span className="inline-flex h-7 items-center rounded-sm bg-muted px-2.5 text-xs text-foreground">
               {unitLabel.startsWith("Unit") ? unitLabel : `Unit ${unitLabel}`}
@@ -448,7 +448,7 @@ function RentCard({
       aria-busy={loading || undefined}
       aria-label={loading ? "Loading rent summary" : undefined}
     >
-      <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">
+      <h3 className="lg-section text-foreground">
         Rent &amp; payments
       </h3>
       {loading ? (
@@ -458,7 +458,7 @@ function RentCard({
         </div>
       ) : (
         <>
-          <p className="mt-2 text-2xl font-semibold leading-8 text-foreground">
+          <p className="lg-stat mt-2 text-foreground">
             {summary.balanceLabel}
           </p>
           <dl className="mt-3 space-y-1">
@@ -507,7 +507,7 @@ function MaintenanceCard({
         stretch && "md:min-h-[15.375rem]",
       )}
     >
-      <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">Maintenance</h3>
+      <h3 className="lg-section text-foreground">Maintenance</h3>
       <p className="mt-2 text-sm leading-[1.375rem] text-muted-foreground">{label}</p>
       <div className={cn("mt-4", stretch && "md:mt-auto")}>
         <Button variant="brand" className="h-11 min-h-11 w-full" onClick={onRequest}>
@@ -531,7 +531,7 @@ function UpdatesCard({
 }) {
   return (
     <section className="rounded-lg border border-border bg-card px-5 py-5">
-      <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">
+      <h3 className="lg-section text-foreground">
         Your latest updates
       </h3>
       <div className="mt-4 space-y-4">
@@ -572,7 +572,7 @@ function UpdatesCard({
 function SupportCard() {
   return (
     <section className="rounded-lg border border-border bg-muted px-5 py-5">
-      <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">
+      <h3 className="lg-section text-foreground">
         A little help, when you need it.
       </h3>
       <div className="mt-4 space-y-1">

@@ -661,7 +661,7 @@ export function ReadyHome({
               className="flex h-full min-h-[124px] flex-col gap-1 rounded-lg border border-border bg-card px-4 py-5 transition-colors hover:border-ring focus-visible:border-ring md:min-h-[132px] md:px-6"
             >
               <span className="lg-body-medium text-muted-foreground">{tile.label}</span>
-              <span className="lg-display text-foreground">{tile.value}</span>
+              <span className="lg-stat text-foreground">{tile.value}</span>
               <span className="lg-caption text-muted-foreground">{tile.detail}</span>
             </a>
           </li>
@@ -729,7 +729,7 @@ export function MobileReadyHome({ model, updatedAt, navigate, onDownload, downlo
   const activity = model.activity.days.flatMap((day) => day.items);
   return <div className="space-y-3">
     <header className="space-y-1">
-      <h1 className="text-xl font-semibold leading-7">{model.greeting}</h1>
+      <h1 className="lg-title">{model.greeting}</h1>
       <p className="text-xs text-muted-foreground">{model.subtitle}</p>
       <UpdatedAgo updatedAt={updatedAt} />
     </header>
@@ -1059,7 +1059,7 @@ function RentCard({
         </div>
       ) : (
         <div className="mt-3 flex flex-col gap-3">
-          <p className="text-lg font-semibold leading-[1.625rem] text-foreground xl:text-2xl xl:leading-8">
+          <p className="lg-section text-foreground">
             {rent.headline}
           </p>
           <div className="flex flex-col gap-2">
@@ -1130,7 +1130,7 @@ function MaintenanceCard({
         </div>
       ) : (
         <div className="mt-2">
-          <p className="text-lg font-semibold leading-[1.625rem] text-foreground xl:text-2xl xl:leading-8">
+          <p className="lg-section text-foreground">
             {maintenance.countLine}
           </p>
           {maintenance.billedLine ? (

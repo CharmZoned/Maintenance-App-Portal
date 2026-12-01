@@ -265,7 +265,7 @@ export function TenantDocumentsPage() {
             Important papers, easy to find
           </p>
           {/* Display title only (not a heading) — PageShell owns the Documents heading */}
-          <p className="text-2xl font-semibold leading-8 text-foreground md:text-[34px] md:leading-[42px]">
+          <p className="lg-stat text-foreground">
             Documents
           </p>
           <p className="text-sm leading-[22px] text-muted-foreground md:hidden">
@@ -294,7 +294,7 @@ export function TenantDocumentsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
             <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
-              <h2 className="text-lg font-semibold leading-[26px] text-foreground">
+              <h2 className="lg-section text-foreground">
                 Shared with you
               </h2>
 
@@ -379,7 +379,7 @@ export function TenantDocumentsPage() {
                 !selected && "hidden lg:block",
               )}
             >
-              <h2 className="text-lg font-semibold leading-[26px] text-foreground">
+              <h2 className="lg-section text-foreground">
                 Document preview
               </h2>
 
@@ -518,8 +518,8 @@ function DocumentPreviewPanel({
 
       {/* TODO(data-gap): no in-browser document preview / e-sign integration */}
       <div className="flex min-h-[220px] flex-col items-start justify-center gap-2 rounded-lg bg-muted px-6 py-10 sm:min-h-[250px] lg:min-h-[280px]">
-        <p className="text-2xl font-semibold leading-8 text-brand-text">{kind}</p>
-        <p className="text-lg font-semibold leading-[26px] text-foreground">
+        <p className="lg-stat text-brand-text">{kind}</p>
+        <p className="lg-section text-foreground">
           Preview unavailable
         </p>
         <p className="max-w-md text-sm leading-[22px] text-muted-foreground">

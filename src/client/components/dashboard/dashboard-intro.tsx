@@ -34,7 +34,7 @@ export function DashboardIntro({
     <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="sr-only">{intro.eyebrow}</p>
-        <h1 className={mobile ? "text-xl font-semibold leading-7 break-words text-foreground" : "lg-heading break-words text-foreground"}>{intro.greeting}</h1>
+        <h1 className={mobile ? "lg-title break-words text-foreground" : "lg-title break-words text-foreground"}>{intro.greeting}</h1>
         {mobile ? <UpdatedAgo updatedAt={updatedAt} /> : <p className="lg-caption break-words text-muted-foreground">{intro.dateLine}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
