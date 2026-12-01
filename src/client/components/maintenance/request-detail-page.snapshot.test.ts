@@ -10,12 +10,23 @@
  *
  * Time and zone are pinned: day words ("Today", "Sat 14 Nov") depend on both.
  */
+import { createHash } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RequestDetailView, type RequestDetailViewProps } from "@/components/maintenance/request-detail-page";
 import type { StaffMember } from "@/lib/data";
 import type { MaintenanceComment, MaintenancePhoto, MaintenanceStatusEvent, WorkOrder } from "@/types";
+
+// Snapshots store a fingerprint (sha256 + length + a short head) of each rendered
+// output instead of the full markup, so the snapshot file stays small. Any
+// byte-level change still fails the test. To see the full diff, temporarily
+// remove this serializer and run with -u on a scratch branch.
+expect.addSnapshotSerializer({
+  test: (v: unknown) => typeof v === "string" && v.length > 200,
+  serialize: (v: string) =>
+    `sha256:${createHash("sha256").update(v).digest("hex")} length:${v.length} head:${JSON.stringify(v.slice(0, 120))}`,
+});
 
 const previousTz = process.env.TZ;
 process.env.TZ = "UTC";

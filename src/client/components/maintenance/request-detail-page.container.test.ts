@@ -11,6 +11,7 @@
  * split into request/*. React's generated ids are renumbered in order of
  * appearance (only their numbering is an implementation detail).
  */
+import { createHash } from "node:crypto";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,16 @@ import { AppContext } from "@/context";
 import { FEATURES } from "@/lib/feature-flags";
 import type { StaffMember, UserAccountRow } from "@/lib/data";
 import type { MaintenanceComment, MaintenancePhoto, MaintenanceStatusEvent, WorkOrder } from "@/types";
+
+// Snapshots store a fingerprint (sha256 + length + a short head) of each rendered
+// output instead of the full markup, so the snapshot file stays small. Any
+// byte-level change still fails the test. To see the full diff, temporarily
+// remove this serializer and run with -u on a scratch branch.
+expect.addSnapshotSerializer({
+  test: (v: unknown) => typeof v === "string" && v.length > 200,
+  serialize: (v: string) =>
+    `sha256:${createHash("sha256").update(v).digest("hex")} length:${v.length} head:${JSON.stringify(v.slice(0, 120))}`,
+});
 
 const dataCalls = vi.hoisted(() => ({
   log: [] as string[],
@@ -381,7 +392,7 @@ function step(label: string, markup: "page" | "dialog" | "none" = "none") {
     banner: bannerText(),
     ...(markup === "page" ? { page: page() } : markup === "dialog" ? { dialog: dialog() } : {}),
   };
-  expect(record).toMatchSnapshot(label);
+  expect(JSON.stringify(record, null, 1)).toMatchSnapshot(label);
 }
 
 function findButton(name: string, scope: ParentNode = document): HTMLButtonElement {

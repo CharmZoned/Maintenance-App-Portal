@@ -24,6 +24,7 @@ import type { JwtClaims } from "../emulator/jwt";
 import { buildPreMigrationWorld, type Audience, type LegacyCommentKey, type PreMigrationWorld } from "./pre-migration-world";
 
 const FIRST_W0 = "20261201120000";
+const LAST_W0 = "20261201130400"; // stop at the end of Wave 0 so later waves do not muddy the W0 checks
 
 let db: EmulatorDb;
 let legacy: PreMigrationWorld;
@@ -56,7 +57,7 @@ beforeAll(async () => {
   expect(db.pendingMigrations[0]?.file.startsWith(FIRST_W0)).toBe(true);
   legacy = await buildPreMigrationWorld(db, new AuthApi(db, () => "http://127.0.0.1"));
   countsBefore = await tableCounts(db);
-  applied = await db.applyRemaining();
+  applied = await db.applyThrough(LAST_W0);
 }, 180_000);
 
 afterAll(async () => {
@@ -66,8 +67,9 @@ afterAll(async () => {
 describe("[MIG] W0 on existing data", () => {
   test("[MIG] every W0 migration applied on top of the legacy world", () => {
     expect(applied.length).toBeGreaterThanOrEqual(12);
-    expect(applied.every((m) => m.file >= FIRST_W0)).toBe(true);
-    expect(db.pendingMigrations).toEqual([]);
+    expect(applied.every((m) => m.file >= FIRST_W0 && m.file.slice(0, 14) <= LAST_W0)).toBe(true);
+    // Only migrations from later waves remain pending.
+    expect(db.pendingMigrations.every((m) => m.file.slice(0, 14) > LAST_W0)).toBe(true);
   });
 
   test("[MIG] the legacy world covers every legacy status, priced and unpriced", async () => {
