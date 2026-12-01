@@ -124,7 +124,10 @@ const birch = property({
   occupied_count: 1,
 });
 
-function renderReady(model: ReturnType<typeof buildReadyHome>) {
+function renderReady(
+  model: ReturnType<typeof buildReadyHome>,
+  options: { layout?: "phone" | "desktop"; onReport?: () => void } = {},
+) {
   return renderToStaticMarkup(
     createElement(ReadyHome, {
       model,
@@ -132,6 +135,7 @@ function renderReady(model: ReturnType<typeof buildReadyHome>) {
       onDownload: () => undefined,
       downloadingId: null,
       onRetry: () => undefined,
+      ...options,
     }),
   );
 }
@@ -196,7 +200,7 @@ describe("landlord home copy", () => {
 });
 
 describe("buildReadyHome", () => {
-  it("ranks attention by urgency and keeps the five most urgent", () => {
+  it("ranks attention by urgency, previews the five most urgent and counts them all", () => {
     const model = buildReadyHome({
       now,
       name: "Lena",
@@ -287,6 +291,17 @@ describe("buildReadyHome", () => {
       "hold-995",
       "vacant-2",
     ]);
+    // The office document is the sixth item: off the preview, but counted.
+    expect(model.attentionTotal).toBe(6);
+    expect(model.attentionAll.map((item) => item.id)).toEqual([
+      "rent-10",
+      "rent-11",
+      "lease-4",
+      "hold-995",
+      "vacant-2",
+      "doc-7",
+    ]);
+    expect(model.attentionEmergencies).toBe(0);
     const late = model.attention[0];
     expect(late.kind).toBe("link");
     if (late.kind === "link") {
@@ -417,7 +432,9 @@ describe("LandlordHomePage states", () => {
     expect(html).toContain("Good ");
     expect(html).toContain("Lena");
     expect(html).toContain("Message Landlord Gopher");
+    expect(html).toContain("Message office");
     expect(html).not.toContain("Report an issue");
+    expect(html).not.toContain("Report issue");
   });
 
   it("does not greet the owner by a role-word email while their name loads", () => {
@@ -655,5 +672,121 @@ describe("landlord home: billed spend and urgent requests", () => {
     expect(links[0].context).toContain("On hold");
     expect(links[2]).toMatchObject({ title: "High priority · Outlet sparks", href: "/maintenance/6" });
     expect(links[2].context).toBe("#MR-001006 · Maple Court · Unit 2B · New");
+  });
+});
+
+describe("landlord home: attention count and phone layout", () => {
+  // Seven late charges: more than the five-item preview.
+  const manyLate = buildReadyHome({
+    now,
+    name: "Lena",
+    properties: [maple],
+    orders: [
+      order({ id: 7, title: "Gas smell", status: "open", priority: "urgent", created_at: "2026-11-14T08:00:00" }),
+    ],
+    charges: Array.from({ length: 7 }, (_, index) =>
+      charge({ id: 100 + index, status: "overdue", amount: 500, amount_paid: 0, due_date: "2026-11-01", unit_name: `${index + 1}A` }),
+    ),
+    leases: [],
+    units: [],
+    documents: [],
+    pending: [],
+    marketed: null,
+    inbox: [],
+    userId: "u-lena",
+  });
+
+  it("counts every attention item, not the capped preview", () => {
+    expect(manyLate.attention).toHaveLength(5);
+    expect(manyLate.attentionTotal).toBe(8);
+    expect(manyLate.attentionAll).toHaveLength(8);
+    expect(manyLate.attention[0]?.id).toBe("priority-7");
+    expect(manyLate.attentionEmergencies).toBe(1);
+  });
+
+  it("desktop shows the true total and a Show all control", () => {
+    const html = visibleText(renderReady(manyLate, { layout: "desktop" }));
+    expect(html).toContain("8 items");
+    expect(html).not.toContain("5 items");
+    expect(html).toContain("Top 5 of 8, ranked by urgency.");
+    expect(html).toContain("Show all 8");
+  });
+
+  it("phone shows the true total, Top 5 of N, compact KPIs and an in-flow action row", () => {
+    const html = visibleText(renderReady(manyLate, { layout: "phone", onReport: () => undefined }));
+    expect(html).toContain('aria-label="8 items"');
+    expect(html).toContain("Top 5 of 8 · most urgent first");
+    expect(html).toContain("Show all 8");
+    expect(html).toContain("1 emergency");
+    for (const label of ["Rent collected", "Occupancy", "Open requests", "Unread messages"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain("Report issue");
+    expect(html).toContain("Message office");
+    // No fixed action bar over the tab bar.
+    expect(html).not.toContain("fixed inset-x-0");
+    // Section order: Attention, Rent, Maintenance, Messages, Properties, Activity, Support.
+    const order = ["attention", "rent", "maintenance", "messages", "properties", "activity"].map((id) =>
+      html.indexOf(`data-section="${id}"`),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html.indexOf("A little help, when you need it.")).toBeGreaterThan(order[5]);
+    // Attention open (has items); detail sections start closed.
+    expect(html).toMatch(/data-section="attention" data-open="true"/);
+    expect(html).toMatch(/data-section="rent" data-open="false"/);
+    expect(html).toMatch(/data-section="maintenance" data-open="false"/);
+    // Closed summaries say what matters without opening.
+    expect(html).toContain(`0% collected · ${formatMoney(3500)} outstanding`);
+    expect(html).toContain("7 late");
+    expect(html).toContain("1 open · 0 on hold");
+  });
+
+  it("phone KPIs never show unknown data as zero", () => {
+    const model = buildReadyHome({
+      now,
+      name: "Lena",
+      properties: [maple],
+      orders: null,
+      charges: null,
+      leases: [],
+      units: [],
+      documents: [],
+      pending: null,
+      marketed: null,
+      inbox: null,
+    });
+    const tiles = Object.fromEntries(model.phoneKpis.map((tile) => [tile.id, tile]));
+    expect(tiles.rent).toMatchObject({ value: "—", detail: "Unavailable", href: "/rent" });
+    expect(tiles.requests).toMatchObject({ value: "—", detail: "Unavailable", href: "/maintenance" });
+    expect(tiles.messages).toMatchObject({ value: "—", detail: "Unavailable", href: "/messages" });
+    expect(tiles.occupancy).toMatchObject({ value: "100%", href: "/properties" });
+    const html = visibleText(renderReady(model, { layout: "phone" }));
+    // Zero items with failed reads is unknown, not all clear.
+    expect(html).not.toContain("All clear");
+    expect(html).toContain("Partly unavailable");
+    expect(html).toContain("Rent totals couldn't be loaded.");
+  });
+
+  it("phone previews at most three properties, with View all and the true total", () => {
+    const properties = [1, 2, 3, 4].map((id) => property({ id, name: `Home ${id}` }));
+    const model = buildReadyHome({
+      now,
+      name: "Lena",
+      properties,
+      orders: [],
+      charges: [],
+      leases: [],
+      units: [],
+      documents: [],
+      pending: [],
+      marketed: null,
+      inbox: [],
+    });
+    const html = visibleText(renderReady(model, { layout: "phone" }));
+    expect(html).toContain("Home 3");
+    expect(html).not.toContain("Home 4");
+    expect(html).toContain("View all 4");
+    expect(html).toContain('aria-label="4 items"');
   });
 });

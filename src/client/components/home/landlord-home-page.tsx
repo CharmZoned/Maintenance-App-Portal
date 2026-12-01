@@ -13,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useApp } from "@/context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import {
   LandlordDocumentRow,
@@ -24,6 +25,13 @@ import {
 } from "@/components/landlord";
 import { PageShell } from "@/components/page-shell";
 import { ErrorRetry } from "@/components/patterns";
+import {
+  CollapsibleSection,
+  ShowAllLink,
+  type SectionStatus,
+} from "@/components/patterns/collapsible-section";
+import { CompactKpiGrid, type CompactKpi } from "@/components/patterns/compact-kpi-grid";
+import { UpdatedAgo } from "@/components/patterns/updated-ago";
 import { StatusChip, type RequestStatus } from "@/components/patterns/status-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +72,13 @@ import {
  * Messages: office thread plus request conversations, read with the shared
  * inbox rule — so this card, the Messages badge and the Messages page show
  * one number.
+ *
+ * Phone (<768px, mobile home redesign): a separate stacked layout — greeting,
+ * "Updated X ago", four compact KPIs (rent collected, occupancy, open
+ * requests, unread messages), an in-flow row with Report issue / Message
+ * office (no fixed bar over the tab bar), then collapsible sections in task
+ * order. Open/closed choices are remembered under page key "landlord-home".
+ * Desktop (≥768px) renders exactly the layout it had before.
  */
 
 const LEASE_SOON_DAYS = 60;
@@ -72,6 +87,12 @@ const ATTENTION_CAP = 5;
 const MAINTENANCE_CAP = 3;
 const MESSAGE_CAP = 3;
 const ACTIVITY_CAP = 6;
+/** Phone Properties preview: at most this many rows, then "View all N". */
+const PHONE_PROPERTY_CAP = 3;
+/** localStorage page key for the phone sections' open/closed choices. */
+const HOME_PAGE_KEY = "landlord-home";
+/** Phone layout breakpoint — matches Tailwind's `md` (768px). */
+const PHONE_QUERY = "(max-width: 767px)";
 
 type AttentionTone = "warning" | "info" | "muted";
 type AttentionIcon = "alert" | "calendar" | "wrench" | "building";
@@ -112,6 +133,12 @@ export type RentCardModel = {
   unavailable: boolean;
   headline: string;
   percent: number;
+  /** Raw totals for this month (0 when unavailable — check `unavailable`). */
+  expected: number;
+  collected: number;
+  outstanding: number;
+  /** Charges past due and not fully paid. */
+  lateCount: number;
   caption: string;
   badges: { label: string; tone: ChipTone }[];
   pendingLine: string | null;
@@ -147,8 +174,19 @@ export type ActivityItemModel = {
 export type ReadyHomeModel = {
   greeting: string;
   subtitle: string;
+  /** Portfolio totals (from the property rows) for the phone Properties summary. */
+  portfolio: { properties: number; units: number; occupied: number };
   kpis: { id: string; label: string; value: string; detail: string; href: string }[];
+  /** Phone KPI tiles: rent collected, occupancy, open requests, unread messages. */
+  phoneKpis: (CompactKpi & { href: string })[];
+  /** The most urgent items, capped at ATTENTION_CAP — a preview, not the total. */
   attention: AttentionItem[];
+  /** Every ranked item (uncapped), for "Show all N". */
+  attentionAll: AttentionItem[];
+  /** TRUE number of items needing attention (before the preview cap). */
+  attentionTotal: number;
+  /** Open Emergency requests among them — kept visible when the section is closed. */
+  attentionEmergencies: number;
   attentionPartial: boolean;
   properties: PropertyCardModel[];
   rent: RentCardModel;
@@ -157,9 +195,14 @@ export type ReadyHomeModel = {
     countLine: string;
     /** "Billed: $120 this month · $120 this year"; null when the billed read failed. */
     billedLine: string | null;
+    /** True totals (rows is a preview of at most MAINTENANCE_CAP). */
+    openCount: number;
+    holdCount: number;
+    emergencyCount: number;
     rows: MaintenanceRowModel[];
   };
-  messages: { unavailable: boolean; unread: number; threads: ThreadRowModel[] };
+  /** `total` = every conversation (threads is a preview of at most MESSAGE_CAP). */
+  messages: { unavailable: boolean; unread: number; total: number; threads: ThreadRowModel[] };
   activity: { unavailable: boolean; days: { label: string; items: ActivityItemModel[] }[] };
 };
 
@@ -254,9 +297,38 @@ export function buildReadyHome(input: {
     }
   }
 
+  const rent = rentCard({
+    now: input.now,
+    charges,
+    vacant,
+    pending,
+  });
+  const messages = messageCard(input.inbox ?? null, input.userId ?? null, orders, input.now);
+  // Rank everything first, then cap the preview: the count must be the true
+  // total, never the length of the capped list.
+  const ranked = rankAttention({
+    now: input.now,
+    properties: input.properties,
+    orders,
+    charges,
+    leases,
+    units,
+    documents,
+    marketed: input.marketed,
+  });
+
   return {
     greeting: greetingTitle(input.now, input.name),
     subtitle: portfolioSubtitle("ready", { properties: input.properties.length, units: unitCount }, input.now),
+    portfolio: { properties: input.properties.length, units: unitCount, occupied },
+    phoneKpis: phoneKpis({
+      rent,
+      messages,
+      unitCount,
+      occupied,
+      openRequests: orders == null ? null : openOrders.length,
+      onHold: holdOrders.length,
+    }),
     kpis: [
       {
         id: "properties",
@@ -287,16 +359,10 @@ export function buildReadyHome(input: {
         href: "/maintenance",
       },
     ],
-    attention: rankAttention({
-      now: input.now,
-      properties: input.properties,
-      orders,
-      charges,
-      leases,
-      units,
-      documents,
-      marketed: input.marketed,
-    }),
+    attention: ranked.slice(0, ATTENTION_CAP),
+    attentionAll: ranked,
+    attentionTotal: ranked.length,
+    attentionEmergencies: ranked.filter(isEmergencyItem).length,
     attentionPartial: orders == null || charges == null || leases == null || documents == null,
     properties: input.properties.map((property) =>
       propertyCard(property, {
@@ -307,14 +373,9 @@ export function buildReadyHome(input: {
         chargesKnown: charges != null,
       }),
     ),
-    rent: rentCard({
-      now: input.now,
-      charges,
-      vacant,
-      pending,
-    }),
+    rent,
     maintenance: maintenanceCard(orders, billed, input.now),
-    messages: messageCard(input.inbox ?? null, input.userId ?? null, orders, input.now),
+    messages,
     activity:
       orders == null
         ? { unavailable: true, days: [] }
@@ -344,6 +405,8 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
   const [bundleLoading, setBundleLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  // When the home data last loaded in full, for "Updated X min ago" (phone).
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
   const propertyKey = properties.map((property) => property.id).join(",");
   const now = useMemo(() => new Date(), [propertyKey, reloadKey, portfolioLoading]);
@@ -412,6 +475,11 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         pending,
         marketed: null,
       });
+      // "Updated" means the numbers on screen are fresh. Only stamp a load in
+      // which every read succeeded; after a partial failure the last full
+      // load's time stays (or nothing shows), and each card says what failed.
+      const reads = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox];
+      if (reads.every((read) => read != null)) setLoadedAt(new Date());
       setBundleLoading(false);
     })();
     return () => {
@@ -507,6 +575,7 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         onRetry={retry}
         onReport={onReport}
         onMessage={onMessage}
+        updatedAt={loadedAt}
       />
     );
   }
@@ -517,8 +586,13 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
       width="max-w-none"
       titleIsPageHeading={false}
     >
-      <div className="pb-24 md:pb-0">{body}</div>
-      <PhoneActions onMessage={onMessage} onReport={onReport} />
+      {/*
+        Phone: the shell pads 24px; pull in to the 16px mobile gutter. There is
+        no fixed action bar any more (the actions are an in-flow row under the
+        KPIs) and the tab bar sits below the scroll pane, not over it, so the
+        shell's own bottom padding is enough — no extra pb for a bar.
+      */}
+      <div className="-mx-2 md:mx-0">{body}</div>
     </PageShell>
   );
 }
@@ -535,22 +609,27 @@ function LoadingHome({
   onReport?: () => void;
 }) {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading home" className="flex flex-col gap-6">
+    <div role="status" aria-busy="true" aria-label="Loading home" className="flex flex-col gap-4 md:gap-6">
       <span className="sr-only">Loading home</span>
       <div>
         <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} onReport={onReport} />
         {subtitle ? null : <Bone className="mt-2 h-3.5 w-60" />}
       </div>
-      <div aria-hidden className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {/* Phone skeleton matches the compact KPI tiles; desktop keeps its 132px tiles. */}
+      <div aria-hidden className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-4">
         {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="h-[124px] rounded-lg border border-border bg-card p-5 md:h-[132px]">
+          <div
+            key={index}
+            className="h-[4.75rem] rounded-lg border border-border bg-card px-3 py-2.5 md:h-[132px] md:p-5"
+          >
             <Bone className="h-3 w-20" />
-            <Bone className="mt-3 h-8 w-14" />
-            <Bone className="mt-3 h-2.5 w-28" />
+            <Bone className="mt-2 h-6 w-14 md:mt-3 md:h-8" />
+            <Bone className="mt-2 h-2.5 w-24 md:mt-3 md:w-28" />
           </div>
         ))}
       </div>
-      <div aria-hidden className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <PhoneActionRow onMessage={onMessage} onReport={onReport} />
+      <div aria-hidden className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
         <BoneCard rows={5} />
         <BoneCard rows={3} />
         <BoneCard rows={2} />
@@ -571,9 +650,10 @@ function ErrorHome({
   onMessage: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 md:gap-6">
       <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} />
-      <div className="flex justify-center py-10">
+      <PhoneActionRow onMessage={onMessage} />
+      <div className="flex justify-center py-4 md:py-10">
         <ErrorRetry
           className="w-full max-w-[32.5rem]"
           message="We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher."
@@ -608,6 +688,8 @@ function EmptyHome({
         <Button type="button" variant="brand" size="touch" className="mt-4 hidden md:inline-flex" onClick={onMessage}>
           Message Landlord Gopher
         </Button>
+        {/* Phone: the same action, in flow (there is no fixed action bar). */}
+        <PhoneActionRow className="mt-4 w-full" onMessage={onMessage} />
       </section>
     </div>
   );
@@ -621,6 +703,8 @@ export function ReadyHome({
   onRetry,
   onReport,
   onMessage,
+  updatedAt = null,
+  layout,
 }: {
   model: ReadyHomeModel;
   navigate: (to: string) => void;
@@ -629,8 +713,27 @@ export function ReadyHome({
   onRetry: () => void;
   onReport?: () => void;
   onMessage?: () => void;
+  /** Last full successful load, for "Updated X min ago" (phone). */
+  updatedAt?: Date | null;
+  /** Force a layout (tests); by default it follows the viewport (<768px = phone). */
+  layout?: "phone" | "desktop";
 }) {
+  const isPhoneViewport = useMediaQuery(PHONE_QUERY);
   const message = onMessage ?? (() => navigate(officeMessageHref()));
+  if (layout ? layout === "phone" : isPhoneViewport) {
+    return (
+      <PhoneReadyHome
+        model={model}
+        navigate={navigate}
+        onDownload={onDownload}
+        downloadingId={downloadingId}
+        onRetry={onRetry}
+        onReport={onReport}
+        onMessage={message}
+        updatedAt={updatedAt}
+      />
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       <HomeIntro greeting={model.greeting} subtitle={model.subtitle} onMessage={message} onReport={onReport} />
@@ -654,6 +757,8 @@ export function ReadyHome({
           <AttentionCard
             className="order-1 md:col-span-2 xl:order-none"
             items={model.attention}
+            all={model.attentionAll}
+            total={model.attentionTotal}
             partial={model.attentionPartial}
             navigate={navigate}
             onDownload={onDownload}
@@ -692,6 +797,56 @@ export function ReadyHome({
   );
 }
 
+/**
+ * Phone home (<768px): identity, freshness, four compact KPIs, an in-flow
+ * action row, then sections in task order — Attention, Rent, Maintenance,
+ * Messages, Properties, Recent activity, Support. Attention opens when it has
+ * items; the detail sections start closed with a summary that answers "do I
+ * need to open this?". Support is short, so it stays a plain card.
+ */
+function PhoneReadyHome({
+  model,
+  navigate,
+  onDownload,
+  downloadingId,
+  onRetry,
+  onReport,
+  onMessage,
+  updatedAt,
+}: {
+  model: ReadyHomeModel;
+  navigate: (to: string) => void;
+  onDownload: (documentId: number) => void;
+  downloadingId: number | null;
+  onRetry: () => void;
+  onReport?: () => void;
+  onMessage: () => void;
+  updatedAt: Date | null;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <LandlordPageIntro eyebrow="Your portfolio, at a glance" title={model.greeting} description={model.subtitle} />
+        <UpdatedAgo at={updatedAt} />
+      </div>
+      <CompactKpiGrid tiles={model.phoneKpis} onNavigate={navigate} label="Portfolio" />
+      <PhoneActionRow onMessage={onMessage} onReport={onReport} />
+      <PhoneAttentionSection
+        model={model}
+        navigate={navigate}
+        onDownload={onDownload}
+        downloadingId={downloadingId}
+      />
+      <PhoneRentSection rent={model.rent} navigate={navigate} onRetry={onRetry} />
+      <PhoneMaintenanceSection maintenance={model.maintenance} navigate={navigate} onRetry={onRetry} />
+      <PhoneMessagesSection messages={model.messages} navigate={navigate} onRetry={onRetry} />
+      <PhonePropertiesSection model={model} navigate={navigate} />
+      <PhoneActivitySection activity={model.activity} navigate={navigate} onRetry={onRetry} />
+      <SupportCard className="p-4" onMessage={onMessage} />
+    </div>
+  );
+}
+
 function HomeIntro({
   greeting,
   subtitle,
@@ -724,45 +879,324 @@ function HomeIntro({
   );
 }
 
-function PhoneActions({ onMessage, onReport }: { onMessage: () => void; onReport?: () => void }) {
+/**
+ * Phone actions as a normal row in the page flow (replaces the old fixed bar
+ * that sat on top of the bottom tab bar). Hidden from `md` up, where the
+ * intro carries the same actions.
+ */
+function PhoneActionRow({
+  onMessage,
+  onReport,
+  className,
+}: {
+  onMessage: () => void;
+  onReport?: () => void;
+  className?: string;
+}) {
   return (
-    <div className="fixed inset-x-0 bottom-[3.25rem] z-30 border-t border-border bg-background px-4 py-3 md:hidden">
-      <div className={cn("flex gap-2", !onReport && "block")}>
-        {onReport ? (
-          <Button type="button" variant="brand" size="touch" className="min-w-0 flex-1" onClick={onReport}>
-            Report an issue
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant={onReport ? "secondary" : "brand"}
-          size="touch"
-          className={onReport ? "min-w-0 flex-1" : "w-full"}
-          onClick={onMessage}
-        >
-          Message Landlord Gopher
+    <div className={cn("flex gap-2 md:hidden", className)}>
+      {onReport ? (
+        <Button type="button" variant="brand" size="touch" className="min-w-0 flex-1" onClick={onReport}>
+          Report issue
         </Button>
-      </div>
+      ) : null}
+      <Button
+        type="button"
+        variant={onReport ? "secondary" : "brand"}
+        size="touch"
+        className="min-w-0 flex-1"
+        onClick={onMessage}
+      >
+        Message office
+      </Button>
+    </div>
+  );
+}
+
+function PhoneAttentionSection({
+  model,
+  navigate,
+  onDownload,
+  downloadingId,
+}: {
+  model: ReadyHomeModel;
+  navigate: (to: string) => void;
+  onDownload: (documentId: number) => void;
+  downloadingId: number | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const total = model.attentionTotal;
+  const partial = model.attentionPartial;
+  const capped = total > model.attention.length;
+  const status: SectionStatus | null =
+    model.attentionEmergencies > 0
+      ? { tone: "urgent", label: `${model.attentionEmergencies} emergency` }
+      : total === 0
+        ? partial
+          ? { tone: "neutral", label: "Partly unavailable" }
+          : { tone: "success", label: "All clear" }
+        : null;
+  const summary =
+    total === 0
+      ? partial
+        ? "Some of this list couldn't be loaded."
+        : "Nothing needs you right now."
+      : capped
+        ? `Top ${model.attention.length} of ${total} · most urgent first`
+        : "Most urgent first";
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="attention"
+      title="Needs your attention"
+      count={total > 0 ? total : null}
+      status={status}
+      summary={summary}
+      defaultOpen={total > 0}
+      bodyClassName="gap-0"
+    >
+      {total === 0 ? (
+        <AttentionEmpty partial={partial} />
+      ) : (
+        <AttentionList
+          items={expanded ? model.attentionAll : model.attention}
+          navigate={navigate}
+          onDownload={onDownload}
+          downloadingId={downloadingId}
+          className="-mt-2"
+        />
+      )}
+      {capped && !expanded ? <ShowAllLink total={total} onClick={() => setExpanded(true)} /> : null}
+      {partial && total > 0 ? (
+        <p className="mt-1 lg-caption text-muted-foreground">Some of this list couldn&apos;t be loaded.</p>
+      ) : null}
+    </CollapsibleSection>
+  );
+}
+
+function PhoneRentSection({
+  rent,
+  navigate,
+  onRetry,
+}: {
+  rent: RentCardModel;
+  navigate: (to: string) => void;
+  onRetry: () => void;
+}) {
+  const summary = rent.unavailable
+    ? "Rent totals couldn't be loaded."
+    : rent.expected <= 0
+      ? "No rent charges this month"
+      : `${rent.percent}% collected · ${
+          rent.outstanding > 0 ? `${formatMoney(rent.outstanding)} outstanding` : "nothing outstanding"
+        }`;
+  const status: SectionStatus | null = rent.unavailable
+    ? { tone: "neutral", label: "Unavailable" }
+    : rent.lateCount > 0
+      ? { tone: "warning", label: `${rent.lateCount} late` }
+      : null;
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="rent"
+      title={rent.title}
+      summary={summary}
+      status={status}
+      defaultOpen={false}
+    >
+      <RentBody rent={rent} navigate={navigate} onRetry={onRetry} />
+    </CollapsibleSection>
+  );
+}
+
+function PhoneMaintenanceSection({
+  maintenance,
+  navigate,
+  onRetry,
+}: {
+  maintenance: ReadyHomeModel["maintenance"];
+  navigate: (to: string) => void;
+  onRetry: () => void;
+}) {
+  const status: SectionStatus | null = maintenance.unavailable
+    ? { tone: "neutral", label: "Unavailable" }
+    : maintenance.emergencyCount > 0
+      ? { tone: "urgent", label: `${maintenance.emergencyCount} emergency` }
+      : null;
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="maintenance"
+      title="Maintenance"
+      count={maintenance.unavailable ? null : maintenance.openCount}
+      summary={maintenance.unavailable ? "Maintenance couldn't be loaded." : maintenance.countLine}
+      status={status}
+      defaultOpen={false}
+    >
+      {maintenance.unavailable ? (
+        <UnavailableBody message="Maintenance couldn't be loaded." onRetry={onRetry} />
+      ) : (
+        <>
+          {maintenance.billedLine ? (
+            <p className="lg-body text-foreground">{maintenance.billedLine}</p>
+          ) : (
+            <p className="lg-caption text-muted-foreground">Billed amounts couldn&apos;t be loaded.</p>
+          )}
+          {maintenance.rows.length === 0 ? (
+            <p className="lg-body text-muted-foreground">No open requests.</p>
+          ) : (
+            <MaintenanceRows rows={maintenance.rows} navigate={navigate} />
+          )}
+          <ShowAllLink
+            total={maintenance.openCount}
+            label={maintenance.openCount > maintenance.rows.length ? undefined : "View all requests"}
+            href="/maintenance"
+            onNavigate={navigate}
+          />
+        </>
+      )}
+    </CollapsibleSection>
+  );
+}
+
+function PhoneMessagesSection({
+  messages,
+  navigate,
+  onRetry,
+}: {
+  messages: ReadyHomeModel["messages"];
+  navigate: (to: string) => void;
+  onRetry: () => void;
+}) {
+  const summary = messages.unavailable
+    ? "Messages couldn't be loaded."
+    : messages.total === 0
+      ? "No conversations yet"
+      : `${plural(messages.total, "conversation", "conversations")} · ${
+          messages.unread > 0 ? `${messages.unread} unread` : "all read"
+        }`;
+  const status: SectionStatus | null = messages.unavailable
+    ? { tone: "neutral", label: "Unavailable" }
+    : messages.unread > 0
+      ? { tone: "warning", label: `${messages.unread} unread` }
+      : null;
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="messages"
+      title="Messages"
+      summary={summary}
+      status={status}
+      defaultOpen={false}
+    >
+      {messages.unavailable ? (
+        <UnavailableBody message="Messages couldn't be loaded." onRetry={onRetry} />
+      ) : messages.threads.length === 0 ? (
+        <p className="lg-body text-muted-foreground">No conversations yet.</p>
+      ) : (
+        <ThreadRows threads={messages.threads} navigate={navigate} className="-mt-2" />
+      )}
+      <Button type="button" variant="secondary" size="touch" className="w-full" onClick={() => navigate("/messages")}>
+        {messages.total > messages.threads.length ? `Open all ${messages.total} conversations` : "Open messages"}
+      </Button>
+    </CollapsibleSection>
+  );
+}
+
+function PhonePropertiesSection({ model, navigate }: { model: ReadyHomeModel; navigate: (to: string) => void }) {
+  const { properties: count, units, occupied } = model.portfolio;
+  const preview = model.properties.slice(0, PHONE_PROPERTY_CAP);
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="properties"
+      title="Your properties"
+      count={count}
+      summary={`${plural(units, "unit", "units")} · ${occupied} occupied`}
+      defaultOpen={false}
+      bodyClassName="gap-0"
+    >
+      <PropertyPhoneRows properties={preview} navigate={navigate} className="-mt-2" />
+      <ShowAllLink
+        total={count}
+        label={count > preview.length ? `View all ${count}` : "View all properties"}
+        href="/properties"
+        onNavigate={navigate}
+      />
+    </CollapsibleSection>
+  );
+}
+
+function PhoneActivitySection({
+  activity,
+  navigate,
+  onRetry,
+}: {
+  activity: ReadyHomeModel["activity"];
+  navigate: (to: string) => void;
+  onRetry: () => void;
+}) {
+  const shown = activity.days.reduce((sum, day) => sum + day.items.length, 0);
+  const summary = activity.unavailable
+    ? "Recent activity couldn't be loaded."
+    : shown === 0
+      ? "Nothing new across your properties."
+      : `${plural(shown, "latest update", "latest updates")} · ${activity.days[0]?.label ?? ""}`;
+  return (
+    <CollapsibleSection
+      page={HOME_PAGE_KEY}
+      sectionId="activity"
+      title="Recent activity"
+      summary={summary}
+      status={activity.unavailable ? { tone: "neutral", label: "Unavailable" } : null}
+      defaultOpen={false}
+    >
+      {activity.unavailable ? (
+        <UnavailableBody message="Recent activity couldn't be loaded." onRetry={onRetry} />
+      ) : activity.days.length === 0 ? (
+        <p className="lg-body text-muted-foreground">Nothing new across your properties.</p>
+      ) : (
+        <ActivityDays days={activity.days} navigate={navigate} />
+      )}
+    </CollapsibleSection>
+  );
+}
+
+function UnavailableBody({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div>
+      <p className="lg-body text-muted-foreground">{message}</p>
+      <Button type="button" variant="secondary" size="touch" className="mt-3" onClick={onRetry}>
+        Retry
+      </Button>
     </div>
   );
 }
 
 function AttentionCard({
   items,
+  all,
+  total,
   partial,
   navigate,
   onDownload,
   downloadingId,
   className,
 }: {
+  /** Preview (capped). */
   items: AttentionItem[];
+  /** Every ranked item, shown after "Show all N". */
+  all: AttentionItem[];
+  /** The true total — the badge never shows the capped preview length. */
+  total: number;
   partial: boolean;
   navigate: (to: string) => void;
   onDownload: (documentId: number) => void;
   downloadingId: number | null;
   className?: string;
 }) {
-  const count = items.length;
+  const [expanded, setExpanded] = useState(false);
+  const count = total;
   return (
     <section className={cn("rounded-lg border border-border bg-card p-5 md:p-6", className)} aria-labelledby="home-attention">
       <div className="flex items-center gap-3">
@@ -770,7 +1204,11 @@ function AttentionCard({
           Needs your attention
         </h2>
         {count === 0 ? (
-          <Badge variant="success">All clear</Badge>
+          partial ? (
+            <Badge variant="neutral">Partly unavailable</Badge>
+          ) : (
+            <Badge variant="success">All clear</Badge>
+          )
         ) : (
           <Badge variant="warning">
             <span className="md:hidden">{count}</span>
@@ -780,57 +1218,100 @@ function AttentionCard({
       </div>
       {count > 0 ? (
         <p className="mt-1 hidden lg-caption text-muted-foreground md:block">
-          Ranked by urgency. Select an item to open it.
+          {total > items.length && !expanded
+            ? `Top ${items.length} of ${total}, ranked by urgency. Select an item to open it.`
+            : "Ranked by urgency. Select an item to open it."}
         </p>
       ) : null}
       {count === 0 ? (
-        <div className="mt-4 flex gap-3">
-          <IconBox tone="success">
-            <CircleCheck className="size-5" strokeWidth={2} aria-hidden />
-          </IconBox>
-          <div className="min-w-0">
-            <p className="lg-body-medium text-foreground">Nothing needs you right now.</p>
-            <p className="lg-caption text-muted-foreground">
-              Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.
-            </p>
-          </div>
-        </div>
+        <AttentionEmpty partial={partial} className="mt-4" />
       ) : (
-        <ul className="mt-2 divide-y divide-border">
-          {items.map((item) =>
-            item.kind === "document" ? (
-              <li key={item.id} className="py-3">
-                <LandlordDocumentRow
-                  className="border-0 bg-transparent p-0 shadow-none"
-                  model={item.model}
-                  onDownload={() => onDownload(item.documentId)}
-                  downloading={downloadingId === item.documentId}
-                />
-              </li>
-            ) : (
-              <li key={item.id}>
-                <a
-                  {...go(navigate, item.href)}
-                  className="flex min-h-16 items-center gap-3 py-3 transition-colors hover:bg-muted/60"
-                >
-                  <IconBox tone={item.tone}>
-                    <AttentionGlyph name={item.icon} />
-                  </IconBox>
-                  <span className="min-w-0 flex-1">
-                    <span className="block lg-body-medium text-foreground">{item.title}</span>
-                    <span className="block lg-caption text-muted-foreground">{item.context}</span>
-                  </span>
-                  <ChevronRight className="size-5 shrink-0 text-foreground" strokeWidth={2} aria-hidden />
-                </a>
-              </li>
-            ),
-          )}
-        </ul>
+        <AttentionList
+          items={expanded ? all : items}
+          navigate={navigate}
+          onDownload={onDownload}
+          downloadingId={downloadingId}
+          className="mt-2"
+        />
       )}
+      {total > items.length && !expanded ? (
+        <ShowAllLink total={total} onClick={() => setExpanded(true)} />
+      ) : null}
       {partial ? (
         <p className="mt-3 lg-caption text-muted-foreground">Some of this list couldn&apos;t be loaded.</p>
       ) : null}
     </section>
+  );
+}
+
+/** Zero attention items. With a failed read that is unknown, not all clear. */
+function AttentionEmpty({ partial, className }: { partial: boolean; className?: string }) {
+  if (partial) {
+    return (
+      <p className={cn("lg-body text-muted-foreground", className)}>
+        Nothing to show from what loaded. Part of this list couldn&apos;t be checked.
+      </p>
+    );
+  }
+  return (
+    <div className={cn("flex gap-3", className)}>
+      <IconBox tone="success">
+        <CircleCheck className="size-5" strokeWidth={2} aria-hidden />
+      </IconBox>
+      <div className="min-w-0">
+        <p className="lg-body-medium text-foreground">Nothing needs you right now.</p>
+        <p className="lg-caption text-muted-foreground">
+          Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AttentionList({
+  items,
+  navigate,
+  onDownload,
+  downloadingId,
+  className,
+}: {
+  items: AttentionItem[];
+  navigate: (to: string) => void;
+  onDownload: (documentId: number) => void;
+  downloadingId: number | null;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("divide-y divide-border", className)}>
+      {items.map((item) =>
+        item.kind === "document" ? (
+          <li key={item.id} className="py-3">
+            <LandlordDocumentRow
+              className="border-0 bg-transparent p-0 shadow-none"
+              model={item.model}
+              onDownload={() => onDownload(item.documentId)}
+              downloading={downloadingId === item.documentId}
+            />
+          </li>
+        ) : (
+          <li key={item.id}>
+            <a
+              {...go(navigate, item.href)}
+              className="flex min-h-16 items-center gap-3 py-3 transition-colors hover:bg-muted/60"
+            >
+              <IconBox tone={item.tone}>
+                <AttentionGlyph name={item.icon} />
+              </IconBox>
+              <span className="min-w-0 flex-1">
+                <span className="block lg-body-medium text-foreground">{item.title}</span>
+                <span className="block lg-caption text-muted-foreground">{item.context}</span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-foreground" strokeWidth={2} aria-hidden />
+            </a>
+          </li>
+        ),
+      )}
+    </ul>
   );
 }
 
@@ -855,22 +1336,7 @@ function PropertiesSection({
             <span className="hidden xl:inline">View all properties</span>
           </Button>
         </div>
-        <ul className="mt-1 divide-y divide-border md:hidden">
-          {properties.map((property) => (
-            <li key={property.id}>
-              <a {...go(navigate, property.href)} className="flex min-h-16 items-center gap-3 py-3">
-                <IconBox tone="muted">
-                  <Building2 className="size-5" strokeWidth={2} aria-hidden />
-                </IconBox>
-                <span className="min-w-0 flex-1">
-                  <span className="block lg-body-medium text-foreground">{property.name}</span>
-                  <span className="block lg-caption text-muted-foreground">{property.phoneMeta}</span>
-                </span>
-                <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
-              </a>
-            </li>
-          ))}
-        </ul>
+        <PropertyPhoneRows properties={properties} navigate={navigate} className="mt-1 md:hidden" />
         <ul className="mt-4 hidden gap-4 md:grid md:grid-cols-2">
           {properties.map((property) => (
             <li key={property.id} className="min-w-0">
@@ -908,6 +1374,35 @@ function PropertiesSection({
   );
 }
 
+function PropertyPhoneRows({
+  properties,
+  navigate,
+  className,
+}: {
+  properties: PropertyCardModel[];
+  navigate: (to: string) => void;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("divide-y divide-border", className)}>
+      {properties.map((property) => (
+        <li key={property.id}>
+          <a {...go(navigate, property.href)} className="flex min-h-16 items-center gap-3 py-3">
+            <IconBox tone="muted">
+              <Building2 className="size-5" strokeWidth={2} aria-hidden />
+            </IconBox>
+            <span className="min-w-0 flex-1">
+              <span className="block lg-body-medium text-foreground">{property.name}</span>
+              <span className="block lg-caption text-muted-foreground">{property.phoneMeta}</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function RentCard({
   rent,
   onRetry,
@@ -924,53 +1419,70 @@ function RentCard({
       <h2 id="home-rent" className="lg-section text-foreground">
         {rent.title}
       </h2>
-      {rent.unavailable ? (
-        <div className="mt-3">
-          <p className="lg-body text-muted-foreground">Rent totals couldn&apos;t be loaded.</p>
-          <Button type="button" variant="secondary" size="touch" className="mt-3" onClick={onRetry}>
-            Retry
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-3 flex flex-col gap-3">
-          <p className="text-lg font-semibold leading-[1.625rem] text-foreground xl:text-2xl xl:leading-8">
-            {rent.headline}
-          </p>
-          <div className="flex flex-col gap-2">
-            <p className="lg-body-medium text-foreground">{rent.percent}% collected</p>
-            <div
-              className="h-2 overflow-hidden rounded-xs bg-muted"
-              role="progressbar"
-              aria-valuenow={rent.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Rent collected"
-            >
-              <div className="h-full rounded-xs bg-success-solid" style={{ width: `${rent.percent}%` }} />
-            </div>
-            {rent.caption ? <p className="lg-caption text-muted-foreground">{rent.caption}</p> : null}
-          </div>
-          {rent.badges.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {rent.badges.map((badge) => (
-                <Badge key={badge.label} variant={badge.tone === "neutral" ? "neutral" : badge.tone}>
-                  {badge.label}
-                </Badge>
-              ))}
-            </div>
-          ) : null}
-          {rent.pendingLine ? (
-            <p className="flex items-center gap-2 lg-body text-foreground">
-              <DollarSign className="size-4 shrink-0" strokeWidth={2} aria-hidden />
-              {rent.pendingLine}
-            </p>
-          ) : null}
-          <Button type="button" variant="secondary" size="touch" className="w-full" onClick={() => navigate("/rent")}>
-            View rent roll
-          </Button>
-        </div>
-      )}
+      <RentBody rent={rent} onRetry={onRetry} navigate={navigate} className="mt-3" />
     </section>
+  );
+}
+
+function RentBody({
+  rent,
+  onRetry,
+  navigate,
+  className,
+}: {
+  rent: RentCardModel;
+  onRetry: () => void;
+  navigate: (to: string) => void;
+  className?: string;
+}) {
+  if (rent.unavailable) {
+    return (
+      <div className={className}>
+        <p className="lg-body text-muted-foreground">Rent totals couldn&apos;t be loaded.</p>
+        <Button type="button" variant="secondary" size="touch" className="mt-3" onClick={onRetry}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <p className="text-lg font-semibold leading-[1.625rem] text-foreground xl:text-2xl xl:leading-8">
+        {rent.headline}
+      </p>
+      <div className="flex flex-col gap-2">
+        <p className="lg-body-medium text-foreground">{rent.percent}% collected</p>
+        <div
+          className="h-2 overflow-hidden rounded-xs bg-muted"
+          role="progressbar"
+          aria-valuenow={rent.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Rent collected"
+        >
+          <div className="h-full rounded-xs bg-success-solid" style={{ width: `${rent.percent}%` }} />
+        </div>
+        {rent.caption ? <p className="lg-caption text-muted-foreground">{rent.caption}</p> : null}
+      </div>
+      {rent.badges.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {rent.badges.map((badge) => (
+            <Badge key={badge.label} variant={badge.tone === "neutral" ? "neutral" : badge.tone}>
+              {badge.label}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {rent.pendingLine ? (
+        <p className="flex items-center gap-2 lg-body text-foreground">
+          <DollarSign className="size-4 shrink-0" strokeWidth={2} aria-hidden />
+          {rent.pendingLine}
+        </p>
+      ) : null}
+      <Button type="button" variant="secondary" size="touch" className="w-full" onClick={() => navigate("/rent")}>
+        View rent roll
+      </Button>
+    </div>
   );
 }
 
@@ -1015,23 +1527,37 @@ function MaintenanceCard({
           {maintenance.rows.length === 0 ? (
             <p className="mt-4 lg-body text-muted-foreground">No open requests.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
-              {maintenance.rows.map((row) => (
-                <li key={row.id}>
-                  <a {...go(navigate, row.href)} className="flex items-center gap-3 py-3 hover:bg-muted/60">
-                    <span className="min-w-0 flex-1">
-                      <span className="block lg-body-medium text-foreground">{row.title}</span>
-                      <StatusChip className="mt-1" status={row.status} nextStep={row.nextStep} />
-                    </span>
-                    <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <MaintenanceRows rows={maintenance.rows} navigate={navigate} className="mt-3" />
           )}
         </div>
       )}
     </section>
+  );
+}
+
+function MaintenanceRows({
+  rows,
+  navigate,
+  className,
+}: {
+  rows: MaintenanceRowModel[];
+  navigate: (to: string) => void;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("divide-y divide-border", className)}>
+      {rows.map((row) => (
+        <li key={row.id}>
+          <a {...go(navigate, row.href)} className="flex items-center gap-3 py-3 hover:bg-muted/60">
+            <span className="min-w-0 flex-1">
+              <span className="block lg-body-medium text-foreground">{row.title}</span>
+              <StatusChip className="mt-1" status={row.status} nextStep={row.nextStep} />
+            </span>
+            <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1068,36 +1594,50 @@ function MessagesCard({
       ) : messages.threads.length === 0 ? (
         <p className="mt-3 lg-body text-muted-foreground">No conversations yet.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-border">
-          {messages.threads.map((thread) => (
-            <li key={thread.id}>
-              <a {...go(navigate, thread.href)} className="flex min-h-14 items-center gap-3 py-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-foreground">
-                  {thread.icon === "user" ? (
-                    <User className="size-5" strokeWidth={2} aria-hidden />
-                  ) : (
-                    <Wrench className="size-5" strokeWidth={2} aria-hidden />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className={cn("min-w-0 flex-1 truncate text-foreground", thread.unread ? "lg-body-medium" : "lg-body")}>
-                      {thread.name}
-                    </span>
-                    <span className="shrink-0 lg-caption text-muted-foreground">{thread.time}</span>
-                  </span>
-                  <span className="block truncate lg-caption text-muted-foreground">{thread.preview}</span>
-                </span>
-                {thread.unread ? <span className="size-2.5 shrink-0 rounded-full bg-foreground" aria-label="Unread" /> : null}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <ThreadRows threads={messages.threads} navigate={navigate} className="mt-2" />
       )}
       <Button type="button" variant="secondary" size="touch" className="mt-3 w-full" onClick={() => navigate("/messages")}>
         Open messages
       </Button>
     </section>
+  );
+}
+
+function ThreadRows({
+  threads,
+  navigate,
+  className,
+}: {
+  threads: ThreadRowModel[];
+  navigate: (to: string) => void;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("divide-y divide-border", className)}>
+      {threads.map((thread) => (
+        <li key={thread.id}>
+          <a {...go(navigate, thread.href)} className="flex min-h-14 items-center gap-3 py-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-foreground">
+              {thread.icon === "user" ? (
+                <User className="size-5" strokeWidth={2} aria-hidden />
+              ) : (
+                <Wrench className="size-5" strokeWidth={2} aria-hidden />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className={cn("min-w-0 flex-1 truncate text-foreground", thread.unread ? "lg-body-medium" : "lg-body")}>
+                  {thread.name}
+                </span>
+                <span className="shrink-0 lg-caption text-muted-foreground">{thread.time}</span>
+              </span>
+              <span className="block truncate lg-caption text-muted-foreground">{thread.preview}</span>
+            </span>
+            {thread.unread ? <span className="size-2.5 shrink-0 rounded-full bg-foreground" aria-label="Unread" /> : null}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1127,41 +1667,55 @@ function ActivityCard({
       ) : activity.days.length === 0 ? (
         <p className="mt-3 lg-body text-muted-foreground">Nothing new across your properties.</p>
       ) : (
-        <div className="mt-3 flex flex-col gap-4">
-          {activity.days.map((day) => (
-            <div key={day.label}>
-              <LandlordScopeHeading label={day.label} />
-              <ul>
-                {day.items.map((item) => {
-                  const body = (
-                    <>
-                      <IconBox tone="muted" size="sm">
-                        <ActivityGlyph name={item.icon} />
-                      </IconBox>
-                      <span className="min-w-0 flex-1">
-                        <span className="block lg-body text-foreground">{item.event}</span>
-                        <span className="block lg-caption text-muted-foreground">{item.meta}</span>
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={item.id} className="py-2">
-                      {item.href ? (
-                        <a {...go(navigate, item.href)} className="flex items-start gap-3">
-                          {body}
-                        </a>
-                      ) : (
-                        <div className="flex items-start gap-3">{body}</div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
+        <ActivityDays days={activity.days} navigate={navigate} className="mt-3" />
       )}
     </section>
+  );
+}
+
+function ActivityDays({
+  days,
+  navigate,
+  className,
+}: {
+  days: ReadyHomeModel["activity"]["days"];
+  navigate: (to: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-4", className)}>
+      {days.map((day) => (
+        <div key={day.label}>
+          <LandlordScopeHeading label={day.label} />
+          <ul>
+            {day.items.map((item) => {
+              const body = (
+                <>
+                  <IconBox tone="muted" size="sm">
+                    <ActivityGlyph name={item.icon} />
+                  </IconBox>
+                  <span className="min-w-0 flex-1">
+                    <span className="block lg-body text-foreground">{item.event}</span>
+                    <span className="block lg-caption text-muted-foreground">{item.meta}</span>
+                  </span>
+                </>
+              );
+              return (
+                <li key={item.id} className="py-2">
+                  {item.href ? (
+                    <a {...go(navigate, item.href)} className="flex items-start gap-3">
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="flex items-start gap-3">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -1385,7 +1939,68 @@ function rankAttention(input: {
     });
   }
 
-  return items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, ATTENTION_CAP);
+  // Uncapped: the caller shows the first ATTENTION_CAP and counts them all.
+  return items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+}
+
+/** An open Emergency request in the attention list (see `urgentAttention`). */
+function isEmergencyItem(item: AttentionItem): boolean {
+  return item.kind === "link" && item.id.startsWith("priority-") && item.title.startsWith("Emergency ·");
+}
+
+/**
+ * Phone KPI tiles. Every tile links to the page its desktop counterpart (or
+ * nav tab) opens. Unknown data reads "—" with "Unavailable", never 0.
+ */
+function phoneKpis(input: {
+  rent: RentCardModel;
+  messages: ReadyHomeModel["messages"];
+  unitCount: number;
+  occupied: number;
+  openRequests: number | null;
+  onHold: number;
+}): ReadyHomeModel["phoneKpis"] {
+  const { rent, messages } = input;
+  const rentTile: ReadyHomeModel["phoneKpis"][number] = rent.unavailable
+    ? { id: "rent", label: "Rent collected", value: "—", detail: "Unavailable", tone: "neutral", href: "/rent" }
+    : rent.expected <= 0
+      ? { id: "rent", label: "Rent collected", value: "—", detail: "No rent due this month", tone: "neutral", href: "/rent" }
+      : {
+          id: "rent",
+          label: "Rent collected",
+          value: `${rent.percent}%`,
+          detail: rent.outstanding > 0 ? `${formatMoney(rent.outstanding)} outstanding` : "All collected",
+          tone: rent.lateCount > 0 ? "warning" : rent.outstanding > 0 ? "default" : "success",
+          href: "/rent",
+        };
+  return [
+    rentTile,
+    {
+      id: "occupancy",
+      label: "Occupancy",
+      value: input.unitCount === 0 ? "—" : `${Math.round((input.occupied / input.unitCount) * 100)}%`,
+      detail: input.unitCount === 0 ? "No units yet" : `${input.occupied} of ${input.unitCount} occupied`,
+      href: "/properties",
+    },
+    input.openRequests == null
+      ? { id: "requests", label: "Open requests", value: "—", detail: "Unavailable", tone: "neutral", href: "/maintenance" }
+      : {
+          id: "requests",
+          label: "Open requests",
+          value: String(input.openRequests),
+          detail: input.onHold ? `${input.onHold} on hold` : "None on hold",
+          href: "/maintenance",
+        },
+    messages.unavailable
+      ? { id: "messages", label: "Unread messages", value: "—", detail: "Unavailable", tone: "neutral", href: "/messages" }
+      : {
+          id: "messages",
+          label: "Unread messages",
+          value: String(messages.unread),
+          detail: messages.total === 0 ? "No conversations yet" : plural(messages.total, "conversation", "conversations"),
+          href: "/messages",
+        },
+  ];
 }
 
 /**
@@ -1514,6 +2129,10 @@ function rentCard(input: {
       unavailable: true,
       headline: "",
       percent: 0,
+      expected: 0,
+      collected: 0,
+      outstanding: 0,
+      lateCount: 0,
       caption: "",
       badges: [],
       pendingLine: null,
@@ -1551,6 +2170,10 @@ function rentCard(input: {
     unavailable: false,
     headline,
     percent,
+    expected,
+    collected,
+    outstanding,
+    lateCount: lateCharges.length,
     caption,
     badges,
     pendingLine: pendingLine(input.pending),
@@ -1574,7 +2197,15 @@ function maintenanceCard(
   now: Date,
 ): ReadyHomeModel["maintenance"] {
   if (orders == null) {
-    return { unavailable: true, countLine: "", billedLine: null, rows: [] };
+    return {
+      unavailable: true,
+      countLine: "",
+      billedLine: null,
+      openCount: 0,
+      holdCount: 0,
+      emergencyCount: 0,
+      rows: [],
+    };
   }
   const open = orders.filter(isOpenRequest);
   const hold = open.filter((order) => order.status === "on_hold").length;
@@ -1582,6 +2213,9 @@ function maintenanceCard(
     unavailable: false,
     countLine: `${open.length} open · ${hold} on hold`,
     billedLine: billed == null ? null : billedSpendText(billedSpend(billed, now)).line,
+    openCount: open.length,
+    holdCount: hold,
+    emergencyCount: open.filter((order) => order.priority === "urgent").length,
     rows: open
       .slice()
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -1602,7 +2236,7 @@ function messageCard(
   orders: WorkOrder[] | null,
   now: Date,
 ): ReadyHomeModel["messages"] {
-  if (inbox == null) return { unavailable: true, unread: 0, threads: [] };
+  if (inbox == null) return { unavailable: true, unread: 0, total: 0, threads: [] };
   // Pass orders so request rows use workOrderThreadTitle (MR-… · title), matching Messages.
   const threads = portalInboxThreads({
     viewer: { role: "landlord", userId },
@@ -1613,6 +2247,7 @@ function messageCard(
     unavailable: false,
     // The shared count: the same number as the Messages badge and page.
     unread: countUnreadConversations(inbox),
+    total: threads.length,
     threads: threads.slice(0, MESSAGE_CAP).map((thread) => ({
       id: thread.id,
       name: thread.title,

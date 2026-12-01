@@ -20,8 +20,8 @@ describe("mobile home shared patterns", () => {
           status: { tone: "urgent", label: "2 emergency" },
           action: createElement("a", { href: "/x" }, "View all"),
           defaultOpen: false,
+          children: createElement("p", null, "Body"),
         },
-        createElement("p", null, "Body"),
       ),
     );
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="[^"]+"/);
@@ -36,8 +36,14 @@ describe("mobile home shared patterns", () => {
     const html = renderToStaticMarkup(
       createElement(
         CollapsibleSection,
-        { page: "test", sectionId: "rent", title: "Rent", defaultOpen: false, collapsible: false },
-        createElement("p", null, "Body"),
+        {
+          page: "test",
+          sectionId: "rent",
+          title: "Rent",
+          defaultOpen: false,
+          collapsible: false,
+          children: createElement("p", null, "Body"),
+        },
       ),
     );
     expect(html).not.toContain("<button");
