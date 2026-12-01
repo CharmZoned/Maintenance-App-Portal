@@ -913,7 +913,7 @@ function CompleteSheet({
               onChange={(e) => setNotes(e.target.value)}
             />
             <p className="text-xs leading-4 text-muted-foreground">
-              Shown to the tenant and the property owner. Leave prices out: put them in the final cost below.
+              Shown to everyone on this request. Leave prices out: put them in the final cost below.
             </p>
             {looksLikeMoney(notes) ? <Note tone="warning">These notes look like they include a price.</Note> : null}
           </div>
