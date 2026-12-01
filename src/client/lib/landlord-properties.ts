@@ -10,11 +10,12 @@ import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } f
 
 /**
  * View models for the landlord properties list and property page
- * (Figma LP / LPD). The rent-roll tab is omitted on purpose.
+ * (Figma LP / LPD). Rent tab + portfolio rent roll / payment history live
+ * in landlord-rent.ts (read-only charges + payments).
  *
- * Copy that needs a field we do not store (payment method, verification,
- * manager phone, common areas, direct tenant threads) is left out rather
- * than filled with the sample frame's names.
+ * Copy that needs a field we do not store (manager phone, common areas,
+ * direct tenant threads) is left out rather than filled with the sample
+ * frame's names.
  */
 
 const MONTHS = [
@@ -38,7 +39,7 @@ const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 /** Leases ending inside this window show on "Needs your attention". */
 export const LEASE_ENDING_WITHIN_DAYS = 45;
 
-export const PROPERTY_TABS = ["overview", "units", "requests", "messages", "documents"] as const;
+export const PROPERTY_TABS = ["overview", "units", "rent", "requests", "messages", "documents"] as const;
 export type PropertyTab = (typeof PROPERTY_TABS)[number];
 
 export const RENT_FILTERS = [
@@ -286,6 +287,7 @@ export function buildPropertyDetailModel(input: DetailInput): PropertyDetailMode
   const tabs: PropertyDetailModel["tabs"] = [
     { id: "overview", label: "Overview" },
     { id: "units", label: units.length ? `Units · ${units.length}` : "Units" },
+    { id: "rent", label: "Rent" },
     { id: "requests", label: openOrders.length ? `Requests · ${openOrders.length}` : "Requests" },
     { id: "messages", label: unread ? `Messages · ${unread}` : threads.length ? `Messages · ${threads.length}` : "Messages" },
     {

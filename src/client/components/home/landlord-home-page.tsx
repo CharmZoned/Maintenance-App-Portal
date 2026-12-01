@@ -57,8 +57,6 @@ import {
  * Read-only. Portfolio edits stay on the staff shell. Shared patterns are
  * imported, not restyled: intro, property heading, day labels, document rows.
  *
- * TODO(data-gap): no landlord rent-roll route, so the rent card states the
- * totals and does not link to a page this portal will bounce away from.
  * TODO(data-gap): no support-contact record and no property photo column.
  * TODO(data-gap): no document-share event for this read-only role, so the
  * success banner (document shared) has nothing live to show.
@@ -660,7 +658,7 @@ export function ReadyHome({
           />
         </div>
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-6">
-          <RentCard className="order-2 xl:order-none" rent={model.rent} onRetry={onRetry} />
+          <RentCard className="order-2 xl:order-none" rent={model.rent} onRetry={onRetry} navigate={navigate} />
           <MaintenanceCard
             className="order-4 md:order-3 xl:order-none"
             maintenance={model.maintenance}
@@ -876,7 +874,17 @@ function PropertiesSection({
   );
 }
 
-function RentCard({ rent, onRetry, className }: { rent: RentCardModel; onRetry: () => void; className?: string }) {
+function RentCard({
+  rent,
+  onRetry,
+  navigate,
+  className,
+}: {
+  rent: RentCardModel;
+  onRetry: () => void;
+  navigate: (to: string) => void;
+  className?: string;
+}) {
   return (
     <section className={cn("rounded-lg border border-border bg-card p-5 md:p-6", className)} aria-labelledby="home-rent">
       <h2 id="home-rent" className="lg-section text-foreground">
@@ -923,7 +931,9 @@ function RentCard({ rent, onRetry, className }: { rent: RentCardModel; onRetry: 
               {rent.pendingLine}
             </p>
           ) : null}
-          <p className="lg-caption text-muted-foreground">The rent roll isn&apos;t in this portal yet.</p>
+          <Button type="button" variant="secondary" size="touch" className="w-full" onClick={() => navigate("/rent")}>
+            View rent roll
+          </Button>
         </div>
       )}
     </section>

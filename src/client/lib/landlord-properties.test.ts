@@ -101,13 +101,13 @@ function order(patch: Partial<WorkOrder> = {}): WorkOrder {
 }
 
 describe("landlord properties view model", () => {
-  it("describes the portfolio and keeps the rent roll tab out", () => {
+  it("describes the portfolio and includes the rent tab", () => {
     expect(portfolioDescription({ properties: 2, units: 3, occupied: 2 })).toBe(
       "2 properties · 3 units · 67% occupied. Open a property to see its units, rent, requests, messages and documents.",
     );
     expect(portfolioDescription({ properties: 0, units: 0, occupied: 0 })).toBe("0 properties");
     expect(showingPropertiesLabel(1, 2)).toBe("Showing 1 of 2 properties");
-    expect(PROPERTY_TABS).toEqual(["overview", "units", "requests", "messages", "documents"]);
+    expect(PROPERTY_TABS).toEqual(["overview", "units", "rent", "requests", "messages", "documents"]);
   });
 
   it("builds a late property card and filters it", () => {
@@ -211,7 +211,7 @@ describe("landlord properties view model", () => {
     expect(model.units[0]?.leaseLine).toBeNull();
   });
 
-  it("summarises one property without a rent roll", () => {
+  it("summarises one property with a rent tab", () => {
     const lease: Lease = {
       id: 7,
       unit_id: 11,
@@ -268,7 +268,7 @@ describe("landlord properties view model", () => {
     });
 
     expect(model.tabs.map((tab) => tab.id)).toEqual([...PROPERTY_TABS]);
-    expect(model.tabs.some((tab) => tab.label.toLowerCase().includes("rent roll"))).toBe(false);
+    expect(model.tabs.some((tab) => tab.id === "rent")).toBe(true);
     expect(model.kpis.map((kpi) => kpi.label)).toEqual(["Units", "Occupied", "Collected · NOV", "Open requests"]);
     expect(model.rent.title).toBe("Rent · November");
     expect(model.rent.headline).toContain("collected");

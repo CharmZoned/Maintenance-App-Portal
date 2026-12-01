@@ -14,6 +14,12 @@ describe("parseRoute", () => {
     expect(parseRoute("/payments/other")).toEqual({ name: "not-found" });
   });
 
+  it("maps landlord rent history", () => {
+    expect(parseRoute("/rent")).toEqual({ name: "rent" });
+    expect(parseRoute("/rent/history/5")).toEqual({ name: "rent-history", tenantId: 5 });
+    expect(parseRoute("/rent/history/x")).toEqual({ name: "not-found" });
+  });
+
   it("maps the admin website listings route", () => {
     expect(parseRoute("/listings")).toEqual({ name: "listings" });
     expect(parseRoute("/listings/3")).toEqual({ name: "not-found" });

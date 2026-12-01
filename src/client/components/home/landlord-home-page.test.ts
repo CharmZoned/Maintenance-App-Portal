@@ -349,7 +349,7 @@ describe("buildReadyHome", () => {
     expect(html).toContain("Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.");
     expect(html).toContain("All clear");
     expect(html).toContain("No payments awaiting verification");
-    expect(html).toContain("The rent roll isn't in this portal yet.");
+    expect(html).toContain("View rent roll");
     expect(html).toContain("Office phone:");
     expect(html).toContain("To be confirmed");
     expect(html).not.toContain("Document shared");
