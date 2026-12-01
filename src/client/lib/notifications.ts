@@ -142,12 +142,24 @@ function messageItem(
       const yours = request?.submitted_by_tenant_id != null && request.submitted_by_tenant_id === viewer.tenantId;
       const onIt = yours ? `your request ${title}` : `the request ${title} for your home`;
       const who =
-        author === "admin" ? "Landlord Gopher" : author === "maintenance" ? "Your technician" : "Someone in your home";
+        author === "admin"
+          ? "Landlord Gopher"
+          : author === "maintenance"
+            ? "Your technician"
+            : author === "landlord"
+              ? "The owner"
+              : "Someone in your home";
       return { ...base, sentence: `${who} replied on ${onIt}` };
     }
     case "maintenance": {
       const who =
-        author === "admin" ? "Landlord Gopher" : author === "tenant" ? "The tenant" : "Another technician";
+        author === "admin"
+          ? "Landlord Gopher"
+          : author === "tenant"
+            ? "The tenant"
+            : author === "landlord"
+              ? "The owner"
+              : "Another technician";
       const mine = request?.assigned_staff_id != null && request.assigned_staff_id === viewer.staffId;
       return { ...base, sentence: `${who} wrote on ${mine ? "your job " : ""}${title}` };
     }
@@ -164,7 +176,14 @@ function messageItem(
       return { ...base, sentence: `${who} wrote on ${title}` };
     }
     default: {
-      const who = author === "tenant" ? "The tenant" : author === "maintenance" ? "The technician" : "Someone";
+      const who =
+        author === "tenant"
+          ? "The tenant"
+          : author === "maintenance"
+            ? "The technician"
+            : author === "landlord"
+              ? "The owner"
+              : "Someone";
       return { ...base, sentence: `${who} wrote on ${title}` };
     }
   }
