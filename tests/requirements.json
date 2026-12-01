@@ -8,7 +8,8 @@
     { "id": "R6", "title": "Notifications", "summary": "Email and push notifications, and messaging. Deferred — nothing built yet." },
     { "id": "R7", "title": "Permissions", "summary": "Nothing is readable without logging in, and each role sees only its own slice of the data." },
     { "id": "R8", "title": "Admin web portal", "summary": "Dashboard, user management, rental applications, vendors and settings — limited to the right people." },
-    { "id": "R9", "title": "Verifying Zelle payments", "summary": "A tenant-reported Zelle payment waits for the office; only an admin can confirm it, which records the payment against the rent charge." }
+    { "id": "R9", "title": "Verifying Zelle payments", "summary": "A tenant-reported Zelle payment waits for the office; only an admin can confirm it, which records the payment against the rent charge." },
+    { "id": "W0", "title": "Wave 0 hardening", "summary": "Photo files are uploader-bound, trades are office-set, workers cannot edit protected or completed requests, deletes keep an audit copy, landlords see property-level requests, internal notes follow one worker, and a payment is recorded once." }
   ],
   "workflows": [
     {
