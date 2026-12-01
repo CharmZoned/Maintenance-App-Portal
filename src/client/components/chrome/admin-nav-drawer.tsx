@@ -33,7 +33,7 @@ export function AdminNavDrawer({
             event.preventDefault();
             onCloseFocus?.();
           }}
-          className="lg-admin fixed inset-y-0 left-0 z-50 flex w-80 max-w-[calc(100vw-2.5rem)] transition-transform duration-200 ease-out starting:-translate-x-full motion-reduce:transition-none"
+          className="lg-admin fixed bottom-0 left-0 top-[var(--staging-ribbon-offset,0px)] z-50 flex w-80 max-w-[calc(100vw-2.5rem)] transition-transform duration-200 ease-out starting:-translate-x-full motion-reduce:transition-none"
         >
           <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
           {/* First in the DOM so it takes focus on open; drawn over the top-right corner. */}

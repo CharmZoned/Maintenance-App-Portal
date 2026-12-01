@@ -15,6 +15,14 @@ export type ShellChromeValue = {
    */
   onOpenNav?: () => void;
   /**
+   * Opens the phone navigation drawer of the tenant, landlord and technician
+   * portals. Page headers show a menu button below `md` when present. Unlike
+   * `onOpenNav` it does not switch pages into the admin frame.
+   */
+  onOpenMenu?: () => void;
+  /** Unread conversations, shown as a dot on that menu button. */
+  menuCount?: number;
+  /**
    * Label of the active rail item ("Properties"), for the admin header's
    * "Admin workspace / {section}" breadcrumb. Set only inside the admin
    * workspace.

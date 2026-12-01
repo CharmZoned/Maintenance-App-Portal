@@ -38,9 +38,11 @@ for (const role of roles) {
       const box = await firstAction.boundingBox();
       if (width === 375) {
         expect(box, "first action header exists").not.toBeNull();
-        const tabs = page.getByRole("navigation", { name: "Primary" });
-        const bottomLimit = role === "admin" ? 667 : (await tabs.boundingBox())?.y ?? 667;
-        expect(box!.y + box!.height, "first action header is visible above the tab bar at 375×667 with ribbon").toBeLessThan(bottomLimit);
+        expect(box!.y + box!.height, "first action header is visible at 375×667 with ribbon").toBeLessThan(667);
+        // Navigation is the menu button at the top, never a bar along the bottom.
+        await expect(page.getByRole("button", { name: /^Open navigation menu/ })).toBeVisible();
+        // Role queries skip hidden elements: the desktop rail is in the DOM but not shown.
+        await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
@@ -71,6 +73,24 @@ for (const role of roles) {
         await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(href);
         await page.goBack();
         await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+      }
+      if (role !== "admin") {
+        // Phone menu: opens from the header, lists the role's pages, navigates and closes.
+        const menuButton = page.getByRole("button", { name: /^Open navigation menu/ });
+        await menuButton.click();
+        const drawer = page.getByRole("dialog", { name: "Navigation" });
+        await expect(drawer).toBeVisible();
+        await page.waitForTimeout(300); // let the slide-in finish for the capture
+        await page.screenshot({ path: path.join(folder, `${role}-menu.png`) });
+        await drawer.getByRole("link", { name: /^Messages/ }).click();
+        await expect(drawer).toHaveCount(0);
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");
+        await page.goBack();
+        await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+        await menuButton.click();
+        await page.keyboard.press("Escape");
+        await expect(drawer).toHaveCount(0);
+        await expect(menuButton).toBeFocused();
       }
       if (role === "maintenance") {
         const tiles = page.locator("[data-compact-kpis] button");
