@@ -538,6 +538,7 @@ describe("needs your attention", () => {
       "assign-998",
     ]);
     expect(attention.items[0].title).toBe("Unassigned emergency: Burst pipe");
+    expect(attention.emergencyCount).toBe(1);
   });
 
   test("a lease with a renewal lined up, or ending later than 60 days, is not listed", () => {
@@ -614,6 +615,7 @@ describe("needs your attention", () => {
       NOW,
     );
     expect(attention.items).toEqual([]);
+    expect(attention.unavailableSources).toEqual(["payments", "approvals"]);
     expect(attention.clearedLine).toBe(
       "No lease ending without a renewal and no ready home left unlisted. Every open request has someone assigned and no follow-up is due this week. Couldn’t check payments and approvals right now.",
     );
@@ -628,6 +630,9 @@ describe("needs your attention", () => {
     sources.workOrders = Array.from({ length: 12 }, (_, i) => wo({ id: 2000 + i, title: `Job ${i}` }));
     const { attention } = buildAdminDashboardModel(sources, NOW);
     expect(attention.items).toHaveLength(ATTENTION_LIMIT);
+    expect(attention.total).toBe(16);
+    expect(attention.allItems).toHaveLength(16);
+    expect(attention.allItems?.slice(0, ATTENTION_LIMIT)).toEqual(attention.items);
     expect(attention.summaryLine).toBe(
       `16 items · Showing the ${ATTENTION_LIMIT} most urgent. Only your office can resolve these.`,
     );
@@ -643,6 +648,13 @@ describe("calendar", () => {
     expect(calendar.href).toBe("/calendar");
     const days = calendar.events.map((e) => e.day);
     expect(days).toEqual([...days].sort());
+  });
+
+  test("calendar distinguishes partial loads from known empty data", () => {
+    const partial = buildAdminDashboardModel(world({ charges: null, leases: null, applications: null, paymentsAwaitingVerification: null }), NOW).calendar;
+    expect(partial.unavailableSources).toEqual(["rent", "leases", "move-ins", "payment follow-ups"]);
+    const empty = buildAdminDashboardModel(world({ charges: [], leases: [], applications: [], paymentsAwaitingVerification: [] }), NOW).calendar;
+    expect(empty.unavailableSources).toEqual([]);
   });
 
   test("rent due is one event per due date", () => {
@@ -714,6 +726,7 @@ describe("calendar", () => {
     ];
     const visit = buildAdminDashboardModel(sources, NOW).calendar.events.find((e) => e.id === "visit-3002")!;
     expect(visit.title).toBe("Scheduled visit · 8–12 (missed)");
+    expect(buildAdminDashboardModel(sources, NOW).calendar.missedCount).toBe(1);
   });
 
   test("a date-only visit has no clock time", () => {

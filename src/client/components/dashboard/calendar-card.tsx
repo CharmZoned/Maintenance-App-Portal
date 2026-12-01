@@ -381,7 +381,7 @@ function StepButton({
  * title and record, then the people/place lines. The whole row links to the
  * record; its action ("Open request") leads the accessible name.
  */
-function AgendaEvent({
+export function AgendaEvent({
   event,
   onNavigate,
 }: {
