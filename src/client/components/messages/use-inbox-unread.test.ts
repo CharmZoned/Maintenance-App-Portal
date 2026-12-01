@@ -35,6 +35,26 @@ it("retries an initial read cancelled by landing-route navigation", async () => 
   expect(mocks.count).toHaveBeenCalledTimes(2);
 });
 
+it("keeps the last count when navigation cancels a background refresh", async () => {
+  let finishRefresh!: (value: number) => void;
+  let finishRetry!: (value: number) => void;
+  mocks.count
+    .mockResolvedValueOnce(6)
+    .mockReturnValueOnce(new Promise<number>(resolve => { finishRefresh = resolve; }))
+    .mockReturnValueOnce(new Promise<number>(resolve => { finishRetry = resolve; }));
+  await render("/home");
+  expect(host.textContent).toBe("6");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(mocks.count).toHaveBeenCalledTimes(2);
+  await render("/maintenance");
+  expect(host.textContent).toBe("6");
+  expect(mocks.count).toHaveBeenCalledTimes(3);
+  await act(async () => finishRefresh(99));
+  expect(host.textContent).toBe("6");
+  await act(async () => finishRetry(4));
+  expect(host.textContent).toBe("4");
+});
+
 it("does not reuse another account's fresh count in the same role", async () => {
   let finishSecond!: (value: number) => void;
   mocks.count.mockResolvedValueOnce(6).mockReturnValueOnce(new Promise<number>(resolve => { finishSecond = resolve; }));

@@ -72,7 +72,10 @@ export function useInboxUnread({
     window.addEventListener("focus", onChange);
     return () => {
       cancelled = true;
-      if (pending) lastLoad.current = null;
+      // An interrupted first read leaves nothing to show, so the next effect
+      // starts over. An interrupted refresh keeps the last count but marks it
+      // stale so the next effect reloads it.
+      if (pending) lastLoad.current = lastLoad.current?.key === key ? { key, at: 0 } : null;
       window.removeEventListener(INBOX_CHANGED_EVENT, onChange);
       window.removeEventListener("focus", onChange);
     };
