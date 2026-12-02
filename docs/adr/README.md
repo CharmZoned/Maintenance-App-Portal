@@ -18,7 +18,7 @@ new ADR that supersedes it.
 | [0008](0008-pr-previews.md) | Per-pull-request preview sites | Accepted |
 | [0009](0009-schema-ownership.md) | Schema ownership across portal and website | Accepted |
 | [0010](0010-repository-visibility.md) | Repository visibility | Accepted |
-| [0011](0011-test-suite-speed.md) | Test suite speed | Proposed |
+| [0011](0011-test-suite-speed.md) | Test suite speed | Accepted |
 
 Overview: [`docs/staging/DESIGN_PLAN.md`](../staging/DESIGN_PLAN.md) · Build steps:
 [`docs/staging/BUILD_PLAN.md`](../staging/BUILD_PLAN.md).

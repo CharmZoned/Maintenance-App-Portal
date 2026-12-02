@@ -30,11 +30,21 @@ export class EmulatorError extends Error {
 }
 
 async function control<T>(route: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(`${EMULATOR_URL}/__emulator${route}`, {
-    method: init?.method ?? "GET",
-    headers: { "content-type": "application/json" },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${EMULATOR_URL}/__emulator${route}`, {
+      method: init?.method ?? "GET",
+      headers: { "content-type": "application/json" },
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch (cause) {
+    // The unit group is pointed at an address that cannot answer (vitest.config.ts).
+    throw new Error(
+      `Could not reach the test emulator at ${EMULATOR_URL}. Only the "db" test group has one: ` +
+        `put this file in a db folder or name it *.db.test.ts (see vitest.config.ts).`,
+      { cause },
+    );
+  }
   const json = (await res.json()) as T & { message?: string; code?: string | null };
   if (!res.ok) throw new EmulatorError(`emulator ${route}: ${json.message ?? res.status}`, json.code ?? null);
   return json;
