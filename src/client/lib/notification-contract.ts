@@ -72,7 +72,6 @@ export function eventTypesForCategory(
         "work.completed",
         "request.released",
         "request.reopened",
-        ...(role === "landlord" ? (["request.urgent"] as const) : []),
       ];
     case "new_messages":
       return ["office.message", "request.message"];
@@ -128,6 +127,7 @@ export type PushDeviceRow = {
   created_at: string;
   updated_at: string | null;
   revoked: boolean;
+  endpoint: string | null;
 };
 
 /** Postgres / PostgREST when a table or RPC from this contract is not deployed yet. */

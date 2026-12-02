@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { allowlistedDestination, allowlistedSearch } from "@/lib/notification-navigation";
 import {
+  eventTypesForCategory,
   isOptionalNotificationBackendPath,
   PUSH_LOCK_SCREEN_BODY,
   PUSH_LOCK_SCREEN_TITLE,
@@ -109,6 +110,14 @@ describe("optional notification backend paths", () => {
 });
 
 describe("preference defaults", () => {
+  test("landlord request updates do not share rows with new requests", () => {
+    const updates = eventTypesForCategory("request_updates", "landlord");
+    const created = eventTypesForCategory("new_requests", "landlord");
+    expect(updates).not.toContain("request.urgent");
+    expect(created).toEqual(["request.urgent"]);
+    expect(updates.some((type) => created.includes(type))).toBe(false);
+  });
+
   test("missing server rows are off, never locally defaulted on", () => {
     const rows = categoriesFromRows([], "tenant");
     expect(rows.every((row) => !row.email && !row.push)).toBe(true);
@@ -132,5 +141,6 @@ describe("service worker lock-screen copy", () => {
     expect(source).toContain(PUSH_LOCK_SCREEN_BODY);
     expect(source).not.toMatch(/data\.(title|body|message|address|price)/);
     expect(source).toContain("showNotification(TITLE");
+    expect(source).toContain("pushManager.subscribe");
   });
 });

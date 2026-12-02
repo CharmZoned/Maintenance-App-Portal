@@ -67,7 +67,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
   const refresh = useCallback(async () => {
     const browser = readBrowserPushState();
     setPlatform(browser.platform);
-    const subscribed = await thisDeviceIsSubscribed();
+    const subscribed = await thisDeviceIsSubscribed(userId);
     setCapability(
       describePushCapability({
         platform: browser.platform,
@@ -83,7 +83,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
       setDevices([]);
       setError((err as Error).message);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     void registerNotificationWorker();
@@ -128,7 +128,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await revokeDevice(id);
+      await revokeDevice(id, devices?.find((device) => device.id === id)?.endpoint);
       await refresh();
     } catch (err) {
       setError((err as Error).message);

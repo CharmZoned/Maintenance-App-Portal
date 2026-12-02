@@ -275,6 +275,24 @@ describe("buildNotifications — the bell, from real events", () => {
     expect(items[0]!.sentence).toBe("New request “Kitchen tap”");
     expect(build(lena, { activity }).map((i) => i.id)).toEqual([]);
   });
+
+  it("does not use a stored headline when the reader can no longer see the request", () => {
+    const items = build(tina, {
+      requests: [],
+      activity: [
+        {
+          event_id: "evt-gone",
+          event_type: "request.assigned",
+          occurred_at: H(1),
+          request_id: 99,
+          conversation_key: null,
+          headline: "Secret tenant leak at 12 Oak St",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual([]);
+    expect(items.map((i) => i.sentence).join(" ")).not.toContain("Oak");
+  });
 });
 
 describe("conversationsToMarkRead — Mark all read clears the inbox too", () => {

@@ -362,6 +362,7 @@ function activityItem(
   if (row.event_type === "request.created" && viewer.role !== "admin") return null;
   if (row.event_type === "request.released" && viewer.role !== "admin") return null;
   const request = row.request_id != null ? requests.get(row.request_id) : undefined;
+  if (row.request_id != null && !request) return null;
   const title = request ? quote(request.title) : row.headline?.trim() || null;
   let sentence = ACTIVITY_SENTENCE[row.event_type];
   if (title) {
@@ -374,8 +375,8 @@ function activityItem(
   }
   const href = row.conversation_key
     ? messagesThreadHref(row.conversation_key)
-    : row.request_id != null
-      ? requestHref(row.request_id)
+    : request
+      ? requestHref(request.id)
       : undefined;
   return {
     id: `event:${row.event_id}`,

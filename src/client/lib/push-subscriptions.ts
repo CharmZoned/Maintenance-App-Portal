@@ -9,21 +9,22 @@ import {
   notificationBackend,
   notificationRelationUnavailable,
 } from "./notification-backend";
-import {
-  isMissingBackend,
-  PUSH_LOCK_SCREEN_BODY,
-  PUSH_LOCK_SCREEN_TITLE,
-  PUSH_RPC,
-  type PushDeviceRow,
-} from "./notification-contract";
+import { isMissingBackend, PUSH_RPC, type PushDeviceRow } from "./notification-contract";
 import { allowlistedDestination } from "./notification-navigation";
 
 export const SERVICE_WORKER_URL = "/sw.js";
 export const SERVICE_WORKER_SCOPE = "/";
-const BOUND_ACCOUNT_KEY = "lg-push-bound-user";
+const LEGACY_BOUND_ACCOUNT_KEY = "lg-push-bound-user";
+const BINDING_KEY = "lg-push-binding";
 const REVOKE_QUEUE_KEY = "lg-push-revoke-queue";
 const TEST_SENT_AT_KEY = "lg-push-test-sent-at";
 const TEST_COOLDOWN_MS = 60_000;
+
+type PushBinding = {
+  userId: string;
+  endpoint: string;
+  deviceId: string | null;
+};
 
 export type PushSetupState =
   | { kind: "unsupported"; detail: string }
@@ -51,20 +52,45 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
   return output;
 }
 
-function boundAccount(): string | null {
+function readBinding(): PushBinding | null {
   try {
-    return sessionStorage.getItem(BOUND_ACCOUNT_KEY);
+    const raw = localStorage.getItem(BINDING_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object") {
+        const row = parsed as Record<string, unknown>;
+        if (typeof row.userId === "string" && typeof row.endpoint === "string") {
+          return {
+            userId: row.userId,
+            endpoint: row.endpoint,
+            deviceId: typeof row.deviceId === "string" ? row.deviceId : null,
+          };
+        }
+      }
+    }
   } catch {
-    return null;
+    /* ignore quota / parse */
   }
+  try {
+    const legacy = sessionStorage.getItem(LEGACY_BOUND_ACCOUNT_KEY);
+    if (legacy) return { userId: legacy, endpoint: "", deviceId: null };
+  } catch {
+    /* ignore */
+  }
+  return null;
 }
 
-function setBoundAccount(userId: string | null): void {
+function writeBinding(binding: PushBinding | null): void {
   try {
-    if (userId) sessionStorage.setItem(BOUND_ACCOUNT_KEY, userId);
-    else sessionStorage.removeItem(BOUND_ACCOUNT_KEY);
+    if (binding) localStorage.setItem(BINDING_KEY, JSON.stringify(binding));
+    else localStorage.removeItem(BINDING_KEY);
   } catch {
     /* ignore quota */
+  }
+  try {
+    sessionStorage.removeItem(LEGACY_BOUND_ACCOUNT_KEY);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -169,6 +195,7 @@ export async function listPushDevices(): Promise<PushDeviceRow[]> {
         created_at: typeof row.created_at === "string" ? row.created_at : "",
         updated_at: typeof row.updated_at === "string" ? row.updated_at : null,
         revoked: row.revoked === true,
+        endpoint: typeof row.endpoint === "string" ? row.endpoint : null,
       } satisfies PushDeviceRow,
     ];
   });
@@ -201,7 +228,26 @@ export async function registerThisDevice(userId: string): Promise<void> {
     }
     throw new Error(error.message || "Couldn’t save this device.");
   }
-  setBoundAccount(userId);
+  await rememberBinding(userId, keys.endpoint);
+}
+
+async function subscribeThisBrowser(): Promise<PushSubscription | null> {
+  const key = vapidPublicKey();
+  if (!key) return null;
+  const registration = await currentRegistration();
+  if (!registration?.pushManager) return null;
+  return registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
+  });
+}
+
+async function rememberBinding(userId: string, endpoint: string): Promise<void> {
+  const devices = await listPushDevices();
+  const match =
+    devices.find((device) => device.endpoint === endpoint) ??
+    [...devices].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  writeBinding({ userId, endpoint, deviceId: match?.id ?? null });
 }
 
 function deviceLabel(): string {
@@ -227,14 +273,24 @@ export async function disableThisDevice(): Promise<void> {
     }
   }
   if (sub) await sub.unsubscribe().catch(() => undefined);
-  setBoundAccount(null);
+  writeBinding(null);
 }
 
-export async function revokeDevice(id: string): Promise<void> {
+export async function revokeDevice(id: string, rowEndpoint?: string | null): Promise<void> {
+  const binding = readBinding();
+  const sub = await currentSubscription();
   const { error } = await pushRpc(PUSH_RPC.revoke, { p_id: id });
   if (error) {
     if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
+  }
+  const thisDevice =
+    binding?.deviceId === id ||
+    Boolean(rowEndpoint && sub?.endpoint && rowEndpoint === sub.endpoint) ||
+    Boolean(binding?.endpoint && sub?.endpoint && binding.endpoint === sub.endpoint && binding.deviceId === id);
+  if (thisDevice) {
+    if (sub) await sub.unsubscribe().catch(() => undefined);
+    writeBinding(null);
   }
 }
 
@@ -248,27 +304,55 @@ export async function cleanupPushOnLogout(): Promise<void> {
     }
     await sub.unsubscribe().catch(() => undefined);
   }
-  setBoundAccount(null);
+  writeBinding(null);
 }
 
-export async function reconcilePushForUser(userId: string): Promise<void> {
+export async function reconcilePushForUser(userId: string, opts?: { force?: boolean }): Promise<void> {
   await flushRevokeQueue();
-  const previous = boundAccount();
-  if (previous && previous !== userId) {
-    await cleanupPushOnLogout();
+  const binding = readBinding();
+  const permission = typeof Notification === "undefined" ? "default" : Notification.permission;
+  let sub = await currentSubscription();
+
+  if (binding && binding.userId !== userId) {
+    if (sub?.endpoint) {
+      try {
+        await revokeEndpoint(sub.endpoint);
+      } catch {
+        enqueueRevoke(sub.endpoint);
+      }
+      await sub.unsubscribe().catch(() => undefined);
+    }
+    writeBinding(null);
     return;
   }
-  const permission = typeof Notification === "undefined" ? "denied" : Notification.permission;
-  if (permission !== "granted") {
-    if (previous === userId) setBoundAccount(userId);
+
+  if (permission === "denied") {
+    if (binding?.endpoint) {
+      try {
+        await revokeEndpoint(binding.endpoint);
+      } catch {
+        enqueueRevoke(binding.endpoint);
+      }
+    }
+    if (sub) await sub.unsubscribe().catch(() => undefined);
+    writeBinding(null);
     return;
   }
-  const sub = await currentSubscription();
-  if (!sub) {
-    if (previous === userId) setBoundAccount(null);
+
+  if (permission !== "granted") return;
+
+  if (!sub && (opts?.force || binding?.userId === userId)) {
+    sub = await subscribeThisBrowser();
+  }
+  if (!sub) return;
+
+  if (!opts?.force && binding?.userId === userId && binding.endpoint === sub.endpoint) return;
+
+  if (!binding && !opts?.force) {
+    await sub.unsubscribe().catch(() => undefined);
     return;
   }
-  if (previous === userId) return;
+
   try {
     const keys = subscriptionKeys(sub);
     const { error } = await pushRpc(PUSH_RPC.register, {
@@ -283,7 +367,7 @@ export async function reconcilePushForUser(userId: string): Promise<void> {
       if (!isMissingBackend(error)) throw new Error(error.message);
       return;
     }
-    setBoundAccount(userId);
+    await rememberBinding(userId, keys.endpoint);
   } catch {
     /* keep local subscription; Account repair state will show */
   }
@@ -306,28 +390,26 @@ export async function sendTestNotification(): Promise<void> {
     throw new Error(`Wait ${Math.ceil(wait / 1000)} seconds before sending another test.`);
   }
   const { error } = await pushRpc(PUSH_RPC.sendTest);
+  if (error) {
+    if (isMissingBackend(error)) {
+      throw new Error("Phone notification storage is not available on this environment yet.");
+    }
+    throw new Error(error.message || "Couldn’t send a test notification.");
+  }
   try {
     sessionStorage.setItem(TEST_SENT_AT_KEY, String(Date.now()));
   } catch {
     /* ignore */
   }
-  if (error) {
-    if (isMissingBackend(error)) {
-      const registration = await currentRegistration();
-      await registration?.showNotification(PUSH_LOCK_SCREEN_TITLE, {
-        body: PUSH_LOCK_SCREEN_BODY,
-        tag: "lg:test",
-        data: { dest: "/", eventId: "test" },
-      });
-      return;
-    }
-    throw new Error(error.message || "Couldn’t send a test notification.");
-  }
 }
 
-export async function thisDeviceIsSubscribed(): Promise<boolean> {
+export async function thisDeviceIsSubscribed(userId?: string): Promise<boolean> {
   const sub = await currentSubscription();
-  return Boolean(sub?.endpoint);
+  if (!sub?.endpoint) return false;
+  const binding = readBinding();
+  if (!binding || binding.endpoint !== sub.endpoint) return false;
+  if (userId && binding.userId !== userId) return false;
+  return true;
 }
 
 export function openNotificationDestination(raw: string | null | undefined): string {

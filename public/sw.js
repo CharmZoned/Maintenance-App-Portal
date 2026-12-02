@@ -120,9 +120,23 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
     (async () => {
+      const previous = event.oldSubscription;
+      let next = event.newSubscription;
+      if (!next) {
+        try {
+          next = await self.registration.pushManager.subscribe(
+            previous?.options ?? { userVisibleOnly: true },
+          );
+        } catch {
+          next = null;
+        }
+      }
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
-        client.postMessage({ type: "lg:push-subscription-change" });
+        client.postMessage({
+          type: "lg:push-subscription-change",
+          endpoint: next && next.endpoint ? next.endpoint : null,
+        });
       }
     })(),
   );
