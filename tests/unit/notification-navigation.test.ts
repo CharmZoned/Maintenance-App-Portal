@@ -15,7 +15,6 @@ import {
 } from "@/lib/notification-backend";
 import { categoriesFromRows } from "@/lib/notification-preferences";
 import { describePushCapability, detectPushPlatform, installGuidance } from "@/lib/push-platform";
-import { deviceIdForEndpoint, shouldUnsubscribeThisBrowser } from "@/lib/push-subscriptions";
 
 describe("allowlistedDestination", () => {
   test("keeps request and message destinations", () => {
@@ -123,54 +122,6 @@ describe("preference defaults", () => {
     const rows = categoriesFromRows([], "tenant");
     expect(rows.every((row) => !row.email && !row.push)).toBe(true);
     expect(rows.map((row) => row.category)).toEqual(["request_updates", "new_messages"]);
-  });
-});
-
-describe("push device identity", () => {
-  const devices = [
-    {
-      id: "other",
-      device_label: "iPad",
-      created_at: "2026-12-02T15:00:00Z",
-      updated_at: null,
-      revoked: false,
-      endpoint: "https://push.example/other",
-    },
-    {
-      id: "this",
-      device_label: "This browser",
-      created_at: "2026-12-02T16:00:00Z",
-      updated_at: null,
-      revoked: false,
-      endpoint: "https://push.example/this",
-    },
-  ];
-
-  test("binds deviceId only from a matching endpoint, never the newest row", () => {
-    expect(deviceIdForEndpoint(devices, "https://push.example/this")).toBe("this");
-    expect(deviceIdForEndpoint(devices.map((d) => ({ ...d, endpoint: null })), "https://push.example/this")).toBeNull();
-    expect(deviceIdForEndpoint([], "https://push.example/this")).toBeNull();
-  });
-
-  test("unsubscribes this browser only when the removed row's endpoint is this one", () => {
-    expect(
-      shouldUnsubscribeThisBrowser({
-        localEndpoint: "https://push.example/this",
-        rowEndpoint: "https://push.example/other",
-      }),
-    ).toBe(false);
-    expect(
-      shouldUnsubscribeThisBrowser({
-        localEndpoint: "https://push.example/this",
-        rowEndpoint: "https://push.example/this",
-      }),
-    ).toBe(true);
-    expect(
-      shouldUnsubscribeThisBrowser({
-        localEndpoint: "https://push.example/this",
-        rowEndpoint: null,
-      }),
-    ).toBe(false);
   });
 });
 

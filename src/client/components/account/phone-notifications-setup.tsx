@@ -128,7 +128,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await revokeDevice(id, devices?.find((device) => device.id === id)?.endpoint);
+      await revokeDevice(id);
       await refresh();
     } catch (err) {
       setError((err as Error).message);
