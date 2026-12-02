@@ -635,6 +635,20 @@ describe("[W3] who sees invoices and payouts", () => {
     expect(v.finance.adjustments).toEqual([]);
   });
 
+  test("[W3] finance events carry request_id and the payload keys the WS-6 fan-out reads", async () => {
+    const id = await closedJob("Event payloads");
+    const inv = await issue(id);
+    await txn(inv.invoice_id, { type: "payment", cents: 5000 });
+    await payout("worker", [{ request_id: id }]);
+    const events = await sql<{ event_type: string; axis: string; payload: any }>(
+      `select event_type, axis, payload from public."MaintenanceWorkflowEvents"
+        where request_id = $1 and axis = 'financial' order by id`, [id]);
+    const by = (t: string) => events.find((e) => e.event_type === t)!.payload;
+    expect(by("invoice_issued")).toMatchObject({ landlord_id: world.landlord.id, invoice_number: inv.invoice_number, total_cents: 24000 });
+    expect(by("payment_recorded")).toMatchObject({ landlord_id: world.landlord.id, amount_cents: 5000 });
+    expect(by("payout_recorded")).toMatchObject({ staff_id: world.staff.worker.id, amount_cents: 20000 });
+  });
+
   test("[W3] leak scan: landlords see only their own invoice amounts, workers only their own pay, tenants no money", async () => {
     // Read everything as every party once more.
     const ids = (await sql<{ id: number }>(`select id::int from public."MaintenanceRequests" where workflow_version = 2 order by id`)).map((r) => r.id);

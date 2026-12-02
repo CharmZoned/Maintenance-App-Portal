@@ -4,7 +4,7 @@
  *
  * Top to bottom: the superseded / expired notice (when a mutation found the
  * request stale), the emergency banner, the summary, the section for
- * `view.my_action`, more actions, and the negotiation history. Every
+ * `view.my_action`, more actions, the finance card (W3), and the negotiation history. Every
  * mutation goes through `useAdminAction` (busy, idempotency key, row_version
  * guard, error mapping); success shows the floating banner and calls
  * `onChanged()` so the page refetches.
@@ -31,6 +31,7 @@ import { ChangeOrderReview } from "./change-order-review";
 import { CompletionReview } from "./completion-review";
 import { PHONE_QUERY } from "./composer-shell";
 import { EmergencyBanner } from "./emergency";
+import { FinanceCard } from "./finance-card";
 import { LandlordResponseReview } from "./landlord-response-review";
 import { NegotiationHistory } from "./negotiation-history";
 import { OfferComposer } from "./offer-composer";
@@ -119,6 +120,8 @@ export function AdminWorkflowPanel(props: AdminPanelProps & AdminWorkflowPanelEx
       {/* Keyed by row_version: a new view starts each section fresh (and a new idempotency intent). */}
       <ActionSection key={`${view.my_action ?? "none"}:${view.row_version}`} ctx={ctx} />
       <OtherActions key={`more:${view.row_version}`} ctx={ctx} />
+      {/* W3: invoice, ledger, payouts, adjustments (finance changes do not move row_version). */}
+      <FinanceCard ctx={ctx} />
       <NegotiationHistory view={view} />
       {banner ? (
         <FloatingBanner tone={banner.tone} message={banner.message} onDismiss={dismissBanner} placement="above-bar" />

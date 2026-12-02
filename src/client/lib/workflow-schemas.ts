@@ -11,6 +11,7 @@ import type {
   MaintenanceWorkStage,
   MarkupFlag,
 } from "../types.supabase";
+import { adminFinanceSchema, myInvoiceSchema, myPayoutSchema } from "./finance";
 import { PRICE_LINE_KINDS } from "./pricing";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -451,6 +452,8 @@ export const adminWorkflowSchema = z.object({
   change_orders: listOf(adminChangeOrderSchema),
   events: listOf(workflowEventSchema),
   markup_rule: markupRuleSchema.nullable(),
+  /** W3 (wave 3 contract §1.3): the finance cache row plus invoice, transactions, payout items. */
+  finance: adminFinanceSchema.nullable().optional(),
 });
 
 export const workerWorkflowSchema = z.object({
@@ -467,6 +470,8 @@ export const workerWorkflowSchema = z.object({
    * "You'll earn" reads this so it follows every approved change.
    */
   my_comp_cents: centsSchema.nullable().optional(),
+  /** W3 (wave 3 contract §1.3): own payout only — {amount_cents, status, paid_at}. */
+  my_payout: myPayoutSchema.nullable().optional(),
 });
 
 export const landlordWorkflowSchema = z.object({
@@ -475,6 +480,8 @@ export const landlordWorkflowSchema = z.object({
   my_action: z.enum(LANDLORD_ACTIONS).nullable(),
   my_approval: myApprovalSchema.nullable(),
   approved_price_cents: centsSchema.nullable(),
+  /** W3 (wave 3 contract §1.3): own invoice only — never the worker comp. */
+  my_invoice: myInvoiceSchema.nullable().optional(),
 });
 
 /** Role-safe: no money keys survive parsing, and `waiting_on` is never `landlord`. */

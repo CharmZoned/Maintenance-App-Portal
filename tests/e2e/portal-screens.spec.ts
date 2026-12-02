@@ -51,6 +51,7 @@ test.describe("[R8] Admin web portal — who sees what", () => {
       "Maintenance",
       "Properties",
       "Rent",
+      "Finance",
       "People",
       "Messages",
       "Documents",

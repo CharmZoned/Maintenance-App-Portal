@@ -20,6 +20,7 @@ describe("portal-nav", () => {
       ["Maintenance", "/maintenance"],
       ["Properties", "/properties"],
       ["Rent", "/rent"],
+      ["Finance", "/finance"],
       ["People", "/people"],
       ["Messages", "/messages"],
       ["Documents", "/documents"],
@@ -35,6 +36,7 @@ describe("portal-nav", () => {
   test("non-admin staff do not get admin-only destinations", () => {
     const labels = navItemsForAudience("staff", { isAdmin: false }).map((i) => i.label);
     expect(labels).not.toContain("Settings");
+    expect(labels).not.toContain("Finance");
     expect(labels).toContain("Rent");
     expect(labels).toContain("Website listings");
     expect(navItemsForAudience("staff", { isAdmin: true }).map((i) => i.label)).toContain(

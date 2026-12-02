@@ -4,6 +4,7 @@ import { parseRoute, pathnameOf, splitLocation } from "./use-router";
 describe("parseRoute", () => {
   it("maps maintenance detail to request", () => {
     expect(parseRoute("/maintenance")).toEqual({ name: "maintenance" });
+    expect(parseRoute("/finance")).toEqual({ name: "finance" });
     expect(parseRoute("/maintenance/new")).toEqual({ name: "report-issue" });
     expect(parseRoute("/maintenance/42")).toEqual({ name: "request", id: 42 });
     expect(parseRoute("/maintenance/0")).toEqual({ name: "request", id: 0 });

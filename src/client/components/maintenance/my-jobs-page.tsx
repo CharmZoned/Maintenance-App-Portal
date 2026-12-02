@@ -4,6 +4,7 @@ import { ChevronRight, Wrench } from "lucide-react";
 import { useApp } from "@/context";
 import { createSingleFlightLoader, queryId, type DeepLinkProps } from "@/lib/deep-link";
 import { FEATURES } from "@/lib/feature-flags";
+import { WorkerPayoutsSection } from "@/components/finance/worker-payouts";
 import { PageShell } from "@/components/page-shell";
 import { EmptyState, ErrorRetry, PriorityChip, StatusChip } from "@/components/patterns";
 import { CollapsibleSection, SectionStatusChip, ShowAllLink } from "@/components/patterns/collapsible-section";
@@ -368,6 +369,8 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             hrefFor={(requestId) => withFrom(jobPath({ id: requestId }))}
           />
           {legacy}
+          {/* W3: own payouts, read-only (hidden when there are none). */}
+          <WorkerPayoutsSection onOpen={(requestId) => openJob({ id: requestId })} />
         </div>
       ) : (
         legacy

@@ -426,6 +426,7 @@ BEGIN
       'from_state', v_before.landlord_billing_status, 'to_state', v_after.landlord_billing_status,
       'payload', jsonb_build_object(
         'invoice_id', v_invoice.id, 'invoice_number', v_invoice.invoice_number,
+        'landlord_id', v_invoice.landlord_id,
         'transaction_id', v_txn.id, 'type', v_type, 'amount_cents', v_signed,
         'method', v_method, 'reference', v_reference, 'balance_cents', v_sums.balance_cents,
         'forced_duplicate', COALESCE(p_force_duplicate, false)
