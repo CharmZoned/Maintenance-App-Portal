@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/context";
 import { centsToDollars, formatCents, parseMoneyToCents, toCents } from "@/lib/money";
 import { formatDate, formatMoney, toIsoDate } from "@/lib/utils";
@@ -56,31 +56,41 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<Payment[]>([]);
   /**
-   * One key per dialog open: a double-click, or a retry after a lost response,
-   * replays the same "Record payment" and the server records it once.
+   * One key per payment identity (charge, amount, method, paid-on date,
+   * reference): a double-click or retry after a lost response replays the same
+   * key so the server records it once, while editing any payment field or
+   * retrying after a server rejection mints a fresh key instead of hitting 22023.
    */
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const chargeId = charge?.id ?? null;
+  const chargeRef = useRef(charge);
+  chargeRef.current = charge;
 
-  // A new key each time the dialog opens, or opens on another charge. Keyed on
-  // the charge id, not the object: a parent refresh hands over a new object
-  // for the same charge, and that must not turn a retry into a second payment.
+  // Reset form defaults only when opening or switching charges (not when a
+  // parent refresh passes a new object reference for the same open charge).
   useEffect(() => {
-    if (open && chargeId !== null) setIdempotencyKey(crypto.randomUUID());
-  }, [open, chargeId]);
-
-  useEffect(() => {
-    if (!open || !charge) return;
-    setAmount(centsToAmountText(remainingCents(charge)));
+    const current = chargeRef.current;
+    if (!open || chargeId === null || !current) return;
+    setAmount(centsToAmountText(remainingCents(current)));
     setMethod("ach");
     setPaidAt(toIsoDate(new Date()));
     setReference("");
     setNotes("");
+  }, [open, chargeId]);
+
+  // Mint a fresh idempotency key whenever the dialog opens, switches charges,
+  // or the user edits any field included in the server's idempotency_hash.
+  useEffect(() => {
+    if (open && chargeId !== null) setIdempotencyKey(crypto.randomUUID());
+  }, [open, chargeId, amount, method, paidAt, reference]);
+
+  useEffect(() => {
+    if (!open || chargeId === null) return;
     const listPayments = app.listPayments;
     let cancelled = false;
     (async () => {
       try {
-        const payments = await listPayments(charge.id);
+        const payments = await listPayments(chargeId);
         if (!cancelled) setHistory(payments);
       } catch {
         if (!cancelled) setHistory([]);
@@ -89,7 +99,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, charge, app.listPayments]);
+  }, [open, chargeId, app.listPayments]);
 
   async function save() {
     if (!charge) return;
@@ -109,6 +119,12 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
+      // A server-rejected call (Postgres/PostgREST error code) rolled back and
+      // wrote nothing; mint a fresh key so the next attempt cannot collide. A
+      // network/lost-response error has no code and keeps the key for safe replay.
+      if (typeof (err as { code?: unknown })?.code === "string") {
+        setIdempotencyKey(crypto.randomUUID());
+      }
       app.setError((err as Error).message);
     } finally {
       setSaving(false);

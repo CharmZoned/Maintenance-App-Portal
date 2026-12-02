@@ -51,8 +51,12 @@ describe("billedSpend", () => {
     expect(spend).toEqual({ month: 0, year: 0 });
   });
 
-  it("falls back to the created date when the completion date is missing", () => {
-    expect(billedSpend([order({ landlord_price: 45, completed_at: null })], now)).toEqual({ month: 45, year: 45 });
+  it("does not count a completed request when completed_at is missing or in the future", () => {
+    expect(billedSpend([order({ landlord_price: 45, completed_at: null })], now)).toEqual({ month: 0, year: 0 });
+    expect(billedSpend([order({ landlord_price: 45, completed_at: new Date(2026, 10, 20).toISOString() })], now)).toEqual({
+      month: 0,
+      year: 0,
+    });
   });
 
   it("sums in cents, so float error never shows up in a total (D8)", () => {

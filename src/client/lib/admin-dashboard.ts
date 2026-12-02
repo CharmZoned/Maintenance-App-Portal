@@ -67,6 +67,7 @@ import { countUnreadConversations, officeKey, type InboxConversation } from "@/l
 import { displayNameFromEmail } from "@/lib/portal-nav";
 import { liveUnits, vacantUnlistedUnits } from "@/lib/listings-overview";
 import { formatVisit, hasScheduledVisit, isOpenRequest, toRequestStatus, visitInfo } from "@/lib/request-status";
+import { billedSpendSummary } from "@/lib/billed-spend";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
 import {
@@ -1654,23 +1655,14 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     if (status !== "Completed") counts[status] += 1;
   }
 
-  const year = today.slice(0, 4);
   let completedThisMonth = 0;
-  // Integer cents (D8); dollars only for the spend line.
-  let spendMonth = 0;
-  let spendYear = 0;
-  let pricedThisYear = 0;
   for (const wo of sources.workOrders) {
     if (wo.status !== "closed") continue;
     const day = momentOf(wo.completed_at)?.day;
     if (!day || day > today) continue;
     if (periodOf(day) === ctx.period) completedThisMonth += 1;
-    const cost = toCents(requestCost(wo));
-    if (day.slice(0, 4) !== year || cost == null) continue;
-    pricedThisYear += 1;
-    spendYear = sumCents([spendYear, cost]);
-    if (periodOf(day) === ctx.period) spendMonth = sumCents([spendMonth, cost]);
   }
+  const spend = billedSpendSummary(sources.workOrders, ctx.now);
 
   const requests: RequestSummary[] = open
     .slice()
@@ -1711,7 +1703,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     // recorded landlord price
     // adds nothing, so with no priced request this year the line is left out
     // rather than shown as $0.
-    spendLine: pricedThisYear > 0 ? `Spend · ${money(centsToDollars(spendMonth))} this month · ${money(centsToDollars(spendYear))} this year` : null,
+    spendLine: spend.pricedThisYear > 0 ? `Spend · ${money(spend.month)} this month · ${money(spend.year)} this year` : null,
     requests,
     href: ROUTES.maintenance,
   };

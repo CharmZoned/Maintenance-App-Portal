@@ -126,6 +126,6 @@ export function workerHoldsJob(
   order: Pick<WorkOrder, "assigned_staff_id">,
   viewerStaffId: number | null | undefined,
 ): boolean {
-  if (order.assigned_staff_id == null) return false;
-  return viewerStaffId == null || order.assigned_staff_id === viewerStaffId;
+  if (order.assigned_staff_id == null || viewerStaffId == null) return false;
+  return order.assigned_staff_id === viewerStaffId;
 }

@@ -1,9 +1,10 @@
 /**
  * W0 — Wave 0 hardening (docs/plans/maintenance-workflow-v2.md §2.4).
  *
- * One describe per defect. Each has a check that fails on the schema before
- * the matching supabase/migrations/20261201*_w0_*.sql file, and a regression
- * check that the legitimate flow still works.
+ * One describe per defect against the migrated schema: checks that each
+ * hardened invariant holds and that the legitimate flow still works.
+ * Before/after migration-boundary tests on existing pre-W0 data live in
+ * `tests/migrations/w0-on-existing-data.test.ts`.
  *
  *   D1  20261201120000_w0_storage_photo_uploader_bind
  *   D2  20261201120100_w0_worker_services_admin_only
@@ -939,6 +940,15 @@ describe("[W0] D9 replay must be the same payment", () => {
     expect((await pay(600)).error?.code).toBe("22023");
     expect((await pay(500, "chk 102")).error?.code).toBe("22023");
     expect(await sql(`select 1 from public."Payments" where charge_id = $1`, [charge.id])).toHaveLength(1);
+
+    // Even if a pre-hash keyed payment row has idempotency_hash IS NULL, a
+    // replay with different amount/method/date/reference is refused with 22023,
+    // while an identical replay still succeeds.
+    await sql(`update public."Payments" set idempotency_hash = null where idempotency_key = $1`, [key]);
+    expect((await pay(600)).error?.code).toBe("22023");
+    expect((await pay(500, "chk 102")).error?.code).toBe("22023");
+    expectOk(await pay(500), "exact replay against NULL idempotency_hash");
+    expect(await sql(`select 1 from public."Payments" where charge_id = $1`, [charge.id])).toHaveLength(1);
   });
 });
 
@@ -948,6 +958,7 @@ describe("[W0] M4 the delete archive keeps prices, staff notes and read marks", 
     await assign(id, world.staff.worker.id);
     await sql(`insert into public."MaintenanceRequestWorkerPrices" (maintenance_request_id, amount) values ($1, 120)`, [id]);
     await sql(`insert into public."MaintenanceRequestLandlordPrices" (maintenance_request_id, amount) values ($1, 180)`, [id]);
+    await sql(`select private.w1_backfill_legacy_prices()`);
     await sql(`insert into public."MaintenanceRequestStaffNotes" (maintenance_request_id, notes) values ($1, 'Side door')`, [id]);
     expectOk(
       await sam
@@ -962,11 +973,17 @@ describe("[W0] M4 the delete archive keeps prices, staff notes and read marks", 
       landlord_prices: Array<{ amount: number }>;
       staff_notes: Array<{ notes: string }>;
       thread_reads: Array<{ user_id: string; thread: string }>;
+      price_versions: Array<{ kind: string; worker_comp_cents: number; landlord_price_cents: number }>;
+      price_lines: Array<{ kind: string; amount_cents: number }>;
     }>(`select * from private.maintenance_request_archive where request_id = $1`, [id]);
     expect(a.worker_prices.map((p) => Number(p.amount))).toEqual([120]);
     expect(a.landlord_prices.map((p) => Number(p.amount))).toEqual([180]);
     expect(a.staff_notes.map((n) => n.notes)).toEqual(["Side door"]);
     expect(a.thread_reads).toEqual([expect.objectContaining({ user_id: world.users.worker.id, thread: "shared" })]);
+    expect(a.price_versions).toEqual([
+      expect.objectContaining({ kind: "legacy", worker_comp_cents: 12000, landlord_price_cents: 18000 }),
+    ]);
+    expect(a.price_lines).toEqual([expect.objectContaining({ kind: "labor", amount_cents: 12000 })]);
   });
 });
 

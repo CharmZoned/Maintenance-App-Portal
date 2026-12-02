@@ -148,7 +148,7 @@ export function WorkerOfferPanel(props: WorkerOfferPanelProps) {
     view.my_action === "answer_info" ? (
       <ProvideInfoBox requestId={props.requestId} rowVersion={view.row_version} role="worker" onChanged={props.onChanged} />
     ) : null;
-  if (view.authorized) return <JobCard {...props} now={now} extra={answer} />;
+  if (view.authorized && view.my_action !== "respond_offer") return <JobCard {...props} now={now} extra={answer} />;
   return <OfferCard {...props} now={now} extra={answer} />;
 }
 
@@ -222,9 +222,11 @@ function OfferCard({
           <Divider />
           <AcceptButton requestId={requestId} view={view} offerId={offer.offer_id} onChanged={onChanged} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-1">
-            <Button variant="secondary" className="h-11 w-full md:h-8" onClick={() => setDialog("counter")}>
-              Counter
-            </Button>
+            {view.work_stage === "on_hold" && view.hold_kind === "change_order" ? null : (
+              <Button variant="secondary" className="h-11 w-full md:h-8" onClick={() => setDialog("counter")}>
+                Counter
+              </Button>
+            )}
             <Button variant="secondary" className="h-11 w-full md:h-8" onClick={() => setDialog("ask")}>
               Ask a question
             </Button>

@@ -523,6 +523,24 @@ describe("change orders", () => {
     expect(lastCall(server, "mr_decide_change_order").args).toMatchObject({ p_action: "reject", p_lines: null });
     expect(banner()).toBe("Change order rejected.");
   });
+
+  it("review_landlord_response renders an expired pending approval with re-price actions", async () => {
+    m = await mountPanel(
+      server,
+      view({
+        work_stage: "reviewing",
+        my_action: "review_landlord_response",
+        approvals: [
+          approval({
+            status: "pending",
+            expires_at: "2020-01-02T00:00:00Z",
+          }),
+        ],
+      }),
+    );
+    expect(text()).toContain("The landlord approval request expired");
+    expect(text()).toContain("Re-price");
+  });
 });
 
 describe("completion review", () => {

@@ -811,8 +811,19 @@ describe("get_request_workflow parsing", () => {
     await expect(read({ ...tenantView, my_action: "approve_price" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
   });
 
-  it("worker: landlord is never a waiting_on", async () => {
+  it("worker: landlord is never a waiting_on, and non-worker actions are refused", async () => {
     await expect(read({ ...workerView, waiting_on: "landlord" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
+    await expect(read({ ...workerView, my_action: "approve_price" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
+    await expect(read({ ...workerView, my_action: "triage" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
+    await expect(read({ ...workerView, my_action: "respond_offer" })).resolves.toMatchObject({ my_action: "respond_offer" });
+  });
+
+  it("landlord: non-landlord actions are refused", async () => {
+    await expect(read({ ...landlordView, my_action: "respond_offer" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
+    await expect(read({ ...landlordView, my_action: "triage" })).rejects.toMatchObject({ code: CLIENT_SCHEMA_CODE });
+    await expect(read({ ...landlordView, my_action: "ratify_emergency" })).resolves.toMatchObject({
+      my_action: "ratify_emergency",
+    });
   });
 
   it("rejects non-integer or unsafe cents in a response", async () => {

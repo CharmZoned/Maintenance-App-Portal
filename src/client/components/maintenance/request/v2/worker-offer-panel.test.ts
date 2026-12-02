@@ -379,6 +379,28 @@ describe("WorkerOfferPanel: the job once authorized", () => {
     expect(text()).toContain("Submitted. The office will verify the work.");
     expect(hasButton("Mark complete")).toBe(false);
   });
+
+  it("change-order offer on an authorized job shows Accept / Decline / Ask without Counter", async () => {
+    await show(
+      jobView({
+        work_stage: "on_hold",
+        hold_kind: "change_order",
+        my_action: "respond_offer",
+        my_offer: {
+          ...workerView().my_offer!,
+          offer_id: 99,
+          status: "open",
+          worker_amount_cents: 20500,
+        },
+      }),
+    );
+    expect(text()).toContain("Job offer");
+    expect(text()).toContain("$205");
+    expect(hasButton("Accept offer")).toBe(true);
+    expect(hasButton("Decline")).toBe(true);
+    expect(hasButton("Ask a question")).toBe(true);
+    expect(hasButton("Counter")).toBe(false);
+  });
 });
 
 describe("worker helpers", () => {

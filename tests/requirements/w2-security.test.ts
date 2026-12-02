@@ -484,4 +484,29 @@ describe("[W2] the approval backstop holds on every path", () => {
     const { error } = await clients.admin.from("MaintenanceRequests").update({ status: "Scheduled" }).eq("id", v2);
     expect(error?.code).toBe("42501");
   });
+
+  test("[W2] protect_maintenance_request refuses non-allowlisted v2_* flows and workers with only declined/withdrawn offers", async () => {
+    const id = await newRequest("Trigger allowlist and declined offer");
+    // Unregistered v2_* flow must be rejected by the allowlist.
+    const fakeFlow = await sqlTry(
+      `with f as (select set_config('lg.mr_flow', 'v2_unlisted', true) as flow)
+       update public."MaintenanceRequests" set status = 'Scheduled' where id = $1 and (select count(*) from f) = 1`, [id]);
+    expect(fakeFlow?.code).toBe("42501");
+
+    // Worker declines an offer -> declines cleanly, then can no longer pass the worker party check under v2_offer.
+    const o = await offer(id, world.staff.worker.id);
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "Busy" });
+
+    // Under a worker JWT session, attempting an update under v2_offer with only a declined offer is refused by protect_maintenance_request.
+    const asWorkerDirect = await sqlTry(
+      `with ctx as (
+         select set_config('request.jwt.claims', json_build_object('sub', $2::text, 'role', 'authenticated')::text, true),
+                set_config('lg.mr_flow', 'v2_offer', true)
+       )
+       update public."MaintenanceRequests" set id = id where id = $1 and (select count(*) from ctx) = 1`,
+      [id, world.users.worker.id],
+    );
+    expect(asWorkerDirect?.code).toBe("42501");
+    expect(asWorkerDirect?.message ?? "").toMatch(/not offered to you/);
+  });
 });
