@@ -118,7 +118,13 @@ app changes):
 | Status history append-only | same file → **status history** | Cross-tenant history isolation; prior rows never rewritten when status advances |
 | Document visibility isolation | `requirements/r5-property-documents.test.ts` → **visibility isolation** | Tenant/landlord/staff storage + row ACL; other-property deny; pending sees nothing |
 
-R6 notification checks stay `test.todo` until that product stream reopens.
+R6 in-app bell and messaging are covered by `requirements/r6-inbox-and-bell.test.ts`.
+PR #136 email/push/preferences work lives in `requirements/r6-notifications.test.ts`,
+`workflows/wf6-notifications.test.ts`, `e2e/notifications.spec.ts`, and unit files
+under `tests/unit/notification-*.test.ts`. Contract tables skip until Agent A lands.
+**Physical iPhone and Android lock-screen tests are a release gate** — they stay
+`test.todo` / `test.fixme` and must not be marked complete from Chromium. Auth
+`outbox()` is signup/recovery mail only; it is not product notification mail.
 
 ## How the emulator stays faithful
 
