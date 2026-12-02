@@ -804,8 +804,10 @@ BEGIN
     v_event_id := v_guc_id::uuid;
     v_source := 'action:' || v_event_id::text;
   ELSIF v_type = 'visit.rescheduled' THEN
+    -- Key on this row's fresh event id, not txid_current(): an A->B->A
+    -- reschedule inside one transaction must not merge into the first event.
     v_event_id := gen_random_uuid();
-    v_source := 'reschedule:' || NEW.id::text || ':' || txid_current()::text || ':' || md5(
+    v_source := 'reschedule:' || NEW.id::text || ':' || v_event_id::text || ':' || md5(
       COALESCE(OLD.scheduled_for::text, '') || '|' ||
       COALESCE(OLD.scheduled_end_at::text, '') || '|' ||
       COALESCE(NEW.scheduled_for::text, '') || '|' ||
@@ -815,8 +817,12 @@ BEGIN
     v_event_id := gen_random_uuid();
     v_source := 'history:' || v_history::text;
   ELSE
+    -- Every trigger firing is a new action, so the key embeds this firing's
+    -- own event id. A Pat->Sam->Pat swap (across or within one transaction)
+    -- never rebuilds an earlier key, so ON CONFLICT cannot swallow it. A
+    -- rolled-back update takes its event with it, so no retry duplicates.
     v_event_id := gen_random_uuid();
-    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || txid_current()::text || ':' || md5(
+    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || v_event_id::text || ':' || md5(
       COALESCE(OLD.assigned_staff_id::text, '') || '|' ||
       COALESCE(NEW.assigned_staff_id::text, '') || '|' ||
       COALESCE(OLD.scheduled_for::text, '') || '|' ||

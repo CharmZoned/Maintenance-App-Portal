@@ -464,6 +464,95 @@ describe("[R6] notification schema and worker RPCs", () => {
     expect(forPat?.n).toBe(2);
   });
 
+  test("Pat→Sam→Pat→Sam swaps inside one transaction still notify every new assignee", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'visit.scheduled', 'email', true), ($2, 'visit.scheduled', 'email', true)`,
+      [world.users.worker.id, world.users.worker2.id],
+    );
+    const [req] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequests"
+         (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority, status)
+       values ($1, $2, $3, 'Same-txn swap', 'Fixture.', 'Plumbing', true, 'Normal', 'Open')
+       returning id`,
+      [world.units.a.id, world.property.id, world.tenants.tenant.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests"
+          set assigned_staff_id = $2,
+              scheduled_for = now() + interval '1 day',
+              scheduled_end_at = now() + interval '1 day 1 hour',
+              status = 'Scheduled'
+        where id = $1`,
+      [req.id, world.staff.worker.id],
+    );
+    const lit = (v: unknown) => `'${String(v).replace(/'/g, "''")}'`;
+    const reqId = lit(req.id);
+    const pat = lit(world.staff.worker.id);
+    const sam = lit(world.staff.worker2.id);
+    // One DO block = one transaction, so txid_current() is the same for all three updates.
+    await sql(
+      `do $$
+       begin
+         update public."MaintenanceRequests" set assigned_staff_id = ${sam} where id = ${reqId};
+         update public."MaintenanceRequests" set assigned_staff_id = ${pat} where id = ${reqId};
+         update public."MaintenanceRequests" set assigned_staff_id = ${sam} where id = ${reqId};
+       end
+       $$`,
+    );
+    const updates = await sql<{ source_key: string }>(
+      `select source_key from private.notification_events
+        where request_id = $1 and event_type = 'visit.scheduled' and source_key like 'update:%'`,
+      [req.id],
+    );
+    expect(updates).toHaveLength(3);
+    expect(new Set(updates.map((e) => e.source_key)).size).toBe(3);
+    const recips = await sql<{ recipient_user_id: string; n: number }>(
+      `select d.recipient_user_id::text, count(*)::int as n
+         from private.notification_deliveries d
+         join private.notification_events e on e.id = d.event_id
+        where e.request_id = $1
+          and e.event_type = 'visit.scheduled'
+          and e.source_key like 'update:%'
+          and d.channel = 'email'
+        group by d.recipient_user_id`,
+      [req.id],
+    );
+    expect(recips.find((r) => r.recipient_user_id === world.users.worker2.id)?.n).toBe(2);
+  });
+
+  test("rescheduling A→B→A→B inside one transaction emits a reschedule event for each change", async () => {
+    const [req] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequests"
+         (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority, status,
+          assigned_staff_id, scheduled_for, scheduled_end_at)
+       values ($1, $2, $3, 'Same-txn reschedule', 'Fixture.', 'Plumbing', true, 'Normal', 'Scheduled',
+               $4, '2030-01-01T09:00:00Z', '2030-01-01T10:00:00Z')
+       returning id`,
+      [world.units.a.id, world.property.id, world.tenants.tenant.id, world.staff.worker.id],
+    );
+    const reqId = `'${String(req.id).replace(/'/g, "''")}'`;
+    await sql(
+      `do $$
+       begin
+         update public."MaintenanceRequests"
+            set scheduled_for = '2030-01-02T09:00:00Z', scheduled_end_at = '2030-01-02T10:00:00Z' where id = ${reqId};
+         update public."MaintenanceRequests"
+            set scheduled_for = '2030-01-01T09:00:00Z', scheduled_end_at = '2030-01-01T10:00:00Z' where id = ${reqId};
+         update public."MaintenanceRequests"
+            set scheduled_for = '2030-01-02T09:00:00Z', scheduled_end_at = '2030-01-02T10:00:00Z' where id = ${reqId};
+       end
+       $$`,
+    );
+    const rows = await sql<{ source_key: string }>(
+      `select source_key from private.notification_events
+        where request_id = $1 and source_key like 'reschedule:%'`,
+      [req.id],
+    );
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((r) => r.source_key)).size).toBe(3);
+  });
+
   test("stale ack/retry no-op when claimed_by or attempts do not match", async () => {
     await sql(
       `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)

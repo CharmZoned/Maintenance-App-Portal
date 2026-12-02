@@ -28,7 +28,9 @@ describe("notification RPC contract", () => {
     expect(capture).toContain("PERFORM public.notification_wake_dispatch()");
     expect(capture).toMatch(/EXCEPTION\s+WHEN\s+OTHERS THEN/);
     expect(capture).toContain("OLD.status IS DISTINCT FROM NEW.status");
-    expect(capture).toMatch(/'update:' \|\| NEW\.id::text \|\| ':' \|\| v_type \|\| ':' \|\| txid_current\(\)::text/);
+    expect(capture).toMatch(/'update:' \|\| NEW\.id::text \|\| ':' \|\| v_type \|\| ':' \|\| v_event_id::text/);
+    expect(capture).toMatch(/'reschedule:' \|\| NEW\.id::text \|\| ':' \|\| v_event_id::text/);
+    expect(capture).not.toMatch(/'(update|reschedule):'[^;]*txid_current\(\)/);
   });
 
   test("delivery controls define notification_wake_dispatch", () => {
