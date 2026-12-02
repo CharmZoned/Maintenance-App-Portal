@@ -44,6 +44,28 @@ export type LandlordBillingStatus = (typeof LANDLORD_BILLING_STATUSES)[number];
 export const WORKER_PAYOUT_STATUSES = ["not_due", "due", "scheduled", "paid", "adjusted", "clawback_pending"] as const;
 export type WorkerPayoutStatus = (typeof WORKER_PAYOUT_STATUSES)[number];
 
+/** The payout item fin_record_payout writes: the job's pay, a top-up still owed, or money the worker paid back. */
+export type PayoutItemKind = "payout" | "adjustment" | "clawback";
+
+/**
+ * Which item fin_record_payout writes for a worker in this status (their own
+ * status on the job), or null when there is nothing to record: due → the job's
+ * pay, adjusted → a top-up of what is still owed, clawback_pending → money the
+ * worker pays back.
+ */
+export function payoutKindFor(status: WorkerPayoutStatus): PayoutItemKind | null {
+  switch (status) {
+    case "due":
+      return "payout";
+    case "adjusted":
+      return "adjustment";
+    case "clawback_pending":
+      return "clawback";
+    default:
+      return null;
+  }
+}
+
 /** What a landlord's invoice can read as (its own ledger; no dispute, no stage). */
 export const INVOICE_STATUSES = ["draft", "invoiced", "partially_paid", "paid", "credit_balance", "written_off", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
@@ -306,6 +328,21 @@ export const adminAdjustmentSchema = z.object({
 });
 export type AdminAdjustment = z.infer<typeof adminAdjustmentSchema>;
 
+/**
+ * One worker of the job with their own payout status (fin_worker_statuses): the
+ * assigned worker and every worker with a live payout item (a former worker
+ * paid before a reopen + reassignment). outstanding_cents is set once they were
+ * paid: > 0 still owed to them, < 0 owed back (clawback), 0 settled.
+ */
+export const workerBalanceSchema = z.object({
+  staff_id: id.nullable(),
+  staff_name: z.string().nullable(),
+  status: z.enum(WORKER_PAYOUT_STATUSES),
+  outstanding_cents: cents.nullable(),
+  is_assigned: z.boolean(),
+});
+export type WorkerBalance = z.infer<typeof workerBalanceSchema>;
+
 /** Admin `get_request_workflow` key: the MaintenanceRequestFinancials row plus the ledgers (contract §1.3). */
 export const adminFinanceSchema = z.object({
   request_id: id,
@@ -333,6 +370,7 @@ export const adminFinanceSchema = z.object({
   transactions: listOf(adminTransactionSchema),
   payout_items: listOf(adminPayoutItemSchema),
   adjustments: listOf(adminAdjustmentSchema),
+  worker_balances: listOf(workerBalanceSchema),
 });
 export type AdminFinance = z.infer<typeof adminFinanceSchema>;
 
@@ -429,12 +467,18 @@ export const arAgingRowSchema = z.object({
 });
 export type ArAgingRow = z.infer<typeof arAgingRowSchema>;
 
+/**
+ * One closed job and worker with something to record. worker_payout_status is
+ * that worker's own: due (amount = the agreed pay), adjusted / clawback_pending
+ * (amount = what is still outstanding, signed: < 0 the worker owes it back).
+ */
 export const payoutDueRowSchema = z.object({
   request_id: id,
   request_number: z.string().nullable(),
   title: z.string(),
   staff_id: id.nullable(),
   staff_name: z.string().nullable(),
+  worker_payout_status: z.enum(WORKER_PAYOUT_STATUSES),
   amount_cents: cents.nullable(),
   closed_at: ts.nullable(),
   days_since_close: z.number().int().nullable(),

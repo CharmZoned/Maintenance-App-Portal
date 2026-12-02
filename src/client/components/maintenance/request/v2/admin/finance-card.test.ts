@@ -26,7 +26,7 @@ import type { AdminFinance } from "@/lib/finance";
 import { workflowApi } from "@/lib/maintenance-workflow";
 import type { AdminPanelContext } from "./admin-action";
 import { order, staff, view } from "./admin-panel.test-kit";
-import { FinanceCard, financeActions } from "./finance-card";
+import { FinanceCard, financeActions, payableWorkers } from "./finance-card";
 
 let fake: FakeFinance;
 let m: Mounted | null = null;
@@ -40,7 +40,11 @@ afterEach(() => {
 });
 
 function finance(partial: Partial<AdminFinance> = {}): AdminFinance {
+  // One worker, the assigned Sam (id 4), whose own status is the job's unless a test passes worker_balances.
+  const status = partial.worker_payout_status ?? "due";
+  const sam = { staff_id: 4, staff_name: "Sam Fixit", status, outstanding_cents: status === "paid" ? 0 : null, is_assigned: true };
   return {
+    worker_balances: [sam],
     request_id: 12,
     landlord_billing_status: "unbilled",
     worker_payout_status: "due",
@@ -89,6 +93,96 @@ function ctx(f: AdminFinance, stage = "closed"): AdminPanelContext & { onChanged
     onChanged: vi.fn(async () => undefined),
   };
 }
+
+describe("FinanceCard worker payouts after an adjustment, and former workers", () => {
+  const PAID_ITEM = {
+    id: 1, payout_id: 3, request_id: 12, amount_cents: 20000, kind: "payout" as const, voided: false, payout_status: "paid" as const,
+    staff_id: 4, method: "ach" as const, reference: "ACH-1", paid_at: "2026-12-01T12:00:00Z", payout_total_cents: 20000, created_at: "2026-12-01T12:00:00Z",
+  };
+
+  it("payableWorkers: adjusted / clawback_pending stay payable with the outstanding (positive) as the default; only on a closed job", () => {
+    const adjusted = finance({
+      worker_payout_status: "adjusted",
+      worker_balances: [{ staff_id: 4, staff_name: "Sam Fixit", status: "adjusted", outstanding_cents: 1500, is_assigned: true }],
+    });
+    expect(payableWorkers(adjusted, "closed")).toEqual([
+      { staffId: 4, staffName: "Sam Fixit", isAssigned: true, status: "adjusted", kind: "adjustment", defaultCents: 1500 },
+    ]);
+    expect(financeActions(adjusted, "closed").payout).toBe(true);
+    expect(payableWorkers(adjusted, "in_progress")).toEqual([]);
+
+    const clawback = finance({
+      worker_payout_status: "clawback_pending",
+      worker_balances: [{ staff_id: 4, staff_name: "Sam Fixit", status: "clawback_pending", outstanding_cents: -3000, is_assigned: true }],
+    });
+    expect(payableWorkers(clawback, "closed")).toMatchObject([{ kind: "clawback", defaultCents: 3000 }]);
+
+    // Due: the agreed pay, never the outstanding.
+    expect(payableWorkers(finance(), "closed")).toMatchObject([{ staffId: 4, kind: "payout", defaultCents: 20000 }]);
+    expect(financeActions(finance({ worker_payout_status: "paid" }), "closed").payout).toBe(false);
+  });
+
+  it("adjusted: shows what is still owed and pays it as the default (no amount sent = the outstanding)", async () => {
+    fake.on("fin_record_payout", () => ok(envelope({ payout_id: 5, total_cents: 1500, request_ids: [12] })));
+    const c = ctx(finance({
+      worker_payout_status: "adjusted",
+      payout_items: [PAID_ITEM],
+      worker_balances: [{ staff_id: 4, staff_name: "Sam Fixit", status: "adjusted", outstanding_cents: 1500, is_assigned: true }],
+    }));
+    m = await mount(fake, createElement(FinanceCard, { ctx: c }));
+    expect(text(document.querySelector('[data-testid="finance-worker-balances"]')!)).toContain("Sam Fixit · still owed to the worker$15");
+    expect(hasButton("Record payout")).toBe(false);
+    await click("Pay $15 still owed");
+    const dialog = document.querySelector('[data-testid="payout-dialog"]')!;
+    expect(text(dialog)).toContain("Still owed to the worker $15");
+    expect(text(dialog)).not.toContain("Agreed pay");
+    expect(document.querySelector<HTMLInputElement>("#fin-payout-amount-12")!.value).toBe("15");
+    await click("Record payout", dialog);
+    const sent = lastCall(fake, "fin_record_payout").args as { p_staff_id: number; p_items: Array<Record<string, unknown>> };
+    expect(sent.p_staff_id).toBe(4);
+    expect(sent.p_items).toEqual([{ request_id: 12 }]);
+    expect(c.notifySuccess).toHaveBeenCalledWith("Payout recorded");
+  });
+
+  it("a former worker's clawback is offered next to the assigned worker; a different amount needs a note and is sent", async () => {
+    fake.on("fin_record_payout", () => ok(envelope({ payout_id: 6, total_cents: -1500, request_ids: [12] })));
+    const c = ctx(finance({
+      worker_payout_status: "clawback_pending",
+      payout_items: [PAID_ITEM, { ...PAID_ITEM, id: 2, payout_id: 4, staff_id: 5, amount_cents: 15000, payout_total_cents: 15000 }],
+      worker_balances: [
+        { staff_id: 5, staff_name: "Ada Bell", status: "paid", outstanding_cents: 0, is_assigned: true },
+        { staff_id: 4, staff_name: "Sam Fixit", status: "clawback_pending", outstanding_cents: -2000, is_assigned: false },
+      ],
+    }));
+    m = await mount(fake, createElement(FinanceCard, { ctx: c }));
+    expect(text(document.querySelector('[data-testid="finance-worker-balances"]')!)).toContain("Sam Fixit (former worker) · owed back by the worker$20");
+    expect(text(document.querySelector('[data-testid="finance-payouts"]')!)).toContain("Ada Bell");
+    await click("Collect $20 clawback · Sam Fixit");
+    const dialog = document.querySelector('[data-testid="payout-dialog"]')!;
+    expect(text(dialog)).toContain("Record clawback");
+    expect(text(dialog)).toContain("Sam Fixit · 1 job · $20 back from the worker");
+    expect(text(dialog)).toContain("Owed back by the worker $20");
+    await type("#fin-payout-amount-12", "15");
+    expect(document.querySelector("#fin-payout-note")).not.toBeNull();
+    await type("#fin-payout-note", "Paid back in part");
+    await click("Record clawback", dialog);
+    expect(lastCall(fake, "fin_record_payout").args).toMatchObject({
+      p_staff_id: 4, p_items: [{ request_id: 12, amount_cents: 1500 }], p_note: "Paid back in part",
+    });
+    expect(c.notifySuccess).toHaveBeenCalledWith("Clawback recorded");
+  });
+
+  it("the assigned worker due and a former worker owed a top-up: one button each, named", async () => {
+    m = await mount(fake, createElement(FinanceCard, { ctx: ctx(finance({
+      worker_balances: [
+        { staff_id: 4, staff_name: "Sam Fixit", status: "due", outstanding_cents: null, is_assigned: true },
+        { staff_id: 5, staff_name: "Ada Bell", status: "adjusted", outstanding_cents: 2500, is_assigned: false },
+      ],
+    })) }));
+    expect(hasButton("Record payout · Sam Fixit")).toBe(true);
+    expect(hasButton("Pay $25 still owed · Ada Bell")).toBe(true);
+  });
+});
 
 describe("FinanceCard", () => {
   it("renders nothing without a finance view", async () => {

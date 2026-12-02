@@ -593,11 +593,20 @@ BEGIN
     IF r.work_stage <> 'closed' THEN
       PERFORM private.v2_fail('NOT_DUE', 'Only closed jobs can be paid out');
     END IF;
-    IF r.assigned_staff_id IS DISTINCT FROM p_staff_id THEN
+    -- This worker's own status on the job (fin_worker_statuses). The assigned
+    -- worker can be paid; a former worker (paid before a reopen + reassignment)
+    -- only to settle what is still outstanding for them (adjusted /
+    -- clawback_pending). Only the assigned worker is ever 'due', so a second live
+    -- 'payout' item for anybody stays impossible (the unique index backs it up).
+    v_status := NULL;
+    SELECT s.status INTO v_status
+    FROM private.fin_worker_statuses(r.id) AS s
+    WHERE s.staff_id = p_staff_id;
+    IF v_status IS NULL
+      OR (r.assigned_staff_id IS DISTINCT FROM p_staff_id AND v_status NOT IN ('adjusted', 'clawback_pending'))
+    THEN
       PERFORM private.v2_bad_input('p_items', 'A job in this payout was done by another worker');
     END IF;
-    -- The assigned worker's status (fin_derive scopes it to assigned_staff_id).
-    v_status := (private.fin_derive(r.id)).worker_payout_status;
     IF v_status NOT IN ('due', 'adjusted', 'clawback_pending') THEN
       PERFORM private.v2_fail('NOT_DUE', 'A job in this payout is already paid or scheduled');
     END IF;
@@ -674,7 +683,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_record_payout(bigint, jsonb, text, timestamptz, text, uuid, text) IS
-  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?}]). Each job must be closed and done by that worker (assigned_staff_id). Worker status due: a payout item, default the final approved worker comp. adjusted: an adjustment item paying what is still owed after a later worker-side adjustment. clawback_pending: a clawback item recording money the worker paid back (amount entered positive, stored negative). A different amount than the default needs p_note (kept in the admin-only event). One non-void payout item per (request, worker): a worker is never paid twice for a job; a new worker after a reopen + reassignment can be. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
+  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?}]). Each job must be closed. The worker''s own status on the job (private.fin_worker_statuses) decides: due (the assigned worker only): a payout item, default the final approved worker comp. adjusted: an adjustment item paying what is still owed after a later worker-side adjustment. clawback_pending: a clawback item recording money the worker paid back (amount entered positive, stored negative). A former worker (paid before a reopen + reassignment) can be paid only to settle adjusted / clawback_pending. A different amount than the default needs p_note (kept in the admin-only event). One non-void payout item per (request, worker): a worker is never paid twice for a job; a new worker after a reopen + reassignment can be. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
 
 -- ── fin_void_payout ────────────────────────────────────────────────
 

@@ -22,11 +22,14 @@ import {
   canVoidInvoice,
   METHOD_LABEL,
   money,
+  payoutKindFor,
   reversibleTxns,
   TXN_TYPE_LABEL,
   type AdminFinance,
   type AdminTransaction,
+  type PayoutItemKind,
   type TxnType,
+  type WorkerPayoutStatus,
 } from "@/lib/finance";
 import { formatDate } from "@/lib/utils";
 import type { AdminPanelContext } from "./admin-action";
@@ -38,7 +41,7 @@ type Dialog =
   | { kind: "issue" }
   | { kind: "void-invoice" }
   | { kind: "txn"; type: TxnType; reversesId?: number }
-  | { kind: "payout" }
+  | { kind: "payout"; worker: PayableWorker }
   | { kind: "void-payout"; payoutId: number }
   | { kind: "adjust" };
 
@@ -61,7 +64,7 @@ export function financeActions(finance: AdminFinance, stage: string) {
     refund: Boolean(live) && live!.paid_cents > 0,
     credit: Boolean(live),
     writeOff: Boolean(live) && live!.balance_cents > 0,
-    payout: finance.worker_payout_status === "due" && stage === "closed",
+    payout: payableWorkers(finance, stage).length > 0,
   };
 }
 
@@ -70,6 +73,67 @@ function ledgerLabel(t: AdminTransaction): string {
   if (!(t.type in TXN_TYPE_LABEL)) return t.type;
   const label = TXN_TYPE_LABEL[t.type as TxnType];
   return t.reverses_id != null && (t.type === "credit" || t.type === "write_off") ? `${label} reversal` : label;
+}
+
+/** A worker of the job with something to record now (see payableWorkers). */
+export interface PayableWorker {
+  staffId: number;
+  /** From the server; the card falls back to the staff list. */
+  staffName: string | null;
+  isAssigned: boolean;
+  status: WorkerPayoutStatus;
+  kind: PayoutItemKind;
+  /**
+   * What fin_record_payout records for this worker when no amount is sent, so
+   * the payout dialog sends null only when the typed amount equals it: the
+   * agreed pay (final worker comp) for a payout, else what is still
+   * outstanding, as a positive amount (a clawback balance is stored negative).
+   */
+  defaultCents: number | null;
+}
+
+/**
+ * Who can be paid (or clawed back) on this job now, one entry per worker
+ * (worker_balances, the server's fin_worker_statuses): the assigned worker
+ * when due, and any worker, a former one too, whose balance is adjusted
+ * (owed a top-up) or clawback_pending (owes money back). Only on a closed job,
+ * like fin_record_payout.
+ */
+export function payableWorkers(finance: AdminFinance, stage: string): PayableWorker[] {
+  if (stage !== "closed") return [];
+  return finance.worker_balances.flatMap((b) => {
+    const kind = payoutKindFor(b.status);
+    if (kind == null || b.staff_id == null) return [];
+    return [
+      {
+        staffId: b.staff_id,
+        staffName: b.staff_name,
+        isAssigned: b.is_assigned,
+        status: b.status,
+        kind,
+        defaultCents: kind === "payout" ? finance.final_worker_comp_cents : b.outstanding_cents == null ? null : Math.abs(b.outstanding_cents),
+      },
+    ];
+  });
+}
+
+const PAYOUT_ITEM_LABEL: Record<PayoutItemKind, string> = {
+  payout: "Payout",
+  adjustment: "Top-up",
+  clawback: "Clawback",
+};
+
+/** The button for one payable worker: says which way the money goes, and whose it is when there are several. */
+export function payoutButtonLabel(w: PayableWorker, name: string, several: boolean): string {
+  const who = several || !w.isAssigned ? ` · ${name}` : "";
+  switch (w.kind) {
+    case "adjustment":
+      return `Pay ${money(w.defaultCents)} still owed${who}`;
+    case "clawback":
+      return `Collect ${money(w.defaultCents)} clawback${who}`;
+    default:
+      return `Record payout${who}`;
+  }
 }
 
 export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
@@ -90,8 +154,14 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
     ctx.notifySuccess(message);
     await ctx.onChanged();
   };
-  const worker = staff.find((s) => s.id === order.assigned_staff_id);
-  const workerName = worker ? staffName(worker) : "The worker";
+  const nameOf = (staffId: number, fromServer: string | null) => {
+    const member = staff.find((s) => s.id === staffId);
+    return member ? staffName(member) : (fromServer ?? "The worker");
+  };
+  const payable = payableWorkers(finance, view.work_stage);
+  const balances = finance.worker_balances.filter(
+    (b) => b.staff_id != null && b.outstanding_cents != null && b.outstanding_cents !== 0,
+  );
   const livePayout = finance.payout_items.find((item) => !item.voided && item.payout_status !== "void");
   const txnAllowed: Record<TxnType, boolean> = {
     payment: avail.payment,
@@ -177,14 +247,36 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
               {finance.payout_items.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                   <span>
-                    {item.voided || item.payout_status === "void" ? "Void payout" : "Payout"}
+                    {item.voided || item.payout_status === "void" ? "Void payout" : PAYOUT_ITEM_LABEL[item.kind]}
                     <span className="text-muted-foreground">
                       {" "}
+                      {finance.worker_balances.length > 1 ? `· ${nameOf(item.staff_id, null)} ` : ""}
                       · {item.paid_at ? formatDate(item.paid_at) : "not paid yet"} · {METHOD_LABEL[item.method]}
                       {item.reference ? ` · ${item.reference}` : ""}
                     </span>
                   </span>
                   <span className="font-medium tabular-nums">{money(item.amount_cents)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {balances.length > 0 ? (
+          <div>
+            <div className="section-label mb-1.5">Worker balance to settle</div>
+            <ul className="divide-y divide-border overflow-hidden rounded-md shadow-edge" data-testid="finance-worker-balances">
+              {balances.map((b) => (
+                <li key={b.staff_id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span>
+                    {nameOf(b.staff_id as number, b.staff_name)}
+                    {b.is_assigned ? "" : <span className="text-muted-foreground"> (former worker)</span>}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {(b.outstanding_cents as number) > 0 ? "still owed to the worker" : "owed back by the worker"}
+                    </span>
+                  </span>
+                  <span className="font-medium tabular-nums">{money(Math.abs(b.outstanding_cents as number))}</span>
                 </li>
               ))}
             </ul>
@@ -230,11 +322,17 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
               Void invoice
             </Button>
           ) : null}
-          {avail.payout ? (
-            <Button size="touch" variant="secondary" className={TOUCH_BUTTON} onClick={() => setDialog({ kind: "payout" })}>
-              Record payout
+          {payable.map((w) => (
+            <Button
+              key={w.staffId}
+              size="touch"
+              variant="secondary"
+              className={TOUCH_BUTTON}
+              onClick={() => setDialog({ kind: "payout", worker: w })}
+            >
+              {payoutButtonLabel(w, nameOf(w.staffId, w.staffName), payable.length > 1)}
             </Button>
-          ) : null}
+          ))}
           {livePayout ? (
             <Button
               size="touch"
@@ -284,20 +382,21 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
           onSaved={async (entry) => saved(`${TXN_TYPE_LABEL[entry.type]} ${entry.reversesId != null ? "reversed" : "recorded"}`)()}
         />
       ) : null}
-      {dialog?.kind === "payout" && order.assigned_staff_id != null ? (
+      {dialog?.kind === "payout" ? (
         <PayoutDialog
           open
           onOpenChange={close}
-          staffId={order.assigned_staff_id}
-          workerName={workerName}
+          staffId={dialog.worker.staffId}
+          workerName={nameOf(dialog.worker.staffId, dialog.worker.staffName)}
           jobs={[
             {
               requestId,
               label: `${order.request_number ? `#${order.request_number} ` : ""}${order.title}`,
-              defaultCents: finance.final_worker_comp_cents,
+              defaultCents: dialog.worker.defaultCents,
+              kind: dialog.worker.kind,
             },
           ]}
-          onSaved={saved("Payout recorded")}
+          onSaved={saved(dialog.worker.kind === "clawback" ? "Clawback recorded" : "Payout recorded")}
         />
       ) : null}
       {dialog?.kind === "void-payout" ? (

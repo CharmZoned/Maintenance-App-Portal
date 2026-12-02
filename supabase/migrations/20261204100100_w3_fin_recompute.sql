@@ -40,34 +40,50 @@
 -- A live invoice keeps its ledger status after a reopen (the invoice stays,
 -- plan §14), so A/R never disappears behind "not billable".
 --
--- worker_payout_status is about the worker assigned NOW (r.assigned_staff_id; any
--- worker when nobody is assigned): a worker paid before a reopen + reassignment
--- does not make the new worker "paid", and is never due again either (one live
--- 'payout' item per (request, worker)). First match wins:
---   paid / adjusted / clawback_pending   a non-void 'payout' item of that worker on a
---                                        paid payout. Then, with
---                                          delta   = Σ worker-side adjustments recorded
---                                                    after that worker's first paid payout
---                                          settled = Σ that worker's paid 'adjustment' (+)
---                                                    and 'clawback' (−) payout items
---                                          outstanding = delta − settled:
+-- worker_payout_status covers every worker of the job: the worker assigned NOW
+-- (r.assigned_staff_id) and every worker with a live (non-void) 'payout' item on
+-- the request, e.g. a worker paid before a reopen + reassignment. Each has their
+-- own status (private.fin_worker_statuses), first match wins:
+--   paid / adjusted / clawback_pending   a live 'payout' item of that worker on a
+--                                        paid payout. Then outstanding =
+--                                          Σ the worker-side adjustments attributed
+--                                            to that worker (rule below)
+--                                          − Σ that worker's paid 'adjustment' (+)
+--                                            and 'clawback' (−) payout items:
 --                                        0 → 'paid' (settled); > 0 → 'adjusted' (LG owes
 --                                        the worker more); < 0 → 'clawback_pending' (the
 --                                        worker owes LG). fin_record_payout settles an
---                                        'adjusted' job with an 'adjustment' item and a
---                                        'clawback_pending' job with a 'clawback' item, so
---                                        neither status is terminal. Adjustments recorded
---                                        before payment are settled by the payout amount
---                                        itself (a different amount needs a note).
---   scheduled                            a non-void item of that worker on a pending /
---                                        scheduled payout
---   due                                  closed (decision #18: due on admin close)
---   not_due                              otherwise
+--                                        'adjusted' worker with an 'adjustment' item and a
+--                                        'clawback_pending' worker with a 'clawback' item
+--                                        (a former worker too), so neither is terminal.
+--   scheduled                            a live 'payout' item of that worker on a
+--                                        pending / scheduled payout
+--   due                                  the assigned worker, closed (decision #18: due
+--                                        on admin close)
+--   not_due                              the assigned worker, otherwise
+-- (Nobody assigned and nobody paid: one row with staff_id NULL, due / not_due by
+-- stage.) A worker is never 'due' twice: one live 'payout' item per (request,
+-- worker).
+--
+-- Attribution of a worker-side adjustment. FinancialAdjustments has no staff id,
+-- so a worker adjustment belongs to the worker whose paid 'payout' item is the
+-- most recent one recorded before the adjustment (live items only; payout
+-- created_at, then payout id). The rule: an adjustment recorded after a payout
+-- corrects the payment made last. Each adjustment therefore counts for exactly
+-- one worker, never for two. An adjustment recorded before any live paid payout
+-- belongs to nobody: the payout amount itself settles it (a different amount
+-- needs a note). Voiding a payout re-attributes the adjustments that followed it
+-- to the payout before it (or to nobody), as if the voided payout never happened.
+--
+-- The request's worker_payout_status aggregates the per-worker statuses, first
+-- match wins: due, adjusted, clawback_pending, scheduled, not_due, paid. So it is
+-- 'paid' only when every worker of the job is paid with nothing outstanding.
 -- worker_paid_cents is every paid item on the request (all workers, all kinds): the
 -- cash actually paid out for the job.
 --
--- settlement_status: settled iff landlord paid or written_off, worker paid and the
--- request closed; otherwise open. settled_at keeps the first time it settled.
+-- settlement_status: settled iff landlord paid or written_off, worker paid (every
+-- worker: nothing outstanding for anyone) and the request closed; otherwise open.
+-- settled_at keeps the first time it settled.
 --
 -- Hooks: every fin_* RPC; mr_verify_and_close (re-created below from its latest
 -- body, 20261203120000, with one added line); and an AFTER UPDATE OF work_stage
@@ -136,12 +152,13 @@ $function$;
 
 REVOKE ALL ON FUNCTION private.fin_invoice_status(bigint) FROM public, anon, authenticated;
 
--- What is still outstanding on the worker side once a worker was paid for a job
--- (see worker_payout_status in the header): Σ worker-side adjustments recorded
--- after that worker's first paid payout item, less that worker's paid
+-- What is still outstanding on the worker side for one worker once they were
+-- paid for a job (see worker_payout_status in the header): Σ the worker-side
+-- adjustments attributed to them (an adjustment is theirs when the most recent
+-- live paid 'payout' item recorded before it is theirs), less their paid
 -- 'adjustment' / 'clawback' items. > 0 LG owes the worker, < 0 the worker owes
--- LG, 0 settled. NULL when the worker was never paid for the job. p_staff_id
--- NULL = any worker.
+-- LG, 0 settled. NULL when the worker has no live paid 'payout' item for the job
+-- (or p_staff_id is NULL).
 CREATE OR REPLACE FUNCTION private.fin_worker_outstanding(p_request_id bigint, p_staff_id bigint)
 RETURNS bigint
 LANGUAGE sql
@@ -149,35 +166,107 @@ STABLE
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
-  WITH first_paid AS (
-    SELECT min(payout.created_at) AS at
+  SELECT CASE WHEN NOT EXISTS (
+    SELECT 1
     FROM public."WorkerPayoutItems" AS item
     JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
-    WHERE item.request_id = p_request_id AND item.kind = 'payout' AND NOT item.voided
-      AND payout.status = 'paid' AND (p_staff_id IS NULL OR item.staff_id = p_staff_id)
-  )
-  SELECT CASE WHEN first_paid.at IS NULL THEN NULL ELSE
+    WHERE item.request_id = p_request_id AND item.staff_id = p_staff_id AND item.kind = 'payout'
+      AND NOT item.voided AND payout.status = 'paid'
+  ) THEN NULL ELSE
     COALESCE((
       SELECT sum(adj.amount_cents)
       FROM public."FinancialAdjustments" AS adj
       WHERE adj.request_id = p_request_id AND adj.side = 'worker' AND adj.kind = 'adjustment'
-        AND adj.created_at > first_paid.at
+        AND (
+          SELECT item.staff_id
+          FROM public."WorkerPayoutItems" AS item
+          JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
+          WHERE item.request_id = p_request_id AND item.kind = 'payout' AND NOT item.voided
+            AND payout.status = 'paid' AND payout.created_at < adj.created_at
+          ORDER BY payout.created_at DESC, payout.id DESC
+          LIMIT 1
+        ) = p_staff_id
     ), 0)::bigint
     - COALESCE((
       SELECT sum(item.amount_cents)
       FROM public."WorkerPayoutItems" AS item
       JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
-      WHERE item.request_id = p_request_id AND item.kind IN ('adjustment', 'clawback') AND NOT item.voided
-        AND payout.status = 'paid' AND (p_staff_id IS NULL OR item.staff_id = p_staff_id)
+      WHERE item.request_id = p_request_id AND item.staff_id = p_staff_id
+        AND item.kind IN ('adjustment', 'clawback') AND NOT item.voided AND payout.status = 'paid'
     ), 0)::bigint
   END
-  FROM first_paid
 $function$;
 
 COMMENT ON FUNCTION private.fin_worker_outstanding(bigint, bigint) IS
-  'Worker-side amount still outstanding on a job after the worker was paid: worker adjustments recorded after their first paid payout item, less their paid adjustment / clawback items. > 0 owed to the worker, < 0 owed back (clawback), 0 settled, NULL never paid.';
+  'Worker-side amount still outstanding on a job for one worker after they were paid: the worker adjustments attributed to them (each adjustment belongs to the worker of the most recent live paid payout item recorded before it), less their paid adjustment / clawback items. > 0 owed to the worker, < 0 owed back (clawback), 0 settled, NULL never paid.';
 
 REVOKE ALL ON FUNCTION private.fin_worker_outstanding(bigint, bigint) FROM public, anon, authenticated;
+
+-- Every worker of the job with their own payout status (see worker_payout_status
+-- in the header): the assigned worker and every worker with a live 'payout'
+-- item. outstanding_cents is fin_worker_outstanding for a paid worker, else NULL.
+CREATE OR REPLACE FUNCTION private.fin_worker_statuses(p_request_id bigint)
+RETURNS TABLE (
+  staff_id bigint,
+  status text,
+  outstanding_cents bigint,
+  is_assigned boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  WITH r AS (
+    SELECT request.assigned_staff_id, request.work_stage
+    FROM public."MaintenanceRequests" AS request
+    WHERE request.id = p_request_id
+  ),
+  live AS (
+    SELECT item.staff_id,
+           bool_or(payout.status = 'paid') AS paid,
+           bool_or(payout.status IN ('pending', 'scheduled')) AS scheduled
+    FROM public."WorkerPayoutItems" AS item
+    JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
+    WHERE item.request_id = p_request_id AND item.kind = 'payout' AND NOT item.voided
+      AND payout.status IN ('paid', 'pending', 'scheduled')
+    GROUP BY item.staff_id
+  ),
+  workers AS (
+    SELECT live.staff_id FROM live
+    UNION
+    SELECT r.assigned_staff_id FROM r WHERE r.assigned_staff_id IS NOT NULL
+    UNION
+    SELECT NULL::bigint FROM r WHERE r.assigned_staff_id IS NULL AND NOT EXISTS (SELECT 1 FROM live)
+  ),
+  scored AS (
+    SELECT w.staff_id, r.work_stage, live.paid, live.scheduled,
+           w.staff_id IS NOT DISTINCT FROM r.assigned_staff_id AS is_assigned,
+           CASE WHEN live.paid THEN private.fin_worker_outstanding(p_request_id, w.staff_id) END AS outstanding
+    FROM workers AS w
+    CROSS JOIN r
+    LEFT JOIN live ON live.staff_id = w.staff_id
+  )
+  SELECT
+    scored.staff_id,
+    CASE
+      WHEN scored.paid THEN CASE WHEN scored.outstanding = 0 THEN 'paid'
+                                 WHEN scored.outstanding > 0 THEN 'adjusted'
+                                 ELSE 'clawback_pending' END
+      WHEN scored.scheduled THEN 'scheduled'
+      WHEN scored.work_stage = 'closed' THEN 'due'
+      ELSE 'not_due'
+    END,
+    scored.outstanding,
+    scored.is_assigned
+  FROM scored
+  ORDER BY scored.is_assigned DESC, scored.staff_id
+$function$;
+
+COMMENT ON FUNCTION private.fin_worker_statuses(bigint) IS
+  'One row per worker of a job (the assigned worker and every worker with a live payout item): their own worker payout status (paid / adjusted / clawback_pending / scheduled / due / not_due), what is still outstanding for a paid worker (> 0 owed to them, < 0 owed back) and whether they are assigned now.';
+
+REVOKE ALL ON FUNCTION private.fin_worker_statuses(bigint) FROM public, anon, authenticated;
 
 -- ── Derive ─────────────────────────────────────────────────────────
 
@@ -200,9 +289,6 @@ DECLARE
   v_total bigint := 0;
   v_billable boolean;
   v_net bigint := 0;
-  v_first_paid timestamptz;
-  v_staff bigint;
-  v_outstanding bigint;
   v_last_dispute text;
 BEGIN
   SELECT * INTO r FROM public."MaintenanceRequests" WHERE id = p_request_id;
@@ -300,36 +386,17 @@ BEGIN
   JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
   WHERE item.request_id = r.id AND NOT item.voided AND payout.status <> 'void';
 
-  -- The status is the assigned worker's.
-  v_staff := r.assigned_staff_id;
-  SELECT min(payout.created_at)
-  INTO v_first_paid
-  FROM public."WorkerPayoutItems" AS item
-  JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
-  WHERE item.request_id = r.id AND item.kind = 'payout' AND NOT item.voided AND payout.status = 'paid'
-    AND (v_staff IS NULL OR item.staff_id = v_staff);
-
-  IF v_first_paid IS NOT NULL THEN
-    v_outstanding := private.fin_worker_outstanding(r.id, v_staff);
-    f.worker_payout_status := CASE
-      WHEN v_outstanding = 0 THEN 'paid'
-      WHEN v_outstanding > 0 THEN 'adjusted'
-      ELSE 'clawback_pending'
-    END;
-  ELSIF EXISTS (
-    SELECT 1
-    FROM public."WorkerPayoutItems" AS item
-    JOIN public."WorkerPayouts" AS payout ON payout.id = item.payout_id
-    WHERE item.request_id = r.id AND item.kind = 'payout' AND NOT item.voided
-      AND payout.status IN ('pending', 'scheduled')
-      AND (v_staff IS NULL OR item.staff_id = v_staff)
-  ) THEN
-    f.worker_payout_status := 'scheduled';
-  ELSIF r.work_stage = 'closed' THEN
-    f.worker_payout_status := 'due';
-  ELSE
-    f.worker_payout_status := 'not_due';
-  END IF;
+  -- Every worker of the job (see the header), in priority order.
+  SELECT CASE
+           WHEN bool_or(s.status = 'due') THEN 'due'
+           WHEN bool_or(s.status = 'adjusted') THEN 'adjusted'
+           WHEN bool_or(s.status = 'clawback_pending') THEN 'clawback_pending'
+           WHEN bool_or(s.status = 'scheduled') THEN 'scheduled'
+           WHEN bool_or(s.status = 'not_due') THEN 'not_due'
+           ELSE 'paid'
+         END
+  INTO f.worker_payout_status
+  FROM private.fin_worker_statuses(r.id) AS s;
 
   -- ── Settlement ──
   IF f.landlord_billing_status IN ('paid', 'written_off')
