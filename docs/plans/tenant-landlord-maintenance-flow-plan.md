@@ -15,7 +15,7 @@ Landlords still cannot assign (LGA-19). That is not what this session hit.
 Three admin-side gaps, two different rankers, and a submit path that never opens the new request.
 
 1. **Ribbon switch drops context.** `switchDemoRole` always calls `goDemoHome` (`/dashboard` for Admin) with `search: ""`. Successful tenant submit does **not** open `/maintenance/:id`: `tenant-requests-page.tsx` `onSaved` stays on the Open list; `tenant-home-page.tsx` `onSaved` stays on Home. Submit-then-switch therefore starts from the list or Home, not from the request page. Keeping an already-open request URL is a secondary case.
-2. **Needs action and phone Attention are different lists.** Needs action is Open + unassigned, default `sortRecommended(..., "emergency-then-oldest")` (Emergency, then oldest). Phone Attention is `allItems.slice(0, 3)` from `buildAttention`, which ranks Emergency → Verify payments → other unassigned (`priorityRank * 1e15 + created`: High, then oldest; Low and Normal share rank 2). `ATTENTION_LIMIT` (8) trims desktop `items` only. On current `origin/staging` seed, phone Attention is Bathroom outlet (High), Annual furnace (Low, oldest in the shared bucket), Kitchen faucet. A new Normal is **sixth** (Hallway light and Front door sit in between). Intake copy is the same for unpriced, priced, and offered rows.
+2. **Needs action and phone Attention are different lists.** Needs action is Open + unassigned, default `sortRecommended(..., "emergency-then-oldest")` (Emergency, then oldest). Phone Attention is `allItems.slice(0, 3)` from `buildAttention`, which ranks Emergency → Verify payments → other unassigned (`priorityRank * 1e15 + created`: High, then oldest; Low and Normal share rank 2). `ATTENTION_LIMIT` (8) trims desktop `items` only. On current `origin/staging` seed, phone Attention is Bathroom outlet (High), Annual furnace (Low, oldest in the shared bucket), Kitchen faucet. Full tier-3 order is Bathroom outlet, Annual furnace (−3d), Kitchen faucet (−20h), Hallway light (−5h 30m), Front door lock (−1h), so a new Normal is **sixth**. Intake copy is the same for unpriced, priced, and offered rows.
 3. **Assign errors on the phone are easy to miss.** Failures keep the bottom sheet open and toast a generic “Couldn't change the status. Try again.” at the **top** under the pink ribbon. The mapper must return a short next-step sentence, not the raw Supabase/Postgres string.
 
 There is no maintenance “verify” step. Dashboard **Verify** is rent/Zelle. Prices are optional for Assign. Cost sits below Assign. `offered_at` **is** mapped (`mappers.ts`); the TODO on `isUnassigned` that says it is not is stale. Offer-to-pool has no admin UI.
@@ -77,7 +77,7 @@ Both prices and `offered_at` are already on `WorkOrder`. Unit cases: priced+offe
 
 **Emergency first, then newest among the rest.** That is the rule that stops a fresh Normal sitting last.
 
-Do **not** wire `compareNeedsAction` (still oldest-first inside a priority; on the seed the new Normal stays under Bathroom outlet, Kitchen faucet, Hallway light, and Front door). Do **not** sort `request-list-sort.ts` `priorityRank` ascending (that puts Low first).
+Do **not** wire `compareNeedsAction` (still oldest-first inside a priority; on the seed the new Normal stays under Bathroom outlet, Kitchen faucet, Hallway light, and Front door). Do **not** sort `request-list-sort.ts` `priorityRank` ascending (that puts Low first); leave that inverted rank for column headers. The only priority test this rule needs is `priority === "urgent"` (as `emergency-then-oldest` does today); if a rank is ever needed here, use `maintenance-list.ts` `PRIORITY_RANK` (urgent first).
 
 Implement as a new `RecommendedOrder` (e.g. `emergency-then-newest`) used when `sort` is null. Bump the storage key from `maintenance-list-sort:admin` to `maintenance-list-sort:admin:v2` so staging browsers that already stored a column sort get the new recommended once; after that, an explicit user sort still wins.
 
@@ -102,13 +102,13 @@ Do not describe the phone window as “first 3 of 8 Needs action rows.”
 | Desktop Attention | `buildAttention` → `items` | first **8** (`ATTENTION_LIMIT`) |
 | Needs action | `staffQueueTab` + list sort | full filtered list |
 
-**Global `buildAttention` (all sessions):** do **not** let a new Normal outrank tier 1 (unassigned Emergency) or tier 2 (Verify). Change **tier 3 only**: High first (keep `priorityRank` 1 then oldest), then remaining unassigned **newest first** (Low and Normal in one bucket). One Verify + one High + a new Normal is **third** (`Verify`, `High`, `new Normal`) and already inside `allItems.slice(0, 3)`. Do not build a pin for that case. The pin is for when **three** rows outrank it, e.g. two Verify rows plus one High (fourth, off the phone window).
+**Global `buildAttention` (all sessions):** do **not** let a new Normal outrank tier 1 (unassigned Emergency) or tier 2 (Verify). Change **tier 3 only**: High first (keep `priorityRank` 1 then oldest), then remaining unassigned **newest first** (Low and Normal in one bucket). One Verify + one High + a new Normal is **third** (`Verify`, `High`, `new Normal`) and already inside `allItems.slice(0, 3)`. Do not build a pin for that case. The pin is for when **three** rows outrank it, e.g. two Verify rows plus one High, or one Verify plus two High (fourth, off the phone window).
 
 **Session handoff pin (Slice 1):** `switchDemoRole` copies `{ id, title }` into a **module-level** handoff (must survive logout/login; React state under the auth gate does not), then clears `sessionStorage`. Pass that **work order id** into `buildAttention`. Reorder the full `ranked` array **before** both `slice` calls so `allItems[0]` and `items[0]` are the same row. Match `WorkOrder.id` (Attention item ids are `assign-${id}`, not the raw id). If that id is not in `ranked`, do not invent a row. Clear the in-memory handoff on the **next** role switch, after the dashboard has read it — not inside the same `switchDemoRole` that just navigated.
 
 The list/Home path still navigates to `/maintenance/<id>`, not Dashboard. The pin is for when Admin later opens Dashboard (or lands there from another path) in the same session. Phone Attention always slices `allItems` after ranking; moving a row inside an already sliced window cannot pull in a fourth-or-worse item.
 
-Unit test for `buildAttention`: fixture one older High and one Verify; without handoff, new Normal is third (in the phone window), not above them. Fixture two Verify + one High; without handoff, new Normal is fourth (out of the phone window). With in-memory handoff id, that item is index 0 of both `allItems` and `items`.
+Unit test for `buildAttention`: fixture one older High and one Verify; without handoff, new Normal is third (in the phone window), not above them. Fixture two Verify + one High (and one Verify + two High); without handoff, new Normal is fourth (out of the phone window). With in-memory handoff id, that item is index 0 of both `allItems` and `items`.
 
 ### 3.4 Ribbon switch (Admin only)
 
@@ -126,7 +126,7 @@ Every other role always `goDemoHome`. **Do not** use `clampPathForAudience` to p
 
 ### 3.5 Tenant-submit handoff (primary Slice 1 case)
 
-On tenant submit success, write `{ id, title }` to sessionStorage (`writeLastTenantSubmit` in `src/client/lib/last-tenant-submit.ts`).
+On tenant submit success, write `{ id, title }` to sessionStorage (`writeLastTenantSubmit` in `src/client/lib/last-tenant-submit.ts`). Call it once in `TenantSubmitDialog` (its `onSaved(created: WorkOrder)` already carries the row) so Requests and Home both write it; Home's `onSaved` ignores `created` today.
 
 `switchDemoRole` **copies** that object into a module-level `adminHandoff` (same file), then clears sessionStorage. Navigation uses `adminHandoff` for the Admin table in §3.4. `buildAttention` reads `adminHandoff.id` for the pin in §3.3. Do **not** clear `adminHandoff` until the **next** `switchDemoRole` call (a later ribbon switch), so Dashboard can still pin after a list/Home landing on `/maintenance/<id>`.
 
@@ -198,7 +198,7 @@ Waiting on office vs in progress on the landlord queue, Home for Normal new work
 ### Attention
 
 - Phone window is `allItems[0..2]` after ranking, never a slice of Needs action.
-- Without handoff: one Verify + one High + new Normal → that Normal is **third** (in the phone top 3). Two Verify + one High + new Normal → that Normal is **fourth** (pin required).
+- Without handoff: one Verify + one High + new Normal → that Normal is **third** (in the phone top 3). Two Verify + one High, or one Verify + two High, + new Normal → that Normal is **fourth** (pin required).
 - With in-memory handoff id: that `WorkOrder.id` is `allItems[0]` and `items[0]` on 375px. Missing id does not add a row.
 
 ### Admin intake
@@ -226,7 +226,7 @@ Waiting on office vs in progress on the landlord queue, Home for Normal new work
 | --- | --- |
 | Unit | `adminIntakeLabel`: offered vs one price missing vs both prices vs virgin |
 | Unit | Needs `emergency-then-newest`: five seed Needs rows + newer Normal in the exact §3.2 order (new Normal above Bathroom outlet) |
-| Unit | `buildAttention` without handoff: one Verify + one High → new Normal is third (in phone slice). Two Verify + one High → new Normal is fourth (out of slice) |
+| Unit | `buildAttention` without handoff: one Verify + one High → new Normal is third (in phone slice). Two Verify + one High, and one Verify + two High → new Normal is fourth (out of slice) |
 | Unit | `buildAttention` with in-memory handoff `WorkOrder.id`: that row is `allItems[0]` and `items[0]`; unknown id leaves ranking unchanged |
 | Unit | Error mapper: permission / check / network → stable copy; unknown → fallback sentence |
 | Unit | Tenant or landlord list still contains “Not assigned yet” |
