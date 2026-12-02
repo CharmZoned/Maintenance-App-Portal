@@ -25,11 +25,13 @@ Current code already provides:
 |---|---|---|
 | Notification bell | `src/client/lib/notifications.ts`, `components/messages/notifications-host.tsx`, `notifications-panel.tsx` | Extend missing events; improve refresh/error handling |
 | Read state | `NotificationReads`; message rows delegate to office/request thread read markers | Preserve shared state and concurrency semantics |
-| Messaging | Office and maintenance conversations, unread tracking, Realtime integrations | Add optional email alerts without rebuilding chat |
+| Messaging | Office and maintenance conversations and unread tracking; database Realtime publication exists, but the client does not subscribe | Add email/push alerts and a client refresh coordinator without rebuilding chat |
 | Preferences | `components/account/account-page.tsx`, localStorage-only toggles | Persist server-side; enforce during dispatch |
 | Tests | `tests/unit/notifications.test.ts` covers existing bell logic | Replace stale R6 TODOs with integrated acceptance |
 
 The historical Phase 6 document and R6 test descriptions are stale: in-app notifications and messaging are already implemented. Update those descriptions as part of the work.
+
+`supabase_realtime` publishes `MaintenanceRequests`, `MaintenanceRequestComments`, and `OfficeMessages`; this is database readiness, not an active client subscription. `notifications-host.tsx` currently loads on mount, refreshes on the in-tab `lg:inbox-changed` event, and reloads on window focus or panel opening when the last successful fetch is at least 30 seconds old. It has no continuous polling or `.channel()` / `postgres_changes` subscription. Updates from another user therefore need the new refresh coordinator specified below.
 
 ## 2. Scope and recipient policy
 
@@ -51,9 +53,10 @@ Proposed recipient contract, to freeze before parallel implementation:
 |---|---|---|
 | New maintenance request | Approved office admins opted into intake | Do not broadcast to all Staff rows |
 | Assignment | Newly assigned approved, active worker | Recheck assignment before sending; exclude the actor |
-| Scheduled/rescheduled visit | Reporting tenant, assigned worker, authorized submitting/owning landlord | Only meaningful date/status changes; property ownership covers common-area requests |
-| Work started/completed or request reopened | Reporting tenant, assigned worker, authorized owner, office as applicable | Match role-specific relevance; exclude the actor and redundant office-to-office alerts |
-| Worker releases job | Office admins opted into request updates | The released worker must not retain request details |
+| Scheduled/rescheduled visit | Reporting tenant, assigned worker, authorized submitting/owning landlord | A confirmed assigned visit, not a pool offer; start or arrival-window end changes count; property ownership covers common-area requests |
+| Work started/completed | Reporting tenant, assigned worker, authorized owner, office as applicable | Classify only after excluding release/reopen actions; exclude the actor and redundant office-to-office alerts |
+| Request reopened | Office admins, current assigned worker, authorized owner, and reporting tenant unless they are the actor | Closed→Open and Closed→Scheduled are reopen events even with unchanged dates; never describe them as a new booking |
+| Worker releases job | Only office admins opted into request updates | Includes Open→Open release; suppress the accompanying internal-comment notice; the released worker must not retain request details |
 | Urgent/high request | Authorized property owner, as current bell does | Preserve existing behavior; email and push follow independent preferences |
 | Office message | Thread user for an office reply; opted-in office admins for an incoming message | Exclude author; suppress delayed mail if conversation already read |
 | Request message | Authorized participants of that exact conversation/visibility | Never send internal-only content to tenant/landlord; exclude author |
@@ -62,13 +65,34 @@ Pool-wide job alerts are a follow-up: service matching and withdrawn offers requ
 
 All recipients must remain approved and authorized both when selected and immediately before delivery. Explicitly cover role changes, reassignment, property transfers, account suspension/deletion, request deletion, and common-area requests with `unit_id = NULL`.
 
+### Maintenance action → notification contract
+
+Status history is an audit trail, not a one-row/one-alert feed. Classify the committed business action before selecting recipients or rendering bell/email/push copy. The database and frontend lanes must use the same classification, rather than copying the bell's current `to_status` filter into the dispatcher.
+
+| Writer / committed change | Notification classification | Suppression and presentation |
+|---|---|---|
+| Request INSERT; `private.log_maintenance_status_change` also writes `from_status = NULL`, note `Created` | One `request.created` action; intake admins and, for High/Urgent, the authorized owner | The `Created` history row is not a second status event. Preserve the existing owner's urgent bell representation without a duplicate activity item. |
+| `offer_maintenance_request`: writes `scheduled_for` / `scheduled_end_at` on an unassigned Open request and inserts Open→Open `Offered to workers` | No outbound notification in this release; pool fanout remains deferred | Neither the proposed date nor the history row means a booked/rescheduled visit. |
+| `withdraw_maintenance_offer`: inserts Open→Open `Offer withdrawn` | No outbound notification in this release | Do not treat this audit row as a status change, release, or cancellation notice. |
+| `accept_maintenance_request`: assigns the accepting worker and changes Open→Scheduled, usually without changing the offered date | One `visit.scheduled` action carrying assignment information | Represent the assignment plus one booked-visit item, not separate competing booking/date alerts. Apply actor exclusion, so the self-accepting worker is not emailed/pushed about their own action. |
+| Admin direct assignment / initial booking | `request.assigned` if assignment alone; one `visit.scheduled` action with assignment information when booked together | If both happen in one action, each eligible recipient gets at most one combined item per channel; do not notify the former assignee. |
+| Admin changes an existing confirmed visit's start or end | One `visit.rescheduled` action if either `scheduled_for` or `scheduled_end_at` is distinct after `private.keep_visit_window` runs | End-only changes, including removal of a window end, count. Changing both bounds produces one item. An Open/unassigned pool proposal still produces none. |
+| `release_maintenance_request`: clears assignment, writes an internal comment, and changes Scheduled/In Progress/On Hold→Open, or explicitly logs Open→Open `Released by worker` | One `request.released` action to opted-in office admins only | The Open→Open case is meaningful, not a no-op. Do not emit generic status, assignment-removal, reschedule, or message notifications from this action; exclude tenant, owner, and released worker. |
+| `reopen_maintenance_request_not_fixed`: writes a tenant-visible comment and changes Closed→Scheduled or Closed→Open | One `request.reopened` action using the reopen recipients above | Recognize `from_status = Closed` and a non-Closed destination independently of a date change. Suppress a second comment notice and the generic Scheduled/booking item. Both reopen destinations must appear correctly in the bell. |
+| Other meaningful transition to In Progress or Closed | `work.started` or `work.completed` after the action-specific rules above | Preserve current role-specific relevance, actor exclusion, and stable history read keys. A later legitimate completion after reopen is a distinct event. |
+| Unchanged relevant fields or an unclassified audit/status row | No delivery unless explicitly added to this contract | Do not use a generic “every history insert” fanout. Equality of old/new status alone does not prove a no-op, as release demonstrates. |
+
+Implement explicit action identity and kind in the authorized write paths through an additive migration. For release/reopen, establish that context **before** the companion comment INSERT; today `lg.mr_flow` is set only after that INSERT, so a comment trigger cannot use it to suppress the notice at insertion time. Correlate the action's request, history, and companion comment rows transactionally; do not infer actions by parsing free-text comments, or group unrelated actions solely by transaction/time. Existing note/flow values help explain the current writers but are not an authorization mechanism.
+
+Use a unique event identity per business action, with assignment/visit facts combined where the table calls for one action. A real user-authored message remains independently notifiable even when it is near a status change. Apply suppression before fanout so filtered companion comments cannot leak as delayed email/push later. Bell history classification must likewise override Closed→Scheduled as reopened and avoid presenting it as both a reopen activity and a booking.
+
 ## 3. Architecture and shared contracts
 
 ### Preserve the existing in-app model
 
 Keep `status:<historyId>`, `urgent:<requestId>`, and `msg:<conversationKey>` keys and existing read markers. Do not create a second unread state for messages or replace the bell with a parallel inbox.
 
-For missing intake/assignment/reschedule/release entries, add a minimal recipient-scoped activity source, provisionally `public.NotificationActivity`, keyed by event UUID and recipient UUID. Use `event:<uuid>` read keys in `NotificationReads`. Do not also insert status/message/urgent items already represented by existing sources. A status change that includes scheduling should produce one coherent item, not a status item plus a duplicate schedule item.
+For missing intake/assignment/reschedule/release/reopen entries, add a minimal recipient-scoped activity source, provisionally `public.NotificationActivity`, keyed by event UUID and recipient UUID. Use `event:<uuid>` read keys in `NotificationReads`. Do not also insert status/message/urgent items already represented by existing sources. Apply the action classification above to existing history items: retain `status:<historyId>` when reusing a history-backed item, or explicitly suppress its old representation when activity supplies the item. Reopen-to-Scheduled must not retain misleading booking copy. Companion comments stay in their conversations and retain shared read semantics, but must not create a second bell alert for the same release/reopen action. A scheduled acceptance/assignment likewise produces one coherent item per recipient, not independent status/date/assignment copies.
 
 Expose only typed target identifiers, event type/time, and permitted display metadata. SELECT requires recipient ownership, approved account, and current source authorization. Clients cannot insert activity or change its recipient. Resolve sensitive request details under current access rules; an old activity row must not preserve access to a request after access is revoked.
 
@@ -82,8 +106,8 @@ Recommended defaults: retain current in-app behavior; email defaults off until d
 
 ### Durable email and push delivery
 
-1. Add a private immutable notification event table containing event UUID, type/version, source request/message IDs, actor, timestamp, and minimal metadata.
-2. Capture events transactionally in PostgreSQL, covering all supported mutation paths. Reuse status history for status events; separately capture assignment/date changes and message inserts. Ignore no-op writes. Rolled-back transactions must leave no event.
+1. Add a private immutable notification event table containing event/action UUID, classified type/version, source request/history/message IDs, actor, timestamp, and minimal metadata.
+2. Capture events transactionally in PostgreSQL according to the maintenance action contract above, covering authorized RPC and direct-write paths. Exclude `Created` and offer/withdraw history rows from status delivery; correlate assignment, both visit-window bounds, and companion comments before selecting recipients. Preserve Open→Open release and both Closed→Open/Closed→Scheduled reopen cases. Ignore only genuine no-op writes. Rolled-back transactions must leave no event.
 3. Resolve eligible recipient user IDs and create private delivery rows with unique `(event_id, recipient_user_id, channel)`. Push adds child delivery targets unique by `(delivery_id, subscription_id)` so each opted-in device has independent attempts and status. Snapshot targets at event fanout; newly registered devices do not receive historical alerts. Record suppression reasons without exposing private payloads.
 4. Claim bounded batches atomically with leases and `FOR UPDATE SKIP LOCKED`; store attempt count, next attempt, lease expiry, provider ID, and sanitized errors. Claim/acknowledgment operations are server-only.
 5. A dedicated `dispatch-notifications` Edge Function rechecks preferences, current permissions, account status, and message read state, then calls an injected email or Web Push transport. Recheck push subscription ownership and revocation for each target.
@@ -104,7 +128,7 @@ Retry transient failures with bounded exponential backoff and jitter; respect ra
 
 Resend retains idempotency keys for 24 hours. Limit automatic ambiguous retries to that window with a safety margin; after it expires, quarantine and reconcile instead of blindly resending. Promise deduplicated event/delivery records and controlled retries, not unconditional exactly-once delivery to an inbox. [Provider documentation](https://resend.com/docs/dashboard/emails/idempotency-keys).
 
-Coalesce redundant notices from one action, such as reopening that writes both a comment and a status change. Delay message emails briefly and recheck read watermarks to avoid emailing conversations already read; the contract step should set the exact delay and grouping policy.
+Apply the action-level suppression rules to both release and reopen, each of which writes a comment plus a request/status update. Do not coalesce unrelated user messages by proximity. Delay independent message emails briefly and recheck read watermarks to avoid emailing conversations already read; the contract step should set the exact delay and grouping policy.
 
 ### Mobile web push implementation
 
@@ -149,7 +173,7 @@ Do not have multiple agents edit `data.ts`, `app.tsx`, `supabase/config.toml`, o
 - Account preferences persist across reloads/devices, visibly report save failures, and actually govern dispatch. Device push controls reflect real permission, subscription, and account binding; never show enabled because a local toggle defaults to true.
 - Preserve desktop panel/mobile sheet, focus trap, Escape, focus restoration, and accessible unread labels.
 - Add initial loading and visible stale/error states; never show “caught up” before the first load completes.
-- Use one refresh coordinator: focus refresh plus bounded polling or an authorized Realtime subscription, with cleanup on account/role changes. Avoid independent bell/nav scans.
+- Add one new refresh coordinator: focus refresh plus bounded polling or a new authorized Realtime subscription, with cleanup on account/role changes. Database publication alone does not refresh the client. Verify changes made by a second user arrive while the first user's tab remains open and focused, without a local inbox event. Avoid independent bell/nav scans.
 - Cancel or ignore stale requests after account changes; invalidate viewer caches on role and relationship changes as well as user ID.
 - Bell and Messages agree when either marks a conversation read. Mark-all-read uses a stable snapshot/watermark and does not consume later events.
 - The current panel caps at 30 rows and uses a 30-day window for status/urgent events. Do not label a capped-panel count as a global unread total; use a separate count query only if a global count is required.
@@ -172,6 +196,22 @@ Required tests:
 8. Push setup on supported Android and installed iOS web apps; guidance from an ordinary iOS browser tab; denied/revoked permission; unsupported browsers; failed subscription persistence; multi-device enrollment and account switching without cross-account delivery.
 9. Real lock-screen delivery with the website closed, tapping through an expired login to the correct authorized request/thread, generic previews, and OS lock-screen/Focus settings respected. Use physical phones; browser emulation is not proof of OS notifications.
 10. Per-device retry isolation, expired subscriptions returning 404/410, duplicate push, TTL expiry after offline periods, VAPID configuration failure, service-worker upgrade, stale account binding, and unsubscribe/logout cleanup including offline failure.
+
+Maintenance classification regression cases are required across bell items and email/push delivery records:
+
+| Fixture / action | Required result |
+|---|---|
+| Create request plus trigger-generated `Created` history | One intake action; no duplicate status delivery; High/Urgent owner bell still has one urgent item |
+| Offer a dated/windowed Open job, then change the proposal or withdraw it | No scheduled/rescheduled or pool alerts in this release |
+| Accept that job with unchanged offered dates | One booked-visit action carrying assignment information; no duplicate date/assignment delivery and no self-alert to the accepting worker |
+| Admin assigns and books a visit in one action | One combined item per eligible recipient/channel; no former-worker delivery |
+| Release from Scheduled, In Progress, On Hold, and Open-but-assigned | Exactly one release action for opted-in office admins; none for tenant/owner/released worker and no second internal-comment alert |
+| Reopen Closed→Scheduled and Closed→Open with unchanged dates | One reopen action in each case, correct recipients/copy, no duplicate message or booking item |
+| Change only `scheduled_end_at`, or both start and end, on a confirmed visit | One reschedule action; an identical repeat write produces none |
+| Write an independent user message near a release/reopen | Companion system comment is suppressed, independent message is retained according to its own permissions/preferences |
+| Another user changes a request while the reader's tab stays focused | New refresh coordinator updates the bell within its target without requiring tab refocus or a local write |
+
+Ground these fixtures in `tests/workflows/wf3-worker-job-pool.test.ts` and `tests/workflows/wf5-request-completion.test.ts`, then assert notification outcomes in the R6/workflow suites. The frontend must test both source representations to catch duplicate `status:` / `event:` / `msg:` items; delivery-only tests are insufficient.
 
 Run existing `pnpm typecheck`, `pnpm typecheck:tests`, `pnpm build`, `pnpm test`, and relevant browser/smoke suites. Add explicit checking/testing for new Edge Function code because existing frontend checks may not cover it.
 
@@ -210,6 +250,10 @@ Rollback stops dispatch and disables new UI features while retaining additive sc
 - [Account preference stubs](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/src/client/components/account/account-page.tsx)
 - [Existing notification unit tests](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/tests/unit/notifications.test.ts)
 - [R6 requirements placeholders](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/tests/requirements/r6-notifications.test.ts)
+- [Current bell refresh triggers](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/src/client/components/messages/notifications-host.tsx)
+- [Worker offer/accept/release and history writers](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/supabase/migrations/20261118190000_worker_job_pool.sql)
+- [Visit-window normalization and offer writer](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/supabase/migrations/20261124093000_visit_arrival_window.sql)
+- [Tenant reopen writer](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/supabase/migrations/20261124120000_request_completion_fixes.sql)
 - [Historical Phase 6 scope](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/docs/phases/phase-6.md)
 - [Staging build plan](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/docs/staging/BUILD_PLAN.md)
 - [Supabase configuration](https://github.com/CharmZoned/Maintenance-App-Portal/blob/staging/supabase/config.toml)
