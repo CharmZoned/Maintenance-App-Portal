@@ -1,13 +1,22 @@
--- Reconcile with staging #123 (20261201230500_rls_common_area_and_landlord_privacy).
+-- Wave 1 review fixes M2 and minor 1, in private.protect_maintenance_request().
 --
--- #123 re-created private.protect_maintenance_request() from the pre-Wave-0 body to add a
--- property_id guard. Its timestamp sorts after part of this stack, so without this file the
--- stack's protections and #123's guard would overwrite each other.
+-- Re-creates the function from its latest definition
+-- (20261202130500_w1_legacy_guards) with only these changes:
 --
--- Body: the latest definition in 20261202110100_w1_protect_v2_locks.sql, unchanged, plus #123's one addition:
---   AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
--- on the four legacy RPC flows (accept, release, tenant_fix, tenant_reopen).
--- The non-admin field lock already refuses property_id changes (W0 D3).
+--   M2  On a v2 request, category, unit_id, property_id and
+--       submitted_by_tenant_id join the columns that change only under a
+--       lg.mr_flow 'v2_*' flow (admins included). They are in the UPDATE column
+--       grant for legacy rows, and moving an authorized job to another trade,
+--       unit, property (so another landlord) or tenant must go back through
+--       pricing and approval. priority and vendor_id stay editable.
+--   m1  workflow_version is immutable after insert for every caller under any
+--       flow. The single exception is v1 -> v2 under exactly
+--       lg.mr_flow = 'v2_adopt', reserved for the plan §10 mr_v2_adopt RPC
+--       (Wave 2); v2 -> v1 demotion is impossible.
+--
+-- The message for the v2 lock now names trade, place and tenant, and the
+-- COMMENT says the above. Nothing else in the function changes (a line diff
+-- against the 20261202100500 body shows only these additions).
 
 CREATE OR REPLACE FUNCTION private.protect_maintenance_request()
 RETURNS trigger
@@ -96,7 +105,6 @@ BEGIN
     AND NEW.assigned_staff_id = private.current_staff_id()
     AND NEW.status = 'Scheduled'
     AND NEW.scheduled_for IS NOT DISTINCT FROM OLD.scheduled_for
-    AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
   THEN
     RETURN NEW;
   END IF;
@@ -110,7 +118,6 @@ BEGIN
     AND NEW.status = 'Open'
     AND NEW.offered_at IS NULL
     AND NEW.scheduled_for IS NOT DISTINCT FROM OLD.scheduled_for
-    AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
   THEN
     RETURN NEW;
   END IF;
@@ -124,7 +131,6 @@ BEGIN
     AND NEW.assigned_staff_id IS NOT DISTINCT FROM OLD.assigned_staff_id
     AND NEW.scheduled_for IS NOT DISTINCT FROM OLD.scheduled_for
     AND NEW.offered_at IS NOT DISTINCT FROM OLD.offered_at
-    AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
   THEN
     RETURN NEW;
   END IF;
@@ -150,7 +156,6 @@ BEGIN
     AND NEW.title IS NOT DISTINCT FROM OLD.title
     AND NEW.description IS NOT DISTINCT FROM OLD.description
     AND NEW.resolution_notes IS NOT DISTINCT FROM OLD.resolution_notes
-    AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
   THEN
     RETURN NEW;
   END IF;
@@ -274,3 +279,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+COMMENT ON FUNCTION private.protect_maintenance_request() IS
+  'W1: for every caller (admins, service role and SQL editor included), workflow_version never changes (except v1 to v2 under lg.mr_flow v2_adopt); v2 workflow columns, and the status / category / unit / property / tenant / assignment / schedule / pool / free-text columns of a v2 request, change only under lg.mr_flow v2_*. Then, for non-admins: cannot rewrite submission fields (incl. priority, vendor, property), schedule, pool or tenant-confirmation fields, nor touch a Closed request or move it to Open; started_at/closed_at are server-set; maintenance cannot reassign and needs a stored work photo to complete. accept/release/tenant_fix/tenant_reopen RPCs pass through shape-checked.';

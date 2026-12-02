@@ -245,6 +245,31 @@ describe("one request page for every role", () => {
     );
   });
 
+  it("tenant viewing a landlord-filed request: view-only, shows landlord name, no composer, photo upload, or fix check", () => {
+    const landlordOrder = order({
+      status: "closed",
+      tenant_id: null,
+      submitted_by_landlord_id: 2,
+      resolution_notes: "Replaced valve.",
+      completed_at: "2026-11-24T10:00:00.000Z",
+    });
+    const html = render({
+      role: "tenant",
+      viewerTenantId: 1,
+      order: landlordOrder,
+      reporterName: "Lena Owner",
+      onSend: () => undefined,
+      onAddPhotos: () => undefined,
+      onConfirmFixed: () => undefined,
+      onStillProblem: () => undefined,
+    });
+    expect(html).toContain("Reported by Lena Owner");
+    expect(html).not.toContain('aria-label="Message"');
+    expect(html).not.toContain(">Send<");
+    expect(html).not.toContain('type="file"');
+    expect(html).not.toContain("Is it fixed?");
+  });
+
   it("tenant, completed: Is it fixed? with both answers; then the confirmed state", () => {
     const done = order({ status: "closed", resolution_notes: "Fixed.", completed_at: "2026-11-24T10:00:00.000Z" });
     const ask = render({ role: "tenant", order: done, onConfirmFixed: () => undefined, onStillProblem: () => undefined });

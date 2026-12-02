@@ -114,6 +114,7 @@ export function officeHrefForRequest(
   const unit = order.unit_name?.trim();
   return officeMessageHref({
     about: [order.property_name, unit ? `Unit ${unit}` : null, plainRequestNumber(order), order.title],
+    requestId: order.id,
   });
 }
 

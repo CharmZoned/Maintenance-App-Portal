@@ -12,6 +12,7 @@ import {
   requestNextStep,
   toRequestStatus,
 } from "@/lib/request-status";
+import { isReportedByOther } from "@/lib/request-reporters";
 import { buildTimeline, type RequestViewerRole } from "@/lib/request-timeline";
 import type {
   MaintenanceComment,
@@ -142,6 +143,8 @@ export interface RequestDetailViewProps {
   onMessageOffice?: () => void;
   /** Back label when the page was opened from somewhere else (`?from=`). */
   backLabel?: string;
+  /** Landlord display name when a tenant views a landlord-filed request (D3). */
+  reporterName?: string | null;
   /** Extension slot under the request header (v2: the next-action banner); renders nothing when unset. */
   nextActionSlot?: ReactNode;
   /** Extension slot at the top of the side (actions) column (v2: offer / approval cards); renders nothing when unset. */
@@ -192,6 +195,7 @@ export function RequestDetailView({
   onStillProblem,
   onMessageOffice,
   backLabel,
+  reporterName = null,
   nextActionSlot,
   workflowSlot,
   children,
@@ -200,9 +204,12 @@ export function RequestDetailView({
   const isWorker = role === "maintenance";
   // A worker who does not hold this job cannot message on it or add photos.
   const outsider = isWorker && !workerHoldsJob(order, viewerStaffId);
-  const visibility: RequestSectionVisibility = outsider
-    ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
-    : roleVisibility;
+  // A tenant viewing a landlord-filed request on their unit sees it view-only (D3).
+  const tenantReadOnly = role === "tenant" && isReportedByOther(order);
+  const visibility: RequestSectionVisibility =
+    outsider || tenantReadOnly
+      ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
+      : roleVisibility;
   const back = { ...backLinkFor(role), ...(backLabel ? { label: backLabel } : {}) };
   const staffMap = useMemo(() => staffById(staff), [staff]);
   const status = toRequestStatus(order);
@@ -212,7 +219,7 @@ export function RequestDetailView({
   const reporter = outsider ? "" : personName(order.tenant_first_name, order.tenant_last_name);
   const number = requestNumberLabel(order);
   const completed = status === "Completed";
-  const fixState = role === "tenant" ? tenantFixState(order) : null;
+  const fixState = role === "tenant" && !tenantReadOnly ? tenantFixState(order) : null;
 
   const entries = useMemo(
     () =>
@@ -248,8 +255,13 @@ export function RequestDetailView({
     ],
   );
   // "Reported by" uses the same person as the timeline's first entry, so the
-  // page never names the reporter two different ways.
-  const reporterLabel = outsider ? "" : (entries.find((e) => e.kind === "reported")?.actor.name ?? reporter);
+  // page never names the reporter two different ways. Landlord-filed requests
+  // show the landlord's display name (or "Your landlord" for tenants).
+  const reporterLabel = outsider
+    ? ""
+    : isReportedByOther(order)
+      ? reporterName?.trim() || (role === "tenant" ? "Your landlord" : "Landlord")
+      : (entries.find((e) => e.kind === "reported")?.actor.name ?? reporter);
 
   const composer: RequestTimelineComposer | null =
     visibility.composer && !completed && onSend

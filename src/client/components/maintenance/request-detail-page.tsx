@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useApp } from "@/context";
 import { PageShell } from "@/components/page-shell";
 import { FEATURES } from "@/lib/feature-flags";
+import { isReportedByOther, useRequestReporterNames } from "@/lib/request-reporters";
 import type { Vendor } from "@/types";
 import { CompleteJobDialog } from "./request/complete-job-dialog";
 import { AssignDialog } from "./request/dialogs/assign-dialog";
@@ -98,6 +99,9 @@ export function RequestDetailPage({
   const detail = useRequestDetail({ id, app, role, viewerStaffId, viewerUserId, viewerDisplayName, setBanner });
   const actions = useRequestActions({ id, app, role, navigate, viewerUserId, detail, setBanner });
   const { order, photos, history, staff, accounts, staffMap, myStaffId, loading, loadError } = detail;
+  const reporterNames = useRequestReporterNames(
+    useMemo(() => (order && role === "tenant" ? [order] : []), [order, role]),
+  );
 
   const goBack = () => navigate(back.to);
   const unresolvedTitle = role === "landlord" ? landlordRequestShellTitle() : "Request";
@@ -177,10 +181,11 @@ export function RequestDetailPage({
           : undefined
       }
       onReleaseJob={selfClaim && holdsJob && current.status !== "closed" ? actions.openRelease : undefined}
-      onConfirmFixed={role === "tenant" ? actions.confirmFixed : undefined}
-      onStillProblem={role === "tenant" ? actions.openNotFixed : undefined}
+      onConfirmFixed={role === "tenant" && !isReportedByOther(current) ? actions.confirmFixed : undefined}
+      onStillProblem={role === "tenant" && !isReportedByOther(current) ? actions.openNotFixed : undefined}
       onMessageOffice={role === "landlord" ? () => navigate(officeHrefForRequest(current)) : undefined}
       backLabel={back.label}
+      reporterName={isReportedByOther(current) ? (reporterNames.get(current.id) ?? null) : null}
       nameForUserId={detail.nameForUserId}
       photosError={detail.photosError}
       onRetryPhotos={() => void detail.retryPhotos()}

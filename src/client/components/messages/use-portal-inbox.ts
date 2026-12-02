@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRequestNumbers } from "./regarding-request";
 import { useApp } from "@/context";
 import type { OfficeMessage } from "@/lib/data";
 import {
@@ -64,6 +65,8 @@ export function usePortalInbox({
   const [mobileThread, setMobileThread] = useState(false);
   /** The office-message helper's draft, applied once (the URL is then cleaned). */
   const [officeDraft, setOfficeDraft] = useState<string | null>(null);
+  /** The request that link was about: sent as request_id with the next own-office message. */
+  const [officeRegarding, setOfficeRegarding] = useState<number | null>(null);
 
   const [comments, setComments] = useState<MaintenanceComment[]>([]);
   const [officeMessages, setOfficeMessages] = useState<OfficeMessage[]>([]);
@@ -153,7 +156,8 @@ export function usePortalInbox({
         setUnavailable(false);
         setMobileThread(true);
         reads.follow(link.threadId);
-        if (link.draft != null) {
+        if (link.regardingRequestId != null) setOfficeRegarding(link.regardingRequestId);
+        if (link.draft != null || link.regardingRequestId != null) {
           setOfficeDraft(link.draft);
           // Apply the draft once: a reload must not fill it in again.
           const clean = `/messages?thread=${encodeURIComponent(link.threadId)}`;
@@ -303,7 +307,9 @@ export function usePortalInbox({
       const threadUserId = selectedThreadUserId;
       const key = officeKey(threadUserId);
       try {
-        const created = await sendOfficeMessage(threadUserId, body);
+        const regarding = threadUserId === viewer.userId ? officeRegarding : null;
+        const created = await sendOfficeMessage(threadUserId, body, { requestId: regarding });
+        if (regarding != null) setOfficeRegarding(null);
         recordReply(key, { kind: "office", threadUserId }, {
           at: created.created_at,
           body: created.body,
@@ -319,8 +325,11 @@ export function usePortalInbox({
         throw err;
       }
     },
-    [selectedThreadUserId, sendOfficeMessage, recordReply, setError],
+    [selectedThreadUserId, sendOfficeMessage, recordReply, setError, viewer.userId, officeRegarding],
   );
+
+  /** "Regarding #MR-…" numbers for the open office thread. */
+  const requestNumbers = useRequestNumbers(useMemo(() => officeMessages.map((m) => m.request_id), [officeMessages]));
 
   const isOwnOffice =
     selected?.kind === "direct" && viewer.userId != null && selected.threadUserId === viewer.userId;
@@ -340,6 +349,7 @@ export function usePortalInbox({
     closeThread,
     comments,
     officeMessages,
+    requestNumbers,
     threadLoading,
     threadError,
     retryThread: () => setThreadReloadKey((k) => k + 1),

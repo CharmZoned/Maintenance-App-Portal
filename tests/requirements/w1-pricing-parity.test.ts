@@ -2,7 +2,7 @@
  * W1 — TS ↔ SQL pricing parity (docs/plans/maintenance-workflow-v2.md §11, §18).
  *
  * src/client/lib/pricing.ts computePricePreview() is the live-preview mirror of
- * private.compute_maintenance_price (latest: 20261202110200_w1_markup_flag_definition.sql). Every
+ * private.compute_maintenance_price (latest: 20261202140200_w1_markup_flag_definition.sql). Every
  * case here runs through both; results must be identical, field for field, and
  * an input one side rejects must be rejected by the other (SQLSTATE 22023).
  *
