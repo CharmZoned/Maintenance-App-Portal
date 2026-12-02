@@ -25,7 +25,7 @@ export function ConversationUnavailable({
       <div className="flex size-10 items-center justify-center rounded-sm bg-muted text-muted-foreground">
         <MessageSquareOff className="size-5" aria-hidden />
       </div>
-      <h2 className="text-base font-semibold text-foreground">That conversation isn’t available</h2>
+      <h2 className="lg-section text-foreground">That conversation isn’t available</h2>
       <p className="max-w-sm text-sm text-muted-foreground">
         The link may be old, or the conversation may belong to someone else. Your own conversations are in your
         inbox.

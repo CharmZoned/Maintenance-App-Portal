@@ -300,7 +300,7 @@ export function RequestDetailView({
           >
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <span className="min-w-0 flex-1 truncate text-[17px] leading-[22px]">{back.label}</span>
+          <span className="lg-section min-w-0 flex-1 truncate">{back.label}</span>
         </span>
         <span className="hidden md:inline">{order.title}</span>
         <span className="hidden pl-2 align-baseline text-sm font-normal tracking-normal text-muted-foreground md:inline">

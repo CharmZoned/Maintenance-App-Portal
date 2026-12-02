@@ -91,11 +91,11 @@ function PortalMessagesPage({
           ← Back
         </button>
         {!isDirect ? <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
-        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{selected.title}</h2>
+        <h2 className="lg-section min-w-0 flex-1 truncate">{selected.title}</h2>
         {selectedRequestId != null ? (
           <button
             type="button"
-            className="shrink-0 text-[13px] font-medium text-brand-text hover:underline"
+            className="text-sm shrink-0 font-medium text-brand-text hover:underline"
             onClick={() => navigate(`/maintenance/${selectedRequestId}`)}
           >
             Open request

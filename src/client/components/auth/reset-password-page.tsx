@@ -12,7 +12,7 @@ function AuthLinkButton({ onClick, children }: { onClick: () => void; children: 
   return (
     <button
       type="button"
-      className="self-start rounded-sm text-[13px] font-medium text-brand-text outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+      className="text-sm self-start rounded-sm font-medium text-brand-text outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
       onClick={onClick}
     >
       {children}
@@ -53,7 +53,7 @@ export function ResetRequestPage({ onSubmit, onBack, error }: RequestProps) {
       <AuthShell>
         <AuthCard>
           <AuthNotice tone="muted">
-            <h1 className="text-[15px] font-semibold text-foreground">Check your email</h1>
+            <h1 className="lg-title text-foreground">Check your email</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               If an account exists for <span className="font-medium text-foreground">{sentTo}</span>,
               a link to set a new password is on its way. It can take a minute to arrive — check
@@ -63,7 +63,7 @@ export function ResetRequestPage({ onSubmit, onBack, error }: RequestProps) {
           <Button
             type="button"
             variant="brand"
-            className="h-12 w-full rounded-md text-[15px]"
+            className="text-sm h-12 w-full rounded-md"
             onClick={onBack}
           >
             Back to sign in
@@ -96,7 +96,7 @@ export function ResetRequestPage({ onSubmit, onBack, error }: RequestProps) {
           <Button
             type="submit"
             variant="brand"
-            className="h-12 w-full rounded-md text-[15px]"
+            className="text-sm h-12 w-full rounded-md"
             disabled={busy}
           >
             {busy ? "Sending…" : "Send reset link"}
@@ -123,7 +123,7 @@ export function ResetLinkExpiredPage({
     <AuthShell>
       <AuthCard>
         <AuthNotice tone="muted">
-          <h1 className="text-[15px] font-semibold text-foreground">{RESET_LINK_EXPIRED}</h1>
+          <h1 className="lg-title text-foreground">{RESET_LINK_EXPIRED}</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             For your security, each reset link works once and expires after a short time. Send
             yourself a new one to choose a password.
@@ -132,7 +132,7 @@ export function ResetLinkExpiredPage({
         <Button
           type="button"
           variant="brand"
-          className="h-12 w-full rounded-md text-[15px]"
+          className="text-sm h-12 w-full rounded-md"
           onClick={onRequestNew}
         >
           Send a new link
@@ -200,7 +200,7 @@ export function ResetConfirmPage({ mode, email, onSubmit, onCancel, onDone, erro
           <Button
             type="button"
             variant="brand"
-            className="h-12 w-full rounded-md text-[15px]"
+            className="text-sm h-12 w-full rounded-md"
             onClick={onDone}
           >
             Continue
@@ -248,7 +248,7 @@ export function ResetConfirmPage({ mode, email, onSubmit, onCancel, onDone, erro
           <Button
             type="submit"
             variant="brand"
-            className="h-12 w-full rounded-md text-[15px]"
+            className="text-sm h-12 w-full rounded-md"
             disabled={busy}
           >
             {busy ? "Saving…" : "Update password"}

@@ -269,7 +269,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
       <div className="stat-label">{label}</div>
-      <div className="mt-0.5 text-base font-semibold tabular-nums">{value}</div>
+      <div className="lg-subsection mt-0.5 tabular-nums">{value}</div>
     </div>
   );
 }

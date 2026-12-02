@@ -54,7 +54,7 @@ export function ListRow({
       <div className="flex min-w-0 flex-1 items-start gap-2">
         {priority ? <div className="shrink-0 pt-0.5">{priority}</div> : null}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold leading-[22px] text-foreground">{title}</div>
+          <div className="lg-subsection truncate text-foreground">{title}</div>
           {context ? (
             <div className="truncate text-sm leading-5 text-muted-foreground">{context}</div>
           ) : null}

@@ -331,7 +331,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             }));
             return (
               <section key={section.label} aria-labelledby={headingId} className="flex flex-col gap-3">
-                <h2 id={headingId} className="text-[15px] font-semibold leading-[22px] text-foreground">
+                <h2 id={headingId} className="lg-section text-foreground">
                   {section.label} <span className="font-normal text-muted-foreground">· {section.items.length}</span>
                 </h2>
                 {section.label === "Job offers" ? (
@@ -488,7 +488,7 @@ function MobileJobSection({ label, items, now, sectionId, open, onOpenChange, on
               </p>
               <div className="flex items-start gap-2">
                 {thumbnails.get(order.id) ? <RequestThumb url={thumbnails.get(order.id)} /> : null}
-                <p className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-[22px]">{order.title}</p>
+                <p className="lg-subsection min-w-0 flex-1 break-words">{order.title}</p>
                 <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
               </div>
               <p className="mt-1 break-words text-sm leading-5">{place}</p>

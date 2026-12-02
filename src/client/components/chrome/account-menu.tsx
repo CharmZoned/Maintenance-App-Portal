@@ -47,10 +47,10 @@ export function AccountMenu({
             className,
           )}
         >
-          <span className="flex size-[22px] items-center justify-center rounded-full bg-brand text-[0.625rem] font-semibold text-on-brand">
+          <span className="lg-micro flex size-[22px] items-center justify-center rounded-full bg-brand text-on-brand">
             {initials}
           </span>
-          <span className="hidden max-w-[9rem] truncate text-[0.8125rem] font-medium text-foreground sm:inline">
+          <span className="text-sm hidden max-w-[9rem] truncate font-medium text-foreground sm:inline">
             {name}
           </span>
           <ChevronDown className="hidden size-3.5 text-muted-foreground sm:block" aria-hidden />

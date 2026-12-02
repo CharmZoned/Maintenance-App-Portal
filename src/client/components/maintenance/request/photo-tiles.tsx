@@ -83,7 +83,7 @@ export function FailedTile({
         </span>
       ) : null}
       <CircleAlert className="relative size-4 text-destructive" aria-hidden />
-      <span className="relative text-center text-[11px] font-medium leading-[14px] text-destructive">Upload failed</span>
+      <span className="lg-micro relative text-center text-destructive">Upload failed</span>
       {onRetry ? (
         <button
           type="button"

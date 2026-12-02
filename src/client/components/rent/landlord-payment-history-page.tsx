@@ -255,7 +255,7 @@ export function LandlordPaymentHistoryPage({
               {model.kpis.map((kpi, index) => (
                 <div key={kpi.label}>
                   <p className="lg-label uppercase text-muted-foreground">{kpi.label}</p>
-                  <p className="mt-1 lg-heading text-foreground">{kpi.value}</p>
+                  <p className="lg-stat mt-1 text-foreground">{kpi.value}</p>
                   {index === 0 && model.balanceBadge ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <ToneBadge chip={model.balanceBadge} />

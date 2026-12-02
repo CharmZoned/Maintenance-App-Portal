@@ -122,7 +122,7 @@ export function MessageComposer({
               <SelectItem value="tenant_visible">Visible to tenant</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="lg-micro text-muted-foreground">
             {visibility === "internal"
               ? "Staff only — tenants and landlords will not see this."
               : "Visible to the tenant (and landlord) on this request."}

@@ -49,10 +49,10 @@ export function ZelleOverlay({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[390px] gap-5 sm:max-w-[420px]">
         <DialogHeader className="space-y-2 text-left">
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="lg-micro uppercase tracking-wide text-muted-foreground">
             Payments / Method details
           </p>
-          <DialogTitle className="text-2xl font-semibold leading-8">Pay with Zelle</DialogTitle>
+          <DialogTitle className="lg-section">Pay with Zelle</DialogTitle>
           <DialogDescription className="sr-only">
             Example Zelle instructions. Real transfers are unavailable.
           </DialogDescription>
