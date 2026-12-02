@@ -52,8 +52,9 @@ function fileKindLabel(doc: PropertyDocument): string {
 }
 
 /**
- * Prefer stored `category` (LD-29 / LP-B2). Fall back to title/file_name
- * heuristics. Addenda / amendments are checked before generic "lease" so
+ * Prefer stored `category` (LD-29 / LP-B2) when it is lease, addendum or
+ * notice. "other" is the column default, so fall back to title/file_name
+ * heuristics for it. Addenda / amendments are checked before generic "lease" so
  * "Lease addendum" lands in Addenda.
  */
 function inferDocCategory(doc: PropertyDocument): DocCategory {
@@ -64,9 +65,9 @@ function inferDocCategory(doc: PropertyDocument): DocCategory {
       return "addenda";
     case "notice":
       return "notices";
-    case "other":
-      return "other";
     default:
+      // "other" is the column default (legacy rows, admin uploads without a
+      // picker), so treat it like a missing category and use the heuristics.
       break;
   }
   const hay = `${doc.title} ${doc.file_name} ${doc.notes ?? ""}`.toLowerCase();

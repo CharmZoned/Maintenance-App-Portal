@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ViewerScopeProvider } from "@/hooks/use-viewer-scope";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
 import type { AppStateValue } from "@/hooks/use-app-state";
@@ -9,6 +10,7 @@ import { formatMoney } from "@/lib/utils";
 import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 import {
   LandlordHomePage,
+  MobileReadyHome,
   ReadyHome,
   buildReadyHome,
   greetingTitle,
@@ -685,5 +687,95 @@ describe("landlord home: billed spend and urgent requests", () => {
     expect(links[0].context).toContain("On hold");
     expect(links[2]).toMatchObject({ title: "High priority · Outlet sparks", href: "/maintenance/6" });
     expect(links[2].context).toBe("#MR-001006 · Maple Court · Unit 2B · New");
+  });
+});
+
+
+describe("landlord mobile home", () => {
+  function mobileModel(overrides: Partial<Parameters<typeof buildReadyHome>[0]> = {}) {
+    return buildReadyHome({
+      now, name: "Lena", properties: [maple], orders: [], charges: [], leases: [],
+      units: [], documents: [], pending: [], marketed: null, inbox: [], ...overrides,
+    });
+  }
+
+  function renderMobile(model: ReturnType<typeof buildReadyHome>, unreadMessages?: number) {
+    return renderToStaticMarkup(createElement(ViewerScopeProvider, {
+      value: { userId: "owner-1", role: "landlord", page: "/home", unreadMessages },
+      children: createElement(MobileReadyHome, {
+        model, updatedAt: now.getTime(), navigate: () => undefined,
+        onDownload: () => undefined, downloadingId: null, onRetry: () => undefined,
+        onReport: () => undefined, onMessage: () => undefined,
+      }),
+    }));
+  }
+
+  it("keeps the full attention count and urgency order independently of desktop and phone previews", () => {
+    const model = mobileModel({ orders: Array.from({ length: 8 }, (_, i) => order({
+      id: i + 1, title: `Urgent repair ${i + 1}`, status: "open", priority: "urgent",
+      created_at: `2026-11-${String(i + 1).padStart(2, "0")}T12:00:00Z`,
+    })) });
+    expect(model.attention).toHaveLength(5);
+    expect(model.attentionAll).toHaveLength(8);
+    expect(model.attentionUrgent).toBe(8);
+    expect(model.attentionAll[0].id).toBe("priority-8");
+    const html = renderMobile(model, 2);
+    expect(html).toContain("Show all 8");
+    expect(html).toContain("8 urgent");
+    const attention = html.slice(html.indexOf('id="owner-attention"'), html.indexOf('id="owner-rent"'));
+    expect(attention).toContain("Urgent repair 8");
+    expect(attention).toContain("Urgent repair 6");
+    expect(attention).not.toContain("Urgent repair 5");
+    expect(html).toMatch(/aria-expanded="true"/);
+  });
+
+  it("uses the shell unread count and keeps navigation KPIs separate from disclosures", () => {
+    const html = renderMobile(mobileModel(), 7);
+    const grid = html.match(/<ul[^>]*aria-label="Portfolio"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+    expect(grid.match(/<li /g)).toHaveLength(4);
+    expect(grid).toContain('href="/rent"');
+    expect(grid).toContain('href="/properties"');
+    expect(grid).toContain('href="/maintenance"');
+    expect(grid).toContain('href="/messages"');
+    expect(grid).toContain("Unread messages");
+    expect(html).toContain("7 unread conversations");
+    expect(grid).not.toContain("aria-expanded");
+    expect(html).toContain("Report issue");
+    expect(html).toContain("Message office");
+    expect(html).not.toContain("fixed inset-x-0");
+  });
+
+  it("keeps unavailable and partial data visible in closed headers rather than showing all clear", () => {
+    const html = visibleText(renderMobile(mobileModel({ orders: null, charges: null, leases: null, documents: null, inbox: null })));
+    expect(html).toContain("Partial data");
+    expect(html).toContain("Rent totals unavailable");
+    expect(html).toContain("Unread count unavailable");
+    expect(html).not.toContain("Nothing needs you right now");
+    expect(html).not.toContain("No unread conversations");
+  });
+
+  it("counts only urgent-priority open requests in the mobile urgent chip", () => {
+    const model = mobileModel({
+      orders: [
+        order({ id: 1, title: "Gas smell", status: "open", priority: "urgent", created_at: "2026-11-15T12:00:00Z" }),
+        order({ id: 2, title: "Outlet sparks", status: "open", priority: "high", created_at: "2026-11-14T12:00:00Z" }),
+        order({ id: 3, title: "Broken lock", status: "open", priority: "high", created_at: "2026-11-13T12:00:00Z" }),
+      ],
+    });
+    expect(model.attentionUrgent).toBe(1);
+    const html = renderMobile(model, 0);
+    expect(html).toContain("1 urgent");
+    expect(html).not.toContain("3 urgent");
+  });
+
+  it("caps the mobile property preview at three while retaining its true total", () => {
+    const model = mobileModel({ properties: Array.from({ length: 5 }, (_, i) => property({ id: i + 1, name: `Property ${i + 1}` })) });
+    const html = renderMobile(model, 0);
+    const properties = html.slice(html.indexOf('id="owner-properties"'), html.indexOf('id="owner-activity"'));
+    expect(properties).toContain("Property 3");
+    expect(properties).not.toContain("Property 4");
+    expect(properties).toContain("View all 5");
+    expect(properties).toContain('aria-expanded="false"');
+    expect(properties).toContain('hidden=""');
   });
 });

@@ -20,7 +20,7 @@ export function MobileTabBar({
     <nav
       aria-label="Primary"
       className={cn(
-        "flex shrink-0 items-stretch justify-around border-t border-border bg-background px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 md:hidden",
+        "flex shrink-0 items-stretch justify-around border-t border-border bg-background px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 md:hidden",
         className,
       )}
     >
@@ -34,7 +34,7 @@ export function MobileTabBar({
             onClick={() => onNavigate(item.href)}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] font-medium",
+              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[0.6875rem] font-medium",
               isActive ? "text-foreground" : "text-muted-foreground",
             )}
           >
@@ -45,7 +45,7 @@ export function MobileTabBar({
               )}
               aria-hidden
             />
-            <span className="truncate">{item.label}</span>
+            <span className="w-full whitespace-normal text-center [overflow-wrap:anywhere]">{item.label}</span>
             {showCount ? (
               <span className="absolute right-1 top-1 inline-flex min-w-[1rem] items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] text-on-brand">
                 {item.count}

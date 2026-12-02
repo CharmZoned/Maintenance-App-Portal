@@ -4,9 +4,16 @@
 -- Before: the maintenance-photos UPDATE and DELETE storage policies
 -- (20261114120000) checked the request, not the uploader, so the assigned
 -- worker could overwrite or delete any file on the job: the tenant's photos of
--- the problem and earlier visits' proof photos included. The landlord branches
--- were dead code (private.can_upload_maintenance_photo never passes for a
--- landlord: can_update_maintenance_request is admin or assigned worker only).
+-- the problem and earlier visits' proof photos included.
+--
+-- Landlords (PR #111 / LP-B1, 20261130140000, which sorts before this file):
+-- private.can_upload_maintenance_photo passes for a landlord only on a request
+-- they created themselves (owned, no submitting tenant, still Open and
+-- unassigned), and #111 already bound the landlord's UPDATE/DELETE to their own
+-- file. The role-agnostic uploader rule below keeps exactly that: a landlord
+-- can upload to, retry and remove their own photo on their own Open draft, and
+-- never touch a tenant's, worker's or office photo. (The UPDATE policy here is
+-- re-created again by 20261201130000_w0_photo_path_unique, C1.)
 --
 -- Now, for UPDATE, DELETE and INSERT on bucket maintenance-photos:
 --   * admin; or

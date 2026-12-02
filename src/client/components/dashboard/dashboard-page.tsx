@@ -27,7 +27,7 @@ type OpenDialog = "request" | "property" | "tenant" | "document" | null;
 export function DashboardPage({ navigate }: { navigate: (to: string) => void }) {
   const app = useApp();
   const chrome = useShellChrome();
-  const { intro, state, reload } = useAdminDashboard({
+  const { intro, state, updatedAt, reload } = useAdminDashboard({
     displayName: chrome?.displayName ?? null,
     email: chrome?.email ?? "",
     role: chrome?.role ?? "",
@@ -97,6 +97,7 @@ export function DashboardPage({ navigate }: { navigate: (to: string) => void }) 
     <>
       <AdminDashboardView
         intro={intro}
+        updatedAt={updatedAt}
         state={state}
         notice={notice}
         canCreateRequest={app.canCreateWorkOrders}

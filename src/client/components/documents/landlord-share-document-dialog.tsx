@@ -45,6 +45,9 @@ export function LandlordShareDocumentDialog({
   const [category, setCategory] = useState<DocCategory>("other");
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Shown inside the dialog: the page-level error banner sits behind the modal overlay. */
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [unitsReload, setUnitsReload] = useState(0);
 
   const propertyOptions = useMemo(
     () =>
@@ -73,6 +76,7 @@ export function LandlordShareDocumentDialog({
     setVisibility("landlord");
     setCategory("other");
     setFile(null);
+    setSaveError(null);
     // Reset only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -100,7 +104,7 @@ export function LandlordShareDocumentDialog({
     return () => {
       cancelled = true;
     };
-  }, [propertyId, listUnits, setError]);
+  }, [propertyId, listUnits, setError, unitsReload]);
 
   useEffect(() => {
     if (unitId === WHOLE_PROPERTY) return;
@@ -115,6 +119,7 @@ export function LandlordShareDocumentDialog({
     if (!propertyId || !file || !title.trim()) return;
     try {
       setSaving(true);
+      setSaveError(null);
       const doc = await uploadPropertyDocument({
         property_id: Number(propertyId),
         unit_id: unitId === WHOLE_PROPERTY ? null : Number(unitId),
@@ -126,7 +131,9 @@ export function LandlordShareDocumentDialog({
       onShared(doc);
       onOpenChange(false);
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message || "Could not share this document. Try again.";
+      setSaveError(message);
+      setError(message);
     } finally {
       setSaving(false);
     }
@@ -194,6 +201,18 @@ export function LandlordShareDocumentDialog({
                 ))}
               </SelectContent>
             </Select>
+            {unitsStatus === "error" ? (
+              <p className="text-sm text-destructive">
+                Couldn't load this property's units.{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => setUnitsReload((n) => n + 1)}
+                >
+                  Retry
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="grid gap-1.5">
             <Label>Shared with</Label>
@@ -206,7 +225,11 @@ export function LandlordShareDocumentDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="landlord">You and Landlord Gopher</SelectItem>
-                <SelectItem value="tenant">Tenant and you</SelectItem>
+                <SelectItem value="tenant">
+                  {unitId === WHOLE_PROPERTY
+                    ? "Every tenant in the building, and you"
+                    : "This unit's tenant, and you"}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -225,6 +248,11 @@ export function LandlordShareDocumentDialog({
             </Select>
           </div>
         </div>
+        {saveError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {saveError}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
