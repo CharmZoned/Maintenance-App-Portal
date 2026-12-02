@@ -1,0 +1,305 @@
+/**
+ * R6 — Notification capture, preferences, and Agent C worker RPCs (PR #136 / #140).
+ *
+ * Does not enable live email/push. Does not edit Agent D's r6-notifications.test.ts.
+ */
+import { beforeEach, describe, expect, test } from "vitest";
+import {
+  anonClient,
+  clientFor,
+  expectDenied,
+  expectOk,
+  resetWorld,
+  serviceClient,
+  sql,
+  sqlAs,
+  type World,
+} from "../support/harness";
+
+let world: World;
+
+beforeEach(async () => {
+  world = await resetWorld();
+});
+
+describe("[R6] notification schema and worker RPCs", () => {
+  test("email and push channel modes default off; C's live flags are not enabled", async () => {
+    const modes = await sql<{ email_mode: string; push_mode: string }>(
+      `select
+         coalesce((select mode from private.notification_channel_config where channel = 'email'), 'off') as email_mode,
+         coalesce((select mode from private.notification_channel_config where channel = 'push'), 'off') as push_mode`,
+    );
+    expect(modes).toEqual([{ email_mode: "off", push_mode: "off" }]);
+    const [controls] = await sql<{ present: boolean }>(
+      `select to_regclass('private.notification_delivery_controls') is not null as present`,
+    );
+    if (controls.present) {
+      const flags = await sql<{ email_live: boolean; push_live: boolean }>(
+        `select email_live, push_live from private.notification_delivery_controls where id`,
+      );
+      expect(flags).toEqual([{ email_live: false, push_live: false }]);
+    }
+  });
+
+  test("missing preference rows are disabled", async () => {
+    const tenant = await clientFor("tenant");
+    const rows = expectOk(
+      await tenant.rpc("list_notification_preferences"),
+    ) as { event_type: string; channel: string; enabled: boolean }[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.enabled === false)).toBe(true);
+  });
+
+  test("anon and authenticated cannot execute worker claim/ack RPCs", async () => {
+    const names = [
+      "public.notification_claim_deliveries(text, integer, integer)",
+      "public.notification_recheck_delivery(uuid, uuid, uuid)",
+      "public.notification_ack_delivery(uuid, uuid, text, text, text, text, text)",
+      "public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer)",
+      "public.notification_recover_expired_leases()",
+      "public.notification_revoke_push_subscription(uuid, text)",
+      "public.notification_record_provider_event(text, text, text, jsonb)",
+    ];
+    const privs = await sql<{ name: string; anon: boolean; auth: boolean }>(
+      `select t.name,
+              has_function_privilege('anon', t.name, 'EXECUTE') as anon,
+              has_function_privilege('authenticated', t.name, 'EXECUTE') as auth
+         from unnest($1::text[]) as t(name)`,
+      [names],
+    );
+    expect(privs.every((p) => p.anon === false && p.auth === false), JSON.stringify(privs)).toBe(true);
+
+    await expect(
+      sqlAs("anon", `select * from public.notification_recover_expired_leases()`, [], { rollback: true }),
+    ).rejects.toThrow();
+    await expect(
+      sqlAs("tenant", `select * from public.notification_recover_expired_leases()`, [], { rollback: true }),
+    ).rejects.toThrow();
+  });
+
+  test("an office message fans out one email row, claim/recheck/ack match Agent C's contract", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'chat.office_message', 'email', true)`,
+      [world.users.tenant.id],
+    );
+    await sql(
+      `insert into public."OfficeMessages" (thread_user_id, author_user_id, author_role, body)
+       values ($1, $2, 'admin', 'Hello from the office.')`,
+      [world.users.tenant.id, world.users.admin.id],
+    );
+
+    const events = await sql<{ id: string; event_type: string }>(
+      `select id::text, event_type from private.notification_events where event_type = 'office.message'`,
+    );
+    expect(events).toHaveLength(1);
+
+    const deliveries = await sql<{ id: string; channel: string; status: string }>(
+      `select id::text, channel, status from private.notification_deliveries where event_id = $1`,
+      [events[0].id],
+    );
+    expect(deliveries).toEqual([{ id: expect.any(String), channel: "email", status: "pending" }]);
+
+    const recovered = expectOk(await serviceClient().rpc("notification_recover_expired_leases"));
+    expect(recovered).toBe(0);
+
+    const claimed = expectOk(
+      await serviceClient().rpc("notification_claim_deliveries", {
+        p_worker_id: "dispatch-test",
+        p_limit: 25,
+        p_lease_seconds: 45,
+      }),
+    ) as {
+      delivery_id: string;
+      target_id: string | null;
+      event_type: string;
+      channel: string;
+      recipient_user_id: string;
+      destination_path: string;
+      idempotency_key: string;
+      conversation_key: string | null;
+      attempt_count: number;
+    }[];
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]).toMatchObject({
+      event_type: "office.message",
+      channel: "email",
+      recipient_user_id: world.users.tenant.id,
+      target_id: null,
+      destination_path: `/messages?thread=office:${world.users.tenant.id}`,
+      conversation_key: `office:${world.users.tenant.id}`,
+      attempt_count: 1,
+    });
+    expect(claimed[0].idempotency_key).toMatch(/^lg:/);
+
+    const recheck = expectOk(
+      await serviceClient().rpc("notification_recheck_delivery", {
+        p_delivery_id: claimed[0].delivery_id,
+        p_target_id: null,
+        p_recipient_user_id: world.users.tenant.id,
+      }),
+    ) as {
+      authorized: boolean;
+      preference_enabled: boolean;
+      account_approved: boolean;
+      conversation_read: boolean;
+      suppression_reason: string | null;
+    };
+    expect(recheck).toMatchObject({
+      authorized: true,
+      preference_enabled: true,
+      account_approved: true,
+      conversation_read: false,
+      suppression_reason: null,
+    });
+
+    expectOk(
+      await serviceClient().rpc("notification_ack_delivery", {
+        p_delivery_id: claimed[0].delivery_id,
+        p_target_id: null,
+        p_worker_id: "dispatch-test",
+        p_outcome: "captured",
+        p_provider_id: null,
+        p_error: null,
+        p_mode: "capture",
+      }),
+    );
+    const [after] = await sql<{ status: string }>(
+      `select status from private.notification_deliveries where id = $1`,
+      [claimed[0].delivery_id],
+    );
+    expect(after.status).toBe("captured");
+  });
+
+  test("deliveries are unique on (event, recipient, channel) and retry/recover work", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'chat.office_message', 'email', true)`,
+      [world.users.tenant.id],
+    );
+    await sql(
+      `insert into public."OfficeMessages" (thread_user_id, author_user_id, author_role, body)
+       values ($1, $2, 'admin', 'Second hello.')`,
+      [world.users.tenant.id, world.users.admin.id],
+    );
+    const [row] = await sql<{ id: string; event_id: string; recipient_user_id: string }>(
+      `select d.id::text, d.event_id::text, d.recipient_user_id::text
+         from private.notification_deliveries d
+         join private.notification_events e on e.id = d.event_id
+        where e.event_type = 'office.message' and d.channel = 'email'`,
+    );
+    await expect(
+      sql(
+        `insert into private.notification_deliveries
+           (event_id, recipient_user_id, channel, presentation, preference_event_type, provider_idempotency_key)
+         values ($1, $2, 'email', 'default', 'chat.office_message', 'dup-key')`,
+        [row.event_id, row.recipient_user_id],
+      ),
+    ).rejects.toThrow(/duplicate|unique/i);
+
+    const claimed = expectOk(
+      await serviceClient().rpc("notification_claim_deliveries", {
+        p_worker_id: "lease-test",
+        p_limit: 10,
+        p_lease_seconds: 45,
+      }),
+    ) as { delivery_id: string }[];
+    expect(claimed[0].delivery_id).toBe(row.id);
+
+    expectOk(
+      await serviceClient().rpc("notification_retry_delivery", {
+        p_delivery_id: row.id,
+        p_target_id: null,
+        p_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
+        p_error: "429",
+        p_retry_after_seconds: 60,
+      }),
+    );
+    const [retried] = await sql<{ status: string; last_error: string | null }>(
+      `select status, last_error from private.notification_deliveries where id = $1`,
+      [row.id],
+    );
+    expect(retried).toMatchObject({ status: "pending", last_error: "429" });
+
+    await sql(
+      `update private.notification_deliveries
+          set status = 'claimed', lease_expires_at = now() - interval '1 second', claimed_by = 'stale'
+        where id = $1`,
+      [row.id],
+    );
+    const recovered = expectOk(await serviceClient().rpc("notification_recover_expired_leases")) as number;
+    expect(recovered).toBeGreaterThanOrEqual(1);
+    const [open] = await sql<{ status: string; claimed_by: string | null }>(
+      `select status, claimed_by from private.notification_deliveries where id = $1`,
+      [row.id],
+    );
+    expect(open).toMatchObject({ status: "pending", claimed_by: null });
+  });
+
+  test("provider webhook RPC is idempotent; push revoke retires the device", async () => {
+    const first = expectOk(
+      await serviceClient().rpc("notification_record_provider_event", {
+        p_provider: "resend",
+        p_provider_id: "msg_1",
+        p_type: "email.delivered",
+        p_payload: { type: "email.delivered", email_id: "msg_1" },
+      }),
+    );
+    const second = expectOk(
+      await serviceClient().rpc("notification_record_provider_event", {
+        p_provider: "resend",
+        p_provider_id: "msg_1",
+        p_type: "email.delivered",
+        p_payload: { type: "email.delivered", email_id: "msg_1" },
+      }),
+    );
+    expect(second).toBe(first);
+    const [count] = await sql<{ n: number }>(
+      `select count(*)::int as n from private.notification_provider_events where provider_id = 'msg_1'`,
+    );
+    expect(count.n).toBe(1);
+
+    const tenant = await clientFor("tenant");
+    const subId = expectOk(
+      await tenant.rpc("register_push_subscription", {
+        p_endpoint: "https://fcm.googleapis.com/fcm/send/test-device-endpoint",
+        p_p256dh: "dGVzdC1wMjU2ZGgtYmFzZTY0",
+        p_auth: "dGVzdC1hdXRo",
+        p_vapid_key_version: "v1",
+        p_device_label: "test phone",
+      }),
+    ) as string;
+    expectOk(
+      await serviceClient().rpc("notification_revoke_push_subscription", {
+        p_subscription_id: subId,
+        p_reason: "gone",
+      }),
+    );
+    const [sub] = await sql<{ revoked_at: string | null; revoked_reason: string | null }>(
+      `select revoked_at::text, revoked_reason from private.push_subscriptions where id = $1`,
+      [subId],
+    );
+    expect(sub.revoked_at).not.toBeNull();
+    expect(sub.revoked_reason).toBe("gone");
+  });
+
+  test("activity rows are recipient-scoped; clients cannot insert", async () => {
+    const tenant = await clientFor("tenant");
+    expectDenied(
+      await tenant.from("NotificationActivity").insert({
+        event_id: "00000000-0000-0000-0000-000000000001",
+        recipient_user_id: world.users.tenant.id,
+        event_type: "request.assigned",
+        in_app_key: "event:00000000-0000-0000-0000-000000000001",
+        href: "/maintenance/1",
+      }),
+      "clients must not insert NotificationActivity",
+    );
+  });
+
+  test("anon cannot read preferences or activity", async () => {
+    const anon = anonClient();
+    expectDenied(await anon.from("NotificationPreferences").select("*"));
+    expectDenied(await anon.from("NotificationActivity").select("*"));
+  });
+});
