@@ -103,7 +103,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <p className="lg-label text-muted-foreground">{label}</p>
-      <div className="lg-body break-words text-foreground">{children}</div>
+      <div className="break-words lg-body text-foreground">{children}</div>
     </div>
   );
 }

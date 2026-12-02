@@ -198,7 +198,7 @@ function OfferCard({
         <p className="lg-label text-muted-foreground">
           {state === "accepted" ? "You'll earn" : "You'd earn"}
         </p>
-        <p className="lg-title text-foreground" data-testid="worker-earn">
+        <p className="lg-stat text-foreground" data-testid="worker-earn">
           {money(offer.worker_amount_cents)}
         </p>
       </div>
@@ -512,7 +512,7 @@ function JobCard({
       {agreed != null ? (
         <div className="flex flex-col gap-0.5">
           <p className="lg-label text-muted-foreground">You'll earn</p>
-          <p className="lg-title text-foreground" data-testid="worker-earn">
+          <p className="lg-stat text-foreground" data-testid="worker-earn">
             {money(agreed)}
           </p>
         </div>

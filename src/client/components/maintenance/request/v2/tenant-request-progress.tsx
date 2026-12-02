@@ -32,13 +32,20 @@ export function trackedRequestIds(orders: readonly WorkOrder[], now: number): { 
   const completed = orders
     .filter((o) => {
       if (o.status !== "closed" || o.tenant_fix_response != null) return false;
-      const at = o.completed_at ? Date.parse(o.completed_at) : Number.NaN;
-      return Number.isFinite(at) && now - at <= windowMs;
+      // No completion time on the row: keep it (the server says whether it is still work_completed).
+      if (!o.completed_at) return true;
+      const at = Date.parse(o.completed_at);
+      return !Number.isFinite(at) || now - at <= windowMs;
     })
     .map((o) => o.id)
     .slice(0, MAX_TRACKED_COMPLETED);
   const ids = [...open, ...completed].slice(0, MAX_TRACKED);
   return { ids, completed: new Set(completed.filter((id) => ids.includes(id))) };
+}
+
+/** The ids `useTenantWorkflows` reads, in order (open first, then unconfirmed completed ones). */
+export function trackedOrderIds(orders: readonly WorkOrder[], now = Date.now()): number[] {
+  return trackedRequestIds(orders, now).ids;
 }
 
 /** v2 tenant views by request id (FEATURES.maintenanceV2 only). */
@@ -58,6 +65,8 @@ export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolea
           (view) =>
             isV2Workflow(view) &&
             view.viewer_role === "tenant" &&
+            view.work_stage !== "closed" &&
+            view.work_stage !== "cancelled" &&
             // A completed request stays on the list only while the fix is unconfirmed.
             (!completed.has(id) || view.work_stage === "work_completed")
               ? ([id, view] as const)

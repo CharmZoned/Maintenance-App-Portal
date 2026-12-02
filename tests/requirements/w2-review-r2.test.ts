@@ -186,16 +186,24 @@ describe("[W2 r2] C1: materiality is measured against the owner's last approval"
     expect((await decide(id, await workerCo(id), LABOR(29000))).material).toBe(true); // +10800 over 24000
   });
 
-  test("on a ratified emergency, a change order above the make-safe cap is material", async () => {
+  test("on a ratified emergency anchor any change order is material (round 3 rule), even one under the cap", async () => {
     const id = await newRequest("Emergency cap via CO");
     await emergency(id); // 40000 at the default rule → 46000
     await ratify(id);
     await scheduleAndStart(id);
     const small = await decide(id, await workerCo(id), LABOR(42000)); // 48300 ≤ 50000
-    expect(small.material).toBe(false);
-    const big = await decide(id, await workerCo(id), LABOR(44000)); // 50600 > cap
-    expect(big.material).toBe(true);
+    expect(small.material).toBe(true);
     expect((await approvalRow(await lastApproval(id))).status).toBe("pending");
+  });
+
+  test("crossing the make-safe cap from an ordinary owner approval is material even inside the threshold", async () => {
+    const id = await newRequest("Cap crossing");
+    await ok("admin", "mr_triage", id, { p_request_id: id, p_priority: "Normal", p_category: null });
+    await accept(id, (await offer(id, world.staff.worker.id, 40000)).offer_id); // 48000 ≤ cap
+    await approve(id);
+    await scheduleAndStart(id);
+    const r = await decide(id, await workerCo(id), LABOR(42000)); // 50400: +2400 only, but over 50000
+    expect(r.material).toBe(true);
   });
 
   test("a final cost above the cap after an emergency needs the owner; at close it is refused until approved", async () => {
@@ -405,28 +413,31 @@ describe("[W2 r2] minor 3: the emergency version waits for its ratification", ()
     expect(closed.versions.find((v: any) => v.id === closed.approved_version_id).kind).toBe("final");
   });
 
-  test("a small final before ratification is approved at close without the owner", async () => {
+  test("a small final before ratification also goes to the owner after ratifying (emergency anchor), then closes", async () => {
     const id = await newRequest("Small final before ratify");
     await emergency(id);
     await scheduleAndStart(id);
     await photo(id);
     expect((await complete(id, LABOR(41000))).error).toBeNull(); // 47150 ≤ cap
+    expect((await close(id)).error?.hint).toBe("NEEDS_APPROVAL"); // ratification pending
     await ratify(id);
-    expect((await view("admin", id)).approvals.filter((a: any) => a.status === "pending")).toEqual([]);
+    expect((await view("admin", id)).approvals[0]).toMatchObject({ status: "pending", landlord_price_cents: 47150 });
+    expect((await close(id)).error?.hint).toBe("NEEDS_APPROVAL");
+    await approve(id);
     expect((await close(id)).error).toBeNull();
   });
 });
 
 // ── Minor 4 ────────────────────────────────────────────────────────
 describe("[W2 r2] minor 4: an answered question re-opens with a fresh expiry", () => {
-  test("offer: the worker's question is answered as a new open offer with a fresh TTL", async () => {
+  test("offer: the worker's question is answered and the offer re-opens with a fresh TTL", async () => {
     const id = await newRequest("Offer question TTL");
     const o = await offer(id, world.staff.worker.id);
     await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "ask", p_counter_cents: null, p_reason: "Which tap?" });
     await ageOffer(o.offer_id, "-1 minute");
-    const env = await ok("admin", "mr_provide_info", id, { p_request_id: id, p_answer: "The kitchen one" });
+    await ok("admin", "mr_provide_info", id, { p_request_id: id, p_answer: "The kitchen one" });
     const w = await view("worker", id);
-    expect(w.my_offer.offer_id).toBe(env.result.offer_id);
+    expect(w.my_offer.offer_id).toBe(o.offer_id);
     expect([w.my_offer.status, w.my_action]).toEqual(["open", "respond_offer"]);
     expect(Date.parse(w.my_offer.expires_at) - Date.now()).toBeGreaterThan(20 * 3600 * 1000);
     expect(w.my_offer.events.map((e: any) => e.kind)).toEqual(["offer", "info_request", "info_reply"]);

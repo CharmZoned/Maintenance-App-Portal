@@ -532,11 +532,10 @@ describe("[W2] change orders", () => {
     expect(env.result).toMatchObject({ change_order_id: co, material: true });
     expect(Object.keys(env.result).sort()).toEqual(["change_order_id", "material", "version_id"]);
     expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
-    // Review r2 (PR #122 thread 4763293177): the comp changed, so the worker accepts first.
-    await expectViews(id, { worker: ["respond_offer", null], admin: [null, "worker"], landlord: [null, "worker"], tenant: [null, "office"] });
-    const coOffer = (await view("worker", id)).my_offer;
-    expect(coOffer).toMatchObject({ status: "open", worker_amount_cents: 35000 });
-    await ok("worker", "mr_worker_respond", id, { p_offer_id: coOffer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    // Worker comp changed (20000 -> 35000), so the worker accepts the new offer first, then the owner approves.
+    const vw = await expectViews(id, { worker: ["respond_offer", null], admin: [null, "worker"], tenant: [null, "office"] });
+    expect(vw.worker.my_offer).toMatchObject({ status: "open", worker_amount_cents: 35000 });
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: vw.worker.my_offer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
     const v = await expectViews(id, { landlord: ["approve_price", null], admin: [null, "landlord"], tenant: [null, "office"], worker: [null, "office"] });
     expect(v.landlord.my_approval).toMatchObject({ kind: "change_order", landlord_price_cents: 48000, previous_approved_cents: 24000 });
     expect((await refused("admin", "mr_resume", id, { p_request_id: id })).hint).toBe("INVALID_TRANSITION");
@@ -545,19 +544,16 @@ describe("[W2] change orders", () => {
     expect((await view("landlord", id)).approved_price_cents).toBe(48000);
   });
 
-  test("[W2] a non-material change is approved at once and the job resumes", async () => {
+  test("[W2] a non-material change with unchanged worker pay is approved at once and the job resumes", async () => {
     const id = await newRequest("Small CO");
     await toInProgress(id);
     const co = (await propose(id)).result.change_order_id;
     const env = await ok("admin", "mr_decide_change_order", id, {
-      p_change_order_id: co, p_action: "accept", p_lines: LABOR(20500),
+      p_change_order_id: co, p_action: "accept",
+      p_lines: [...LABOR(20000), { kind: "materials", description: "Gasket", amount_cents: 500 }],
       p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
     });
     expect(env.result).toMatchObject({ material: false });
-    // The comp changed: applied once the worker accepts the new amount.
-    expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
-    const coOffer = (await view("worker", id)).my_offer;
-    await ok("worker", "mr_worker_respond", id, { p_offer_id: coOffer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
     expect(await stage(id)).toMatchObject({ work_stage: "in_progress" });
     const admin = await view("admin", id);
     expect(admin.approved_version_id).toBe(env.result.version_id);
@@ -700,9 +696,7 @@ describe("[W2] change orders", () => {
   test("[W2] expired offers and landlord approvals surface in needs_office and stop prompting worker or landlord", async () => {
     const expireOffer = (offerId: number) =>
       sql(
-        `with r as (select set_config('session_replication_role', 'replica', true))
-         update public."MaintenanceJobOffers" set expires_at = now() - interval '1 minute'
-         where id = $1 and (select count(*) from r) = 1`,
+        `update public."MaintenanceJobOffers" set expires_at = now() - interval '1 minute' where id = $1`,
         [offerId],
       );
 
@@ -710,9 +704,7 @@ describe("[W2] change orders", () => {
     const expOfferReq = await newRequest("Expired offer");
     const o = await offer(expOfferReq, world.staff.worker.id);
     await expireOffer(o.offer_id);
-    await expectViews(expOfferReq, { admin: ["price_and_offer", null] });
-    // Review r2 M3: an expired (unswept) offer no longer grants the preview.
-    expect((await rpc("worker", "get_request_workflow", { p_request_id: expOfferReq })).error?.code).toBe("P0002");
+    await expectViews(expOfferReq, { admin: ["price_and_offer", null], worker: "hidden" });
     const officeQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as Array<any>;
     const workerQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "waiting_worker" })).data as Array<any>;
     expect(officeQ1.find((q) => q.request_id === expOfferReq)).toMatchObject({ my_action: "price_and_offer" });
@@ -1133,5 +1125,308 @@ describe("[W2] a landlord-created request (#111, LP-B1) works on v1 and v2", () 
     await expect(data.reopenMaintenanceRequestNotFixed(id, "Still cold")).rejects.toThrow();
     await signOutApp();
     expect(await stage(id)).toMatchObject({ status: "Closed" });
+  });
+});
+
+// ── Review round 3 regressions ─────────────────────────────────────
+describe("[W2] review round 3 regressions", () => {
+  beforeAll(async () => {
+    await setSwitch(true);
+  });
+
+  test("[W2] worker-proposed change order where admin changes worker comp requires worker offer acceptance or decline", async () => {
+    const id = await newRequest("Worker CO edited pay");
+    await toInProgress(id);
+    const prevApproved = (await view("admin", id)).approved_version_id;
+    const co = (await ok("worker", "mr_propose_change_order", id, {
+      p_request_id: id, p_scope_change: "Extra fitting", p_worker_delta_cents: 5000,
+      p_materials_delta_cents: 0, p_reason: "Needed extra labor",
+    })).result.change_order_id;
+
+    // Office accepts with a different worker amount (+2500 instead of +5000): must send an open offer and hold.
+    const dec = await ok("admin", "mr_decide_change_order", id, {
+      p_change_order_id: co, p_action: "accept", p_lines: LABOR(22500),
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: "Approved half hour",
+    });
+    expect(dec.result).toMatchObject({ change_order_id: co, material: false });
+    expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
+    expect((await view("admin", id)).approved_version_id).toBe(prevApproved);
+    const vw = await expectViews(id, { worker: ["respond_offer", null], admin: [null, "worker"] });
+    expect(vw.worker.my_offer).toMatchObject({ status: "open", worker_amount_cents: 22500 });
+
+    // Declining withdraws the change order and keeps previous approved price.
+    await ok("worker", "mr_worker_respond", id, {
+      p_offer_id: vw.worker.my_offer.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "Too low",
+    });
+    expect((await view("admin", id)).approved_version_id).toBe(prevApproved);
+    await ok("admin", "mr_resume", id, { p_request_id: id });
+    expect(await stage(id)).toMatchObject({ work_stage: "in_progress" });
+  });
+
+  test("[W2] chained in-band change orders cannot walk past the landlord-approved price anchor", async () => {
+    const id = await newRequest("Chained CO anchor");
+    await ok("admin", "mr_triage", id, { p_request_id: id, p_priority: "Normal", p_category: null });
+    // $1,000 landlord price (80000 * 1.25 = 100000) -> 10% / $100 materiality threshold is $100 (10000 cents).
+    const o = await offer(id, world.staff.worker.id, 80000, 2500);
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    await ok("landlord", "mr_landlord_decide", id, { p_approval_id: await approvalId(id), p_decision: "approve", p_note: null, p_target_cents: null });
+    await schedule(id);
+    await ok("worker", "mr_start_work", id, { p_request_id: id });
+
+    // Step 1: +$80 materials (100000 -> 110000, +10000 = exactly 10% / $100) -> non-material, auto-approves.
+    const co1 = (await ok("admin", "mr_propose_change_order", id, {
+      p_request_id: id, p_scope_change: "Step 1 parts", p_worker_delta_cents: 0,
+      p_materials_delta_cents: 8000, p_reason: "Part 1",
+    })).result.change_order_id;
+    const dec1 = await ok("admin", "mr_decide_change_order", id, {
+      p_change_order_id: co1, p_action: "accept",
+      p_lines: [...LABOR(80000), { kind: "materials", description: "Part 1", amount_cents: 8000 }],
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(dec1.result).toMatchObject({ material: false });
+    expect(await stage(id)).toMatchObject({ work_stage: "in_progress" });
+
+    // Step 2: another +$80 materials (110000 -> 120000): cumulative +20000 over $1,000 landlord anchor -> MATERIAL!
+    const co2 = (await ok("admin", "mr_propose_change_order", id, {
+      p_request_id: id, p_scope_change: "Step 2 parts", p_worker_delta_cents: 0,
+      p_materials_delta_cents: 8000, p_reason: "Part 2",
+    })).result.change_order_id;
+    const dec2 = await ok("admin", "mr_decide_change_order", id, {
+      p_change_order_id: co2, p_action: "accept",
+      p_lines: [...LABOR(80000), { kind: "materials", description: "Part 1+2", amount_cents: 16000 }],
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(dec2.result).toMatchObject({ material: true });
+    expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
+    const v = await expectViews(id, { landlord: ["approve_price", null], admin: [null, "landlord"] });
+    expect(v.landlord.my_approval).toMatchObject({ landlord_price_cents: 120000, previous_approved_cents: 100000 });
+  });
+
+  test("[W2] materiality treats crossing the emergency cap ($500) and changing an emergency baseline as material", async () => {
+    // 1. Non-emergency job approved at $450 (<= $500 cap): +$70 -> $520 crosses $500 cap, so material despite < $100 delta.
+    const capId = await newRequest("Crossing emergency cap");
+    await ok("admin", "mr_triage", capId, { p_request_id: capId, p_priority: "Normal", p_category: null });
+    const o = await offer(capId, world.staff.worker.id, 37500, 2000); // 37500 * 1.2 = 45000 ($450)
+    await ok("worker", "mr_worker_respond", capId, { p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    await ok("landlord", "mr_landlord_decide", capId, { p_approval_id: await approvalId(capId), p_decision: "approve", p_note: null, p_target_cents: null });
+    await schedule(capId);
+    await ok("worker", "mr_start_work", capId, { p_request_id: capId });
+    const coCap = (await ok("admin", "mr_propose_change_order", capId, {
+      p_request_id: capId, p_scope_change: "Extra fitting", p_worker_delta_cents: 0,
+      p_materials_delta_cents: 5833, p_reason: "Crosses $500",
+    })).result.change_order_id;
+    const decCap = await ok("admin", "mr_decide_change_order", capId, {
+      p_change_order_id: coCap, p_action: "accept",
+      p_lines: [...LABOR(37500), { kind: "materials", description: "Valve", amount_cents: 5834 }], // 43334 * 1.2 = 52001 > 50000
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(decCap.result).toMatchObject({ material: true });
+    expect(await stage(capId)).toMatchObject({ work_stage: "on_hold" });
+
+    // 2. Ratified emergency baseline ($345): even a small +$15 change order (staying under $500) is material.
+    const emId = await newRequest("Emergency baseline CO");
+    await ok("admin", "mr_declare_emergency", emId, {
+      p_request_id: emId, p_reason: "Leak", p_staff_id: world.staff.worker.id, p_lines: LABOR(30000), p_until: null,
+    });
+    await ok("landlord", "mr_ratify_emergency", emId, { p_approval_id: await approvalId(emId), p_decision: "ratify", p_note: null });
+    await schedule(emId);
+    await ok("worker", "mr_start_work", emId, { p_request_id: emId });
+    const coEm = (await ok("admin", "mr_propose_change_order", emId, {
+      p_request_id: emId, p_scope_change: "Small clamp", p_worker_delta_cents: 0,
+      p_materials_delta_cents: 1000, p_reason: "Clamp",
+    })).result.change_order_id;
+    const decEm = await ok("admin", "mr_decide_change_order", emId, {
+      p_change_order_id: coEm, p_action: "accept",
+      p_lines: [...LABOR(30000), { kind: "materials", description: "Clamp", amount_cents: 1000 }],
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(decEm.result).toMatchObject({ material: true });
+    await expectViews(emId, { landlord: ["approve_price", null], admin: [null, "landlord"] });
+  });
+
+  test("[W2] mr_verify_and_close blocks while emergency ratification is open or a final approval was rejected", async () => {
+    // 1. Open emergency_pending_ratification blocks close with NEEDS_APPROVAL.
+    const emId = await newRequest("Close blocked by emergency ratification");
+    await ok("admin", "mr_declare_emergency", emId, {
+      p_request_id: emId, p_reason: "Burst pipe", p_staff_id: world.staff.worker.id, p_lines: LABOR(30000), p_until: null,
+    });
+    await schedule(emId);
+    await ok("worker", "mr_start_work", emId, { p_request_id: emId });
+    await complete(emId);
+    expect((await refused("admin", "mr_verify_and_close", emId, { p_request_id: emId, p_note: null })).hint).toBe("NEEDS_APPROVAL");
+    // Once ratified, close succeeds.
+    await ok("landlord", "mr_ratify_emergency", emId, { p_approval_id: await approvalId(emId), p_decision: "ratify", p_note: null });
+    await ok("admin", "mr_verify_and_close", emId, { p_request_id: emId, p_note: null });
+    expect(await stage(emId)).toMatchObject({ work_stage: "closed" });
+
+    // 2. Expired final cost approval leaves the final version proposed and blocks close with NEEDS_APPROVAL.
+    const finId = await newRequest("Close blocked by expired final");
+    await toInProgress(finId);
+    await complete(finId, [...LABOR(20000), { kind: "materials", description: "Major part", amount_cents: 20000 }]);
+    const finAppr = await approvalId(finId);
+    await sql(`update public."LandlordApprovals" set status = 'expired' where id = $1`, [finAppr]);
+    expect((await refused("admin", "mr_verify_and_close", finId, { p_request_id: finId, p_note: null })).hint).toBe("NEEDS_APPROVAL");
+  });
+
+  test("[W2] warranty reopen clears unratified emergency ratification and fields, and approves the $0 warranty version", async () => {
+    const id = await newRequest("Reopen clears emergency");
+    await ok("admin", "mr_declare_emergency", id, {
+      p_request_id: id, p_reason: "Pipe burst", p_staff_id: world.staff.worker.id, p_lines: LABOR(30000), p_until: null,
+    });
+    const emAppr = await approvalId(id);
+    await schedule(id);
+    await ok("worker", "mr_start_work", id, { p_request_id: id });
+    await complete(id);
+
+    // Reopen while emergency ratification is still open.
+    await ok("admin", "mr_reopen", id, { p_request_id: id, p_reason: "Still leaking" });
+    expect(await stage(id)).toMatchObject({ work_stage: "authorized" });
+    const [appr] = await sql<{ status: string }>(`select status from public."LandlordApprovals" where id = $1`, [emAppr]);
+    expect(appr.status).toBe("withdrawn");
+    const [wf] = await sql<{
+      emergency_version_id: number | null;
+      emergency_until: string | null;
+      emergency_reason: string | null;
+      emergency_declared_by: string | null;
+      approved_price_version_id: number | null;
+      landlord_approved_version_id: number | null;
+    }>(
+      `select emergency_version_id, emergency_until, emergency_reason, emergency_declared_by,
+              approved_price_version_id, landlord_approved_version_id
+         from public."MaintenanceRequestWorkflow" where request_id = $1`,
+      [id],
+    );
+    expect(wf.emergency_version_id).toBeNull();
+    expect(wf.emergency_until).toBeNull();
+    expect(wf.emergency_reason).toBeNull();
+    expect(wf.emergency_declared_by).toBeNull();
+    expect(wf.approved_price_version_id).not.toBeNull();
+    expect(wf.landlord_approved_version_id).toBe(wf.approved_price_version_id);
+
+    const admin = await view("admin", id);
+    expect(admin.versions[0]).toMatchObject({ kind: "warranty", status: "approved", landlord_price_cents: 0 });
+    expect(admin.is_emergency).toBe(false);
+
+    // Return visit can complete and close cleanly with no leftover emergency blocker.
+    await schedule(id);
+    await ok("worker", "mr_start_work", id, { p_request_id: id });
+    await complete(id);
+    await ok("admin", "mr_verify_and_close", id, { p_request_id: id, p_note: null });
+    expect(await stage(id)).toMatchObject({ work_stage: "closed" });
+  });
+
+  test("[W2] mr_provide_info refreshes offer and approval expires_at TTL when office answers a question", async () => {
+    const id = await newRequest("Info reply refreshes TTL");
+    const o = await offer(id, world.staff.worker.id);
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "ask", p_counter_cents: null, p_reason: "Is parking available?" });
+    // Push expires_at into the past while waiting for office reply.
+    await sql(`update public."MaintenanceJobOffers" set expires_at = now() - interval '1 hour' where id = $1`, [o.offer_id]);
+    await ok("admin", "mr_provide_info", id, { p_request_id: id, p_answer: "Yes, use the rear lot." });
+    const [offerRow] = await sql<{ status: string; future: boolean }>(
+      `select status, (expires_at > now() + interval '1 hour') as future from public."MaintenanceJobOffers" where id = $1`,
+      [o.offer_id],
+    );
+    expect(offerRow).toEqual({ status: "open", future: true });
+
+    // Worker accepts; landlord asks a question; expires_at passes; office replies -> approval expires_at refreshed.
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    const aId = await approvalId(id);
+    await ok("landlord", "mr_landlord_decide", id, { p_approval_id: aId, p_decision: "ask", p_note: "Which pipe?", p_target_cents: null });
+    await sql(`update public."LandlordApprovals" set expires_at = now() - interval '1 hour' where id = $1`, [aId]);
+    await ok("admin", "mr_provide_info", id, { p_request_id: id, p_answer: "Kitchen sink trap." });
+    const [apprRow] = await sql<{ status: string; future: boolean }>(
+      `select status, (expires_at > now() + interval '1 hour') as future from public."LandlordApprovals" where id = $1`,
+      [aId],
+    );
+    expect(apprRow).toEqual({ status: "pending", future: true });
+    // Landlord can now approve without hitting expiry.
+    await ok("landlord", "mr_landlord_decide", id, { p_approval_id: aId, p_decision: "approve", p_note: null, p_target_cents: null });
+    expect(await stage(id)).toMatchObject({ work_stage: "authorized" });
+  });
+
+  test("[W2] property ownership transfer supersedes pending approvals and emergency ratifications", async () => {
+    const id = await newRequest("Property transfer approval");
+    const o = await offer(id, world.staff.worker.id);
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    const aId = await approvalId(id);
+
+    const emId = await newRequest("Property transfer emergency");
+    await ok("admin", "mr_declare_emergency", emId, {
+      p_request_id: emId, p_reason: "Gas shutoff", p_staff_id: world.staff.worker.id, p_lines: LABOR(20000), p_until: null,
+    });
+    const emAppr = await approvalId(emId);
+
+    try {
+      await sql(`update public."Properties" set landlord_id = $2 where id = $1`, [world.property.id, world.otherLandlord.id]);
+
+      // Old landlord no longer sees the pending approvals in their list.
+      const oldPending = (await rpc("landlord", "list_my_pending_approvals")).data as Array<any>;
+      expect(oldPending.some((x) => x.approval_id === aId || x.approval_id === emAppr)).toBe(false);
+
+      // Admin queue surfaces review_landlord_response for the stale approval.
+      expect((await view("admin", id)).my_action).toBe("review_landlord_response");
+
+      // New owner and verbal approval fail with SUPERSEDED on the pre-transfer rows; the old owner gets P0002.
+      // Review r2 minor 2: the former owner can no longer see the request, so P0002 (not SUPERSEDED).
+      expect((await act("landlord", "mr_landlord_decide", id, { p_approval_id: aId, p_decision: "approve", p_note: null, p_target_cents: null })).error?.code).toBe("P0002");
+      expect((await refused("landlord2", "mr_landlord_decide", id, { p_approval_id: aId, p_decision: "approve", p_note: null, p_target_cents: null })).hint).toBe("SUPERSEDED");
+      expect((await refused("admin", "mr_record_verbal_approval", id, { p_approval_id: aId, p_note: "Phone OK" })).hint).toBe("SUPERSEDED");
+      expect((await act("landlord", "mr_ratify_emergency", emId, { p_approval_id: emAppr, p_decision: "ratify", p_note: null })).error?.code).toBe("P0002");
+      expect((await refused("landlord2", "mr_ratify_emergency", emId, { p_approval_id: emAppr, p_decision: "ratify", p_note: null })).hint).toBe("SUPERSEDED");
+    } finally {
+      await sql(`update public."Properties" set landlord_id = $2 where id = $1`, [world.property.id, world.landlord.id]);
+    }
+  });
+
+  test("[W2] admin_workflow_queue paginates cleanly and flips expired rows live without requiring a write", async () => {
+    const r1 = await newRequest("Queue pagination 1");
+    const r2 = await newRequest("Queue pagination 2");
+    const page1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office", p_limit: 1, p_offset: 0 })).data as Array<any>;
+    const page2 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office", p_limit: 1, p_offset: 1 })).data as Array<any>;
+    expect(page1).toHaveLength(1);
+    expect(page2).toHaveLength(1);
+    expect(page1[0].request_id).not.toBe(page2[0].request_id);
+    expect([r1, r2]).toContain(page1[0].request_id);
+    expect((await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office", p_limit: 0, p_offset: 0 })).error?.code).toBe("22023");
+    expect((await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office", p_limit: 10, p_offset: -1 })).error?.code).toBe("22023");
+
+    // Simulate time passing past expires_at without running any RPC or trigger after the initial offer:
+    // set offer expires_at & admin_action_expires_at in replica mode while leaving admin_my_action NULL / waiting_on 'worker'.
+    const liveExp = await newRequest("Queue live expiry fallback");
+    const o = await offer(liveExp, world.staff.worker.id);
+    await sql(
+      `with r as (select set_config('session_replication_role', 'replica', true))
+       update public."MaintenanceJobOffers" set expires_at = now() - interval '1 minute'
+       where id = $1 and (select count(*) from r) = 1`,
+      [o.offer_id],
+    );
+    await sql(
+      `update public."MaintenanceRequestWorkflow" set admin_action_expires_at = now() - interval '1 minute' where request_id = $1`,
+      [liveExp],
+    );
+    const needsOffice = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office", p_limit: 500, p_offset: 0 })).data as Array<any>;
+    const waitingWorker = (await rpc("admin", "admin_workflow_queue", { p_filter: "waiting_worker", p_limit: 500, p_offset: 0 })).data as Array<any>;
+    expect(needsOffice.find((q) => q.request_id === liveExp)).toMatchObject({ my_action: "price_and_offer" });
+    expect(waitingWorker.some((q) => q.request_id === liveExp)).toBe(false);
+  });
+
+  test("[W2] v2_has_money_text blocks dollars, usd, and amounts with cents on tenant-visible strings while allowing benign text", async () => {
+    const id = await newRequest("Money text variants");
+    for (const bad of ["Cost is 500 dollars", "About one dollar", "USD 40 for parts", "40 usd", "Needs 50 cents washer", "cents 25"]) {
+      const err = await refused("admin", "mr_request_info", id, { p_request_id: id, p_from: "tenant", p_question: bad });
+      expect([err.code, err.hint], bad).toEqual(["22023", "p_question"]);
+    }
+    // Benign text with "percent", "centered", "recent" is allowed.
+    await ok("admin", "mr_request_info", id, {
+      p_request_id: id, p_from: "tenant", p_question: "Is the recent patch holding 100 percent and centered over the valve?",
+    });
+    await ok("tenant", "mr_provide_info", id, { p_request_id: id, p_answer: "Yes, holding fine." });
+
+    // Also applies to mr_mark_work_complete notes (tenant-visible).
+    await toInProgress(id);
+    const badNote = await refused("worker", "mr_mark_work_complete", id, {
+      p_request_id: id, p_notes: "Replaced valve for 50 dollars.", p_final_lines: null,
+    });
+    expect([badNote.code, badNote.hint]).toEqual(["22023", "p_notes"]);
   });
 });
