@@ -1,8 +1,17 @@
 # Terminology implementation plan
 
-**Status** · Proposed. The product owner approves the vocabulary and affected scopes in the [decision register](TERMINOLOGY_DECISION_REGISTER.md) before implementation starts.
+**Status** · Naming review in progress. The [decision register](TERMINOLOGY_DECISION_REGISTER.md) records the approved wording and outstanding decisions.
 
 Stage each rollout on the portal's `staging` branch. The [dictionary](MASTER_DATA_DICTIONARY.md) maps current copy to persisted values and operations. Use the [conflict analysis](TERMINOLOGY_CONFLICTS.md) to identify changes that depend on a product or workflow decision.
+
+## Approved wording and rollout
+
+| Decision | Approved wording | Implementation and verification |
+| --- | --- | --- |
+| D01 · Administrator, support contact and directory | **Administrator** for the permission role, **Landlord Gopher Team** for the support contact and **Landlord Gopher Team Directory** for the directory title | Phases 1–4. Align Account and role-management copy, use the approved team name in support panels, and use the exact title for the Team directory in People. Verify the heading, support contact and accessible names at mobile and desktop widths. [Account labels](../../src/client/components/people/account-labels.ts) · [Support contact](../../src/client/components/patterns/support-contact-notice.tsx) · [People](../../src/client/components/people/people-page.tsx) |
+| D02 · Ownership role and record | **Landlord**, **Landlords**, **Landlord record** | Phases 1–3 and 5. Align sign-up, account review, portal chrome, People and property record labels with the approved role. Use **Landlord portal** for the matching workspace. Verify the display labels map to the existing `landlord` role and linked record. [Sign-up](../../src/client/components/auth/login-page.tsx) · [Account labels](../../src/client/components/people/account-labels.ts) · [Portal navigation](../../src/client/lib/portal-nav.ts) |
+| D03 · Maintenance role and directory record | **Maintenance technician** for the access role and **Team member** for the directory record | Phases 1–3 and 5. Align sign-in guidance, account review and workspace role labels. Verify the chooser and People copy for technicians and directory members with unlinked accounts. [Account labels](../../src/client/components/people/account-labels.ts) · [Team member form](../../src/client/components/people/team-member-dialog.tsx) |
+| D04 · Account review | **Requested access**, **Portal role**, **Link profile** | Phases 1 and 3. Use the terms for the applicant's selection, assigned access role and profile-link action in account review and People. Verify linked, unlinked and pending account states. [Account assignment](../../src/client/components/people/assign-account-dialog.tsx) · [User accounts](../../src/client/components/users/users-page.tsx) |
 
 ## 1. User-facing copy and buttons
 

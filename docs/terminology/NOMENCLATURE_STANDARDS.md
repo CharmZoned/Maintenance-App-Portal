@@ -1,6 +1,6 @@
 # Nomenclature standards
 
-**Status** · Proposed for product owner review
+**Status** · Naming review in progress. See the decision register for approved scope.
 
 **Applies to** · Portal UI, responsive web and installed web app, notifications, marketing handoffs, support, documentation and new code
 
@@ -8,18 +8,19 @@ Use the [Master data dictionary](MASTER_DATA_DICTIONARY.md) for definitions and 
 
 ## Brand, roles and personas
 
-| Concept | Proposed display | Scope and usage |
+| Concept | Display term | Scope and usage |
 | --- | --- | --- |
 | Product | Landlord Gopher | App chrome, browser title, installed experience, notifications and help. Use the full organization name where the website formally identifies the service provider. |
-| `admin` | Administrator | Permission role. Use **the office** for collective sender, support or contact copy. Use **office staff** for the real-world team. |
-| `landlord` | Property owner | Portal role, owner-facing title and People directory. Use **owner** after the first reference when the property context is clear. A **property owner record** can exist before account linking. |
+| `admin` | Administrator | Approved in D01 for the permission role in Account and role management. Use **office staff** when referring to the real-world team as a group. |
+| `landlord` | Landlord | Approved in D02 for the portal role, **Landlord portal** and the **Landlords** directory. A **Landlord record** can exist before account linking. |
 | `tenant` | Tenant | Approved portal role linked to a tenant record. Use **prospective renter** or **rental applicant** for the applicable public or screening context. |
-| `maintenance` | Maintenance technician | Portal role for someone doing maintenance. **Technician** is the short form in context. **Team member** identifies a directory record that may represent a technician, contractor or office staff member. |
+| `maintenance` | Maintenance technician | Approved in D03 for the maintenance access role. **Team member** identifies a directory record that may represent a technician, contractor or office staff member. |
+| Team directory | Landlord Gopher Team Directory | Approved in D01 as the directory title. **Team member** names one record in the directory. |
 | `Vendors` record | Vendor | Administrative provider reference. Use **Assigned team member** for the directory record linked through `assigned_staff_id`. |
-| Support recipient | Landlord Gopher office | Use **the office** after the first reference. Reserve **Property manager** for an identified property-specific contact. |
+| Support recipient | Landlord Gopher Team | Approved in D01 as the support contact name. Reserve **Property manager** for an identified property-specific contact. |
 | Portal user | Portal account | Use for the signed-in identity and access process. Label the requested role, assigned role, linked record, email confirmation and approval as separate facts. |
 
-Use **Requested portal role** in review or account management. Use a task-oriented question such as **Which portal do you need?** in public sign-up. Use **Assigned portal role** and **Link record** in admin review. An email or ID match can find a candidate account for a directory record. Display **No matching account** when the directory query finds neither. Use **Confirm your email** and **Pending approval** for their respective account steps.
+Use **Requested access**, **Portal role** and **Link profile** in account review, as approved in D04. Use a task-oriented question such as **Which portal do you need?** in public sign-up. An email or ID match can find a candidate account for a directory record. Display **No matching account** when the directory query finds neither. Use **Confirm your email** and **Pending approval** for their respective account steps.
 
 ## Business entities and scoped views
 
