@@ -279,6 +279,7 @@ export interface WorkOrder {
   property_id: number | null;
   unit_id: number | null;
   tenant_id: number | null;
+  submitted_by_landlord_id?: number | null;
   vendor_id: number | null;
   title: string;
   description: string | null;

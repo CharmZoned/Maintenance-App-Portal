@@ -11,6 +11,7 @@ import { PortalErrorBoundary } from "./components/portal-error-boundary";
 import { DashboardPage } from "./components/dashboard/dashboard-page";
 import { PropertiesList } from "./components/properties/properties-list";
 import { PropertyPage } from "./components/properties/property-page";
+import { UnitPage } from "./components/units/unit-page";
 import { LandlordPropertiesPage } from "./components/properties/landlord-properties-page";
 import { LandlordPropertyPage } from "./components/properties/landlord-property-page";
 import { TenantsList } from "./components/tenants/tenants-list";
@@ -79,7 +80,7 @@ import {
 } from "./lib/safe-redirect";
 
 function activeFor(route: Route, staffShell: boolean): string {
-  if (route.name === "property") return "properties";
+  if (route.name === "property" || route.name === "unit") return "properties";
   if (route.name === "request" || route.name === "report-issue") return "maintenance";
   if (
     route.name === "tenant" ||
@@ -484,6 +485,9 @@ export function App() {
             {route.name === "home" && <LandlordHomePage navigate={navigate} />}
             {route.name === "properties" && <LandlordPropertiesPage navigate={navigate} />}
             {route.name === "property" && <LandlordPropertyPage id={route.id} navigate={navigate} />}
+            {route.name === "unit" && (
+              <UnitPage propertyId={route.propertyId} unitId={route.unitId} navigate={navigate} />
+            )}
             {route.name === "rent" && <LandlordRentRollPage search={search} navigate={navigate} />}
             {route.name === "rent-history" && (
               <LandlordPaymentHistoryPage tenantId={route.tenantId} navigate={navigate} />
@@ -559,6 +563,9 @@ export function App() {
             {route.name === "dashboard" && <DashboardPage navigate={navigate} />}
             {route.name === "properties" && <PropertiesList navigate={navigate} />}
             {route.name === "property" && <PropertyPage id={route.id} navigate={navigate} />}
+            {route.name === "unit" && (
+              <UnitPage propertyId={route.propertyId} unitId={route.unitId} navigate={navigate} />
+            )}
             {route.name === "people" && (
               <PeoplePage search={search} navigate={navigate} replace={replace} />
             )}

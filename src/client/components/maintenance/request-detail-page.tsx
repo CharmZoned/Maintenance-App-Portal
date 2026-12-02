@@ -27,6 +27,7 @@ import * as data from "@/lib/data";
 import type { StaffMember } from "@/lib/data";
 import { FEATURES } from "@/lib/feature-flags";
 import { officeMessageHref } from "@/lib/messages";
+import { isReportedByOther, useRequestReporterNames } from "@/lib/request-reporters";
 import {
   formatActivityStamp,
   formatVisit,
@@ -274,6 +275,7 @@ export function officeHrefForRequest(
   const unit = order.unit_name?.trim();
   return officeMessageHref({
     about: [order.property_name, unit ? `Unit ${unit}` : null, plainRequestNumber(order), order.title],
+    requestId: order.id,
   });
 }
 
@@ -343,6 +345,8 @@ export interface RequestDetailViewProps {
   onMessageOffice?: () => void;
   /** Back label when the page was opened from somewhere else (`?from=`). */
   backLabel?: string;
+  /** Landlord display name when a tenant views a landlord-filed request (D3). */
+  reporterName?: string | null;
   /** Extra nodes (dialogs, banners) rendered inside the page. */
   children?: ReactNode;
 }
@@ -389,15 +393,19 @@ export function RequestDetailView({
   onStillProblem,
   onMessageOffice,
   backLabel,
+  reporterName = null,
   children,
 }: RequestDetailViewProps) {
   const roleVisibility = sectionsForRole(role);
   const isWorker = role === "maintenance";
   // A worker who does not hold this job cannot message on it or add photos.
   const outsider = isWorker && !workerHoldsJob(order, viewerStaffId);
-  const visibility: RequestSectionVisibility = outsider
-    ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
-    : roleVisibility;
+  // A tenant viewing a landlord-filed request on their unit sees it view-only (D3).
+  const tenantReadOnly = role === "tenant" && isReportedByOther(order);
+  const visibility: RequestSectionVisibility =
+    outsider || tenantReadOnly
+      ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
+      : roleVisibility;
   const back = { ...backLinkFor(role), ...(backLabel ? { label: backLabel } : {}) };
   const staffMap = useMemo(() => staffById(staff), [staff]);
   const status = toRequestStatus(order);
@@ -407,7 +415,7 @@ export function RequestDetailView({
   const reporter = outsider ? "" : personName(order.tenant_first_name, order.tenant_last_name);
   const number = requestNumberLabel(order);
   const completed = status === "Completed";
-  const fixState = role === "tenant" ? tenantFixState(order) : null;
+  const fixState = role === "tenant" && !tenantReadOnly ? tenantFixState(order) : null;
 
   const entries = useMemo(
     () =>
@@ -443,8 +451,13 @@ export function RequestDetailView({
     ],
   );
   // "Reported by" uses the same person as the timeline's first entry, so the
-  // page never names the reporter two different ways.
-  const reporterLabel = outsider ? "" : (entries.find((e) => e.kind === "reported")?.actor.name ?? reporter);
+  // page never names the reporter two different ways. Landlord-filed requests
+  // show the landlord's display name (or "Your landlord" for tenants).
+  const reporterLabel = outsider
+    ? ""
+    : isReportedByOther(order)
+      ? reporterName?.trim() || (role === "tenant" ? "Your landlord" : "Landlord")
+      : (entries.find((e) => e.kind === "reported")?.actor.name ?? reporter);
 
   const composer: RequestTimelineComposer | null =
     visibility.composer && !completed && onSend
@@ -992,6 +1005,10 @@ export function RequestDetailPage({
     }
   }, [id, listPhotos]);
 
+  const reporterNames = useRequestReporterNames(
+    useMemo(() => (order && role === "tenant" ? [order] : []), [order, role]),
+  );
+
   useEffect(() => {
     void load();
     return () => {
@@ -1536,10 +1553,11 @@ export function RequestDetailPage({
           : undefined
       }
       onReleaseJob={selfClaim && holdsJob && current.status !== "closed" ? openRelease : undefined}
-      onConfirmFixed={role === "tenant" ? () => void confirmFixed() : undefined}
-      onStillProblem={role === "tenant" ? openNotFixed : undefined}
+      onConfirmFixed={role === "tenant" && !isReportedByOther(current) ? () => void confirmFixed() : undefined}
+      onStillProblem={role === "tenant" && !isReportedByOther(current) ? openNotFixed : undefined}
       onMessageOffice={role === "landlord" ? () => navigate(officeHrefForRequest(current)) : undefined}
       backLabel={back.label}
+      reporterName={isReportedByOther(current) ? (reporterNames.get(current.id) ?? null) : null}
       nameForUserId={nameForUserId}
       photosError={photosError}
       onRetryPhotos={() => void retryPhotos()}
