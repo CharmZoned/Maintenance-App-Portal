@@ -233,6 +233,55 @@ describe("buildNotifications — the bell, from real events", () => {
   });
 });
 
+describe("buildNotifications — PR #136 classification gaps on current staging", () => {
+  it("drops Closed→Open reopen (to_status Open is not a bell status today)", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Open", 1), from_status: "Closed" }],
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("presents Closed→Scheduled as a booking, not a reopen", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(10, 5, "Scheduled", 1), from_status: "Closed" }],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.id).toBe("status:10");
+    expect(items[0]!.sentence).toMatch(/is booked/);
+    expect(items[0]!.sentence).not.toMatch(/reopened/i);
+  });
+
+  it("drops Open→Open release/offer history rows", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(11, 5, "Open", 1), from_status: "Open" }],
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("does not emit a second owner item from the Created history row", () => {
+    const burst = request({ id: 11, title: "Burst pipe", priority: "Urgent", created_at: H(2) });
+    const items = build(lena, {
+      urgent: [burst],
+      statusEvents: [{ ...event(1, 11, "Open", 2), from_status: null }],
+      requests: [burst],
+    });
+    expect(items.map((i) => i.id)).toEqual(["urgent:11"]);
+  });
+
+  it("does not mix status: keys with event: keys for the same history row", () => {
+    const items = build(tina, { statusEvents: [event(1, 5, "Closed", 2)] });
+    expect(items.map((i) => i.id)).toEqual(["status:1"]);
+    expect(items.every((i) => !i.id.startsWith("event:"))).toBe(true);
+  });
+});
+
+describe("PR #136 classification still to implement", () => {
+  it.todo("Closed→Open and Closed→Scheduled render as reopen, not a new booking");
+  it.todo("Open→Open release is an office-only request.released item, not dropped as a no-op");
+  it.todo("offer/withdraw history never becomes visit.scheduled or visit.rescheduled");
+  it.todo("activity event: keys do not duplicate an existing status:/urgent:/msg: item");
+});
+
 describe("conversationsToMarkRead — Mark all read clears the inbox too", () => {
   it("marks every unread conversation, including ones past the bell's message cap", () => {
     const inbox: InboxConversation[] = Array.from({ length: 25 }, (_, i) => ({
