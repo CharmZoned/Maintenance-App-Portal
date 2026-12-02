@@ -57,8 +57,12 @@ export async function signIn(page: Page, who: PersonaKey | { email: string; pass
   // exact: avoid matching the "Show password" toggle (aria-label substring).
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  // Phase 0 chrome: signed-in shell shows Primary nav (Sign out lives in Account menu).
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  // Signed in once the shell is up. Desktop (and the phone tab bar for tenant /
+  // landlord / worker) shows the Primary nav; the admin shell on a phone keeps
+  // it in a drawer behind "Open navigation menu". Wait for whichever is visible.
+  const primaryNav = page.getByRole("navigation", { name: "Primary" });
+  const phoneMenu = page.getByRole("button", { name: "Open navigation menu" });
+  await expect(primaryNav.or(phoneMenu).filter({ visible: true }).first()).toBeVisible();
 }
 
 export async function signOut(page: Page): Promise<void> {

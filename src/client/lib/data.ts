@@ -109,8 +109,10 @@ export interface NewStaffMember {
   active?: boolean;
 }
 
-function throwSb(error: { message: string } | null): never {
-  throw new Error(error?.message || "Supabase request failed");
+function throwSb(error: { message: string; code?: string | null } | null): never {
+  const err = new Error(error?.message || "Supabase request failed") as Error & { code?: string };
+  if (error?.code) err.code = error.code;
+  throw err;
 }
 
 /** PostgREST default max-rows is 1000 — page so list/KPI paths are not silently truncated. */
@@ -2564,9 +2566,9 @@ type DashboardWoRow = {
   created_at: string;
 };
 
-/** Outstanding balance in integer cents (no float drift). */
+/** Outstanding balance in integer cents (no float drift, never negative). */
 function chargeBalanceCents(c: DashboardChargeRow): number {
-  return (toCents(c.amount) ?? 0) - (toCents(c.amount_paid) ?? 0);
+  return Math.max(0, (toCents(c.amount) ?? 0) - (toCents(c.amount_paid) ?? 0));
 }
 
 async function loadDashboardAggregateRows(period: string): Promise<{

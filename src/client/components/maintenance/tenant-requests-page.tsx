@@ -16,6 +16,8 @@ import {
 } from "@/lib/request-reporters";
 import type { TenantHomeContext, WorkOrder } from "@/types";
 import { TenantSubmitDialog } from "./tenant-submit-dialog";
+import { FEATURES } from "@/lib/feature-flags";
+import { TenantRequestProgress, useTenantWorkflows } from "./request/v2/tenant-request-progress";
 import {
   RequestListSkeleton,
   RequestListTab,
@@ -227,6 +229,23 @@ export function TenantRequestsPage({
     [filtered, assigneeNameOf, reporterNames],
   );
 
+  // Maintenance workflow v2: stage + who-acts-next for open and work_completed
+  // (confirm-the-fix) v2 requests. Flag off: no calls.
+  const v2Flag = FEATURES.maintenanceV2;
+  const workflows = useTenantWorkflows(orders, v2Flag);
+  const progressItems = useMemo(
+    () =>
+      orders.flatMap((order) => {
+        const view = workflows.get(order.id);
+        if (!view) return [];
+        if (tab === "completed") {
+          return order.status === "closed" ? [{ order, view }] : [];
+        }
+        return order.status !== "closed" || view.my_action === "confirm_fix" ? [{ order, view }] : [];
+      }),
+    [orders, workflows, tab],
+  );
+
   const noUnit = home != null && home.unit_id == null;
   const canReport = !noUnit;
 
@@ -308,6 +327,10 @@ export function TenantRequestsPage({
         <div className="hidden flex-1 md:block" />
         <RequestSortMenu sort={sort} onSortChange={setSort} className="h-11 w-full md:h-8 md:w-auto" />
       </div>
+
+      {v2Flag && !loading && !listError ? (
+        <TenantRequestProgress items={progressItems} onOpen={openRequest} hrefFor={requestHref} />
+      ) : null}
 
       {body()}
 

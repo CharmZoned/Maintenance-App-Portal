@@ -612,14 +612,14 @@ function summarizeCharges(
 function chargeStatusChip(charge: RentCharge, now: Date): RentStatusChip {
   const today = toIsoDate(now);
   if (charge.status === "waived") return { label: "Waived", tone: "neutral" };
-  if (charge.status === "paid" || charge.amount_paid >= charge.amount) {
+  if (charge.status === "paid" || balanceCents(charge) <= 0) {
     return { label: "Paid", tone: "success" };
   }
   if (isLate(charge, today)) {
     const days = Math.max(1, daysBetween(charge.due_date, today));
     return { label: `Late · ${plural(days, "day")}`, tone: "warning" };
   }
-  if (charge.status === "partial" || charge.amount_paid > 0) {
+  if (charge.status === "partial" || cents(charge.amount_paid) > 0) {
     return { label: "Partial", tone: "warning" };
   }
   return { label: "Due", tone: "info" };
@@ -627,8 +627,9 @@ function chargeStatusChip(charge: RentCharge, now: Date): RentStatusChip {
 
 function isLate(charge: RentCharge, today: string): boolean {
   if (charge.status === "paid" || charge.status === "waived") return false;
+  if (balanceCents(charge) <= 0) return false;
   if (charge.status === "overdue") return true;
-  return Boolean(charge.due_date) && charge.due_date < today && charge.amount_paid < charge.amount;
+  return Boolean(charge.due_date) && charge.due_date < today;
 }
 
 function howPaidLine(payments: Payment[], awaiting: PaymentAwaitingVerification | null): string {
@@ -784,7 +785,7 @@ function sumDollars(amounts: readonly (number | string | null | undefined)[]): n
 function nextRentDue(charges: RentCharge[], lease: Lease | null, now: Date): string | null {
   const today = toIsoDate(now);
   const future = charges
-    .filter((c) => c.status !== "waived" && c.due_date >= today && c.amount_paid < c.amount)
+    .filter((c) => c.status !== "waived" && c.due_date >= today && balanceCents(c) > 0)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
   if (future[0]) return future[0].due_date;
   if (!lease || lease.status !== "active") return null;

@@ -38,7 +38,7 @@ exports[`RequestDetailView markup lock > bare props: no callbacks at all > assig
 
 exports[`RequestDetailView markup lock > bare props: no callbacks at all > landlord 1`] = `sha256:f88ebf297bb5412cba51641f3bdc9c53f2e17e0ba1093ea328354fe286dfe48a length:10229 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > bare props: no callbacks at all > outsider worker 1`] = `sha256:f88e658730c1212ad96286849367d2333d108f878346d68e436d91ca026c1d95 length:16006 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > bare props: no callbacks at all > outsider worker 1`] = `sha256:c7190d3fa02cad5c97ec09c4776a0ec4428a66d33ecf5d09b2889dde452d28a9 length:13632 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
 exports[`RequestDetailView markup lock > bare props: no callbacks at all > read-only viewer 1`] = `sha256:56e35535db074147e3a92106cced1437b7942875e6cf11307174181bd9d76c60 length:9394 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
@@ -50,7 +50,7 @@ exports[`RequestDetailView markup lock > busy, uploading and posting flags > ass
 
 exports[`RequestDetailView markup lock > busy, uploading and posting flags > landlord 1`] = `sha256:dc62dd6a8e8dfa27be42defb6492d22226ab7f0fb67f155f48619a27862be99d length:13435 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > busy, uploading and posting flags > outsider worker 1`] = `sha256:3fe53580c7cbc30f02bd466d7daf1cd158bd03c17844c893dbfce044e13454bf length:17861 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > busy, uploading and posting flags > outsider worker 1`] = `sha256:e6b2b24c1f8ef933f02c4235cc260aa50fd22bd1db59a44b22c102b3646e6ab1 length:14567 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
 exports[`RequestDetailView markup lock > busy, uploading and posting flags > read-only viewer 1`] = `sha256:73704031fc58f1c23f9dc7e0e593e70696b9eba5c648c5ae4bb3a7aa69cb53b5 length:10329 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
@@ -80,15 +80,15 @@ exports[`RequestDetailView markup lock > outsider worker > closed, tenant says n
 
 exports[`RequestDetailView markup lock > outsider worker > closed, waiting for the tenant 1`] = `sha256:95aec94f8fec92b5945cf3b4043286f83511d2b1087c537b91c7e0f90c8ce61e length:15030 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > outsider worker > in progress 1`] = `sha256:3fdf4e636e11dabb9f8fed306fa6219b9c0368635fd9ab0aa290a133aa77fe23 length:17754 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > outsider worker > in progress 1`] = `sha256:3a6b8730215298ed67b717c727d0985110e1c4fac4a53dc31d6188ee10ac5347 length:14544 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
 exports[`RequestDetailView markup lock > outsider worker > new (open, unassigned, no prices, no photos) 1`] = `sha256:1ea583fd75cb863792711ed2c92cdd86f764f326129d0d1191135a1af47ffb23 length:8661 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > outsider worker > on hold 1`] = `sha256:c767c1afbfae8ee9e4397f9adaf43418c58590f8d02d6ae02b57b13926606c43 length:16706 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > outsider worker > on hold 1`] = `sha256:6f72971c22e650dcdcedc901b6800063d0edc874db7a804de50fda1172a54a1a length:14407 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > outsider worker > open with assignee (no request number) 1`] = `sha256:55936442535e5a9a7df84995cda59928a55cba7aa9c9225d8783ead77746bbf8 length:16370 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > outsider worker > open with assignee (no request number) 1`] = `sha256:e1c5c2a71b6cdbf003ee44c2284826d71091487732d0efefd197ca8d37d0741f length:13172 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > outsider worker > scheduled with a window and a vendor 1`] = `sha256:bdb5accb7f1a07312caf30993a7d72e3e543d5783353a334843f789fd5e60282 length:17488 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > outsider worker > scheduled with a window and a vendor 1`] = `sha256:2e2abcde96466b8f1428c93728b478e6db46199f2efc64d1b0ae77ffb75f99de length:14290 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
 exports[`RequestDetailView markup lock > photos error, pending uploads and back label > admin pending 1`] = `sha256:e8338fd218cf829271134ea6be253b8953eae3e48df68d8a25edfb40492c5f74 length:30147 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
@@ -102,9 +102,9 @@ exports[`RequestDetailView markup lock > photos error, pending uploads and back 
 
 exports[`RequestDetailView markup lock > photos error, pending uploads and back label > landlord photos error 1`] = `sha256:aff59520797903c34e90aa6ab224b2ec39650f09ba694f665704e8cf9b416780 length:11813 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > photos error, pending uploads and back label > outsider worker pending 1`] = `sha256:4ec3f3795bb4ec976dca694a46456407a6e3a791170e7695c47b3eb503dac325 length:20433 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > photos error, pending uploads and back label > outsider worker pending 1`] = `sha256:7e1eb301fd42982785da2ef8bcb37ba7730e011014b0e933bc98bdf8437997b3 length:17223 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
-exports[`RequestDetailView markup lock > photos error, pending uploads and back label > outsider worker photos error 1`] = `sha256:6fb753fedf33fc1378260c84be0299f616f7ccd8440710fa1cb99996926a4241 length:16155 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
+exports[`RequestDetailView markup lock > photos error, pending uploads and back label > outsider worker photos error 1`] = `sha256:b31a9116d3c3fe1f57220afb05864e3eded2f336a6ccfe15c85426f593555826 length:12945 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 
 exports[`RequestDetailView markup lock > photos error, pending uploads and back label > read-only viewer pending 1`] = `sha256:067d643ecd412617bff8e320a1ac0f25130eacfd3d130bc7378c0644010fa48d length:12973 head:"<div class=\\"flex min-h-0 flex-1 flex-col\\"><header class=\\"flex h-toolbar shrink-0 items-center gap-3 border-b border-bord"`;
 

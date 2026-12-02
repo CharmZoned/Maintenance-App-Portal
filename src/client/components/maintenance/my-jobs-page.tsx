@@ -42,6 +42,7 @@ import {
   writeStoredSort,
   type RequestSort,
 } from "./request-list-sort";
+import { OffersForYou } from "./request/v2/offers-for-you";
 
 /**
  * Maintenance worker home: Figma Worker / U7 My jobs (spec §6, worker column).
@@ -254,7 +255,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
     else navigate?.(to);
   }, [deepLinkId, replace, navigate]);
 
-  function openJob(order: WorkOrder) {
+  function openJob(order: Pick<WorkOrder, "id">) {
     const to = withFrom(jobPath(order));
     if (navigate) navigate(to);
     else replace?.(to);
@@ -299,8 +300,9 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             ? `${mineOpen} open`
             : `${openCount} on offer`;
 
-  return (
-    <PageShell title="My jobs" meta={meta} compactMobile>
+  // The phone home (#119) and the desktop sections; with v2 on, "Offers for you" sits above both.
+  const legacy = (
+    <>
       {!loading && !listError && isPhone ? (
         <MobileJobs orders={orders} now={now} updatedAt={updatedAt} sort={sort} onSortChange={setSort} onOpen={openJob} />
       ) : null}
@@ -352,6 +354,23 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             );
           })}
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <PageShell title="My jobs" meta={meta} compactMobile>
+      {FEATURES.maintenanceV2 ? (
+        // Maintenance workflow v2: offers sit above the legacy sections, which are unchanged.
+        <div className="flex w-full flex-col gap-6">
+          <OffersForYou
+            onOpen={(requestId) => openJob({ id: requestId })}
+            hrefFor={(requestId) => withFrom(jobPath({ id: requestId }))}
+          />
+          {legacy}
+        </div>
+      ) : (
+        legacy
       )}
     </PageShell>
   );

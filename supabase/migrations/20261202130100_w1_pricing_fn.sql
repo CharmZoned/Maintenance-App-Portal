@@ -1,6 +1,9 @@
 -- Wave 1 / WS-1 (docs/plans/maintenance-workflow-v2.md §3 rule 6, §11):
 -- the one canonical pricing function, and an admin-only preview RPC.
 --
+-- Note: private.compute_maintenance_price() is superseded by the live body in
+-- 20261202110200_w1_markup_flag_definition.sql (updated markup_flag rules).
+--
 -- private.compute_maintenance_price(p_lines, p_markup_bps, p_markup_flat_cents,
 --   p_override_cents, p_band_min_bps = 1000, p_band_max_bps = 2000) → jsonb
 --

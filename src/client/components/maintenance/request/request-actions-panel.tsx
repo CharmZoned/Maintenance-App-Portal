@@ -114,8 +114,9 @@ export function RequestActionsPanel(props: RequestActionsPanelProps) {
         <span className="md:hidden">More actions</span>
         <span className="hidden md:inline">Actions</span>
       </h2>
-      {visibility.workerStatusActions ? <WorkerActions {...props} /> : null}
-      {visibility.changeStatus ? <AdminActions {...props} /> : null}
+      {props.role === "maintenance" ? <WorkerActions {...props} /> : null}
+      {/* v2 admin: no Change status (sectionsForRequest), but Vendor / Edit / Delete stay. */}
+      {visibility.changeStatus || visibility.editAndDelete ? <AdminActions {...props} /> : null}
     </aside>
   );
 }
@@ -131,9 +132,9 @@ function WorkerActions({
   costLabel,
   visibility,
 }: RequestActionsPanelProps) {
-  const primary = workerPrimaryAction(status);
-  const canHold = workerCanHold(status);
-  const canRelease = Boolean(onReleaseJob) && status !== "New" && status !== "Completed";
+  const primary = visibility.workerStatusActions ? workerPrimaryAction(status) : null;
+  const canHold = visibility.workerStatusActions && workerCanHold(status);
+  const canRelease = visibility.workerStatusActions && Boolean(onReleaseJob) && status !== "New" && status !== "Completed";
   const canAccept = status === "New" && Boolean(onAcceptJob);
   const note =
     status === "New"
@@ -142,7 +143,9 @@ function WorkerActions({
         : "This job isn’t assigned to you yet."
       : status === "Completed"
         ? "This job is completed."
-        : null;
+        : !visibility.workerStatusActions
+          ? "This job isn’t assigned to you."
+          : null;
   return (
     <>
       {canAccept ? (

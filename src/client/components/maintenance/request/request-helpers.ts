@@ -74,6 +74,23 @@ export function assignableStaff(
   });
 }
 
+/**
+ * Staff a v2 job can be offered to: active, with an approved maintenance
+ * login linked by staff_id (the server's v2_is_bookable_worker; review r2
+ * minor 6). Staff with no login are left out. With no account list (it could
+ * not be loaded) every active staff member is kept and the server decides.
+ */
+export function offerableStaff(
+  staff: readonly StaffMember[],
+  accounts: readonly Pick<UserAccountRow, "staff_id" | "role" | "account_status">[],
+): StaffMember[] {
+  const active = staff.filter((s) => s.active !== false);
+  if (accounts.length === 0) return active;
+  return active.filter((s) =>
+    accounts.some((a) => a.staff_id === s.id && a.role === "maintenance" && a.account_status === "approved"),
+  );
+}
+
 /** Staff record behind a login: user_roles.staff_id, else the Staff row with the same email. */
 export function staffIdForAccount(
   account: Pick<UserAccountRow, "staff_id" | "email">,
@@ -127,6 +144,6 @@ export function workerHoldsJob(
   order: Pick<WorkOrder, "assigned_staff_id">,
   viewerStaffId: number | null | undefined,
 ): boolean {
-  if (order.assigned_staff_id == null) return false;
-  return viewerStaffId == null || order.assigned_staff_id === viewerStaffId;
+  if (order.assigned_staff_id == null || viewerStaffId == null) return false;
+  return order.assigned_staff_id === viewerStaffId;
 }

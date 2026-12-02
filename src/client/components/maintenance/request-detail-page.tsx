@@ -2,6 +2,9 @@ import { useCallback, useMemo, useState } from "react";
 import { useApp } from "@/context";
 import { PageShell } from "@/components/page-shell";
 import { FEATURES } from "@/lib/feature-flags";
+import { useResource } from "@/hooks/use-resource";
+import { isV2Workflow, workflowApi } from "@/lib/maintenance-workflow";
+import { NextActionBanner } from "@/components/patterns/next-action-banner";
 import { isReportedByOther, useRequestReporterNames } from "@/lib/request-reporters";
 import type { Vendor } from "@/types";
 import { CompleteJobDialog } from "./request/complete-job-dialog";
@@ -14,7 +17,13 @@ import { NotFixedDialog } from "./request/dialogs/not-fixed-dialog";
 import { ReleaseDialog } from "./request/dialogs/release-dialog";
 import { VendorDialog } from "./request/dialogs/vendor-dialog";
 import { landlordRequestShellTitle, RequestDetailView } from "./request/request-detail-view";
-import { assignableStaff, officeHrefForRequest, placeLabel, workerHoldsJob } from "./request/request-helpers";
+import {
+  assignableStaff,
+  assigneeName,
+  officeHrefForRequest,
+  placeLabel,
+  workerHoldsJob,
+} from "./request/request-helpers";
 import {
   RequestBanner,
   RequestErrorState,
@@ -25,11 +34,14 @@ import {
   backLinkFor,
   backLinkFromSearch,
   notAvailableActionFor,
+  sectionsForRequest,
   sectionsForRole,
   viewerRoleFrom,
 } from "./request/role-visibility";
 import { useRequestActions } from "./request/use-request-actions";
 import { useRequestDetail, type RequestBannerMessage } from "./request/use-request-detail";
+import { WorkflowNextAction } from "./request/v2/next-action";
+import { WORKFLOW_SLOT_ID, WorkflowSlot } from "./request/v2/workflow-slot";
 import { photoSlotsLeft } from "./work-order-status";
 
 // The page's pure helpers and view moved to request/* (WS-4a). Re-exported
@@ -103,11 +115,22 @@ export function RequestDetailPage({
     useMemo(() => (order && role === "tenant" ? [order] : []), [order, role]),
   );
 
+  // Maintenance workflow v2 (FEATURES.maintenanceV2). WorkOrder does not carry
+  // workflow_version, so the server's workflow view decides: a v1 request
+  // answers with the short form and keeps the legacy page. Flag off: no call.
+  const v2Flag = FEATURES.maintenanceV2;
+  const workflow = useResource(() => workflowApi.getRequestWorkflow(id), [id], { enabled: v2Flag });
+  const reloadWorkflow = workflow.reload;
+  const loadDetail = detail.load;
+  const onWorkflowChanged = useCallback(async () => {
+    await Promise.all([loadDetail({ silent: true }), reloadWorkflow({ silent: true })]);
+  }, [loadDetail, reloadWorkflow]);
+
   const goBack = () => navigate(back.to);
   const unresolvedTitle = role === "landlord" ? landlordRequestShellTitle() : "Request";
   const unresolvedHeading = role !== "landlord";
 
-  if (loading) {
+  if (loading || (v2Flag && workflow.loading && !workflow.data)) {
     return (
       <PageShell title={unresolvedTitle} titleIsPageHeading={unresolvedHeading}>
         <RequestLoadingState withActionsPanel={sectionsForRole(role).actionsPanel} />
@@ -142,8 +165,51 @@ export function RequestDetailPage({
   const holdsJob = isWorker && workerHoldsJob(current, myStaffId);
   const { busy, dialog, closeDialog, proof, pending } = actions;
   const selfClaim = FEATURES.workerSelfClaim;
-  const visibility = sectionsForRole(role);
+  const v2View = workflow.data && isV2Workflow(workflow.data) ? workflow.data : null;
+  // Flag on but the workflow view failed: we cannot tell v1 from v2, so the
+  // legacy controls v2 replaces stay hidden until Retry succeeds.
+  const workflowUnknown = v2Flag && !workflow.data;
+  const v2 = v2View != null || workflowUnknown;
+  const visibility = sectionsForRequest(role, { v2 });
   const vendors: Vendor[] = app.vendors;
+  const focusWorkflow = () => {
+    const el = typeof document === "undefined" ? null : document.getElementById(WORKFLOW_SLOT_ID);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    el?.focus();
+  };
+  const nextActionSlot = v2View ? (
+    <WorkflowNextAction view={v2View} onCta={focusWorkflow} />
+  ) : workflowUnknown ? (
+    <NextActionBanner
+      tone="warn"
+      title="We couldn't load the next step for this request"
+      detail="Check your connection and try again."
+      cta={{ label: "Retry", onClick: () => void workflow.reload() }}
+    />
+  ) : undefined;
+  const workflowSlot = v2View ? (
+    <WorkflowSlot
+      requestId={current.id}
+      order={current}
+      view={v2View}
+      onChanged={onWorkflowChanged}
+      completion={
+        isWorker
+          ? {
+              proofPhotos: proof.photos,
+              need: proof.need,
+              pending,
+              slotsLeft: Math.max(0, photoSlotsLeft(photos, true, proof.since) - pending.length),
+              uploading: actions.uploading,
+              onAddPhotos: actions.addPhotos,
+              onRetryPending: actions.retryPending,
+              onDiscardPending: actions.dropPending,
+            }
+          : undefined
+      }
+      workerName={role === "tenant" && current.assigned_staff_id != null ? assigneeName(current, staffMap) : null}
+    />
+  ) : undefined;
 
   return (
     <RequestDetailView
@@ -162,9 +228,9 @@ export function RequestDetailPage({
       posting={actions.posting}
       onBack={goBack}
       onAssign={visibility.changeStatus && app.canAcceptAndSchedule ? actions.openAssign : undefined}
-      onChangeStatus={visibility.changeStatus || visibility.workerStatusActions ? actions.changeStatus : undefined}
+      onChangeStatus={visibility.changeStatus || (visibility.workerStatusActions && holdsJob) ? actions.changeStatus : undefined}
       onEditVendor={visibility.costVendorEditable ? actions.openVendor : undefined}
-      onEditCost={visibility.costVendorEditable ? actions.openCost : undefined}
+      onEditCost={visibility.costVendorEditable && visibility.cost ? actions.openCost : undefined}
       onEdit={visibility.editAndDelete ? actions.openEdit : undefined}
       onDelete={visibility.editAndDelete ? () => actions.setDeleteOpen(true) : undefined}
       onAddPhotos={visibility.addPhotos ? actions.addPhotos : undefined}
@@ -176,11 +242,11 @@ export function RequestDetailPage({
       onSend={visibility.composer ? actions.send : undefined}
       onReopen={visibility.changeStatus ? actions.reopen : undefined}
       onAcceptJob={
-        selfClaim && isWorker && current.status === "open" && current.assigned_staff_id == null
+        selfClaim && !v2 && isWorker && current.status === "open" && current.assigned_staff_id == null
           ? actions.acceptJob
           : undefined
       }
-      onReleaseJob={selfClaim && holdsJob && current.status !== "closed" ? actions.openRelease : undefined}
+      onReleaseJob={selfClaim && !v2 && holdsJob && current.status !== "closed" ? actions.openRelease : undefined}
       onConfirmFixed={role === "tenant" && !isReportedByOther(current) ? actions.confirmFixed : undefined}
       onStillProblem={role === "tenant" && !isReportedByOther(current) ? actions.openNotFixed : undefined}
       onMessageOffice={role === "landlord" ? () => navigate(officeHrefForRequest(current)) : undefined}
@@ -189,6 +255,7 @@ export function RequestDetailPage({
       nameForUserId={detail.nameForUserId}
       photosError={detail.photosError}
       onRetryPhotos={() => void detail.retryPhotos()}
+      {...(v2 ? { workflowV2: true, nextActionSlot, workflowSlot } : {})}
     >
       <AssignDialog
         open={dialog === "assign"}

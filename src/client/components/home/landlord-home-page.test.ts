@@ -714,6 +714,59 @@ describe("landlord home: billed spend and urgent requests", () => {
   });
 });
 
+describe("buildReadyHome: v2 pending approvals (FEATURES.maintenanceV2)", () => {
+  const approval = {
+    approval_id: 77,
+    request_id: 1000,
+    request_number: "MR-001000",
+    title: "Kitchen faucet leaking",
+    property_name: "Maple Court",
+    unit_name: "1A",
+    landlord_price_cents: 24000,
+    kind: "initial" as const,
+    expires_at: new Date(now.getTime() + 2 * 86_400_000).toISOString(),
+    previous_approved_cents: null,
+  };
+  const base = {
+    now,
+    name: "Lena",
+    properties: [maple],
+    orders: [],
+    charges: [],
+    leases: [],
+    units: null,
+    documents: [],
+    pending: [],
+    marketed: null,
+  };
+
+  it("a waiting price joins the attention list with the landlord price and links to the request", () => {
+    const model = buildReadyHome({ ...base, approvals: [approval] });
+    const item = model.attention.find((a) => a.id === "approval-77");
+    expect(item).toMatchObject({
+      kind: "link",
+      title: "Approve repair price · Kitchen faucet leaking",
+      href: "/maintenance/1000",
+    });
+    expect(item && item.kind === "link" ? item.context : "").toContain("Maple Court · Unit 1A · #MR-001000 · Price $240 · Respond by");
+  });
+
+  it("re-approvals show the diff; expired ones and the flag-off default add nothing", () => {
+    const model = buildReadyHome({
+      ...base,
+      approvals: [
+        { ...approval, approval_id: 78, kind: "change_order", previous_approved_cents: 20000 },
+        { ...approval, approval_id: 79, expires_at: new Date(now.getTime() - 1000).toISOString() },
+      ],
+    });
+    const ids = model.attention.map((a) => a.id);
+    expect(ids).toContain("approval-78");
+    expect(ids).not.toContain("approval-79");
+    const item = model.attention.find((a) => a.id === "approval-78");
+    expect(item && item.kind === "link" ? item.context : "").toContain("Price changed from $200 to $240");
+    expect(buildReadyHome(base).attention.some((a) => a.id.startsWith("approval-"))).toBe(false);
+  });
+});
 
 describe("landlord mobile home", () => {
   function mobileModel(overrides: Partial<Parameters<typeof buildReadyHome>[0]> = {}) {

@@ -47,6 +47,9 @@ import { supabase } from "@/lib/supabase";
 import { isOpenRequest, requestNextStep, toRequestStatus } from "@/lib/request-status";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { daysBetween, formatMoney, toIsoDate } from "@/lib/utils";
+import { FEATURES } from "@/lib/feature-flags";
+import { workflowApi, type PendingApprovalRow } from "@/lib/maintenance-workflow";
+import { landlordApprovalRow } from "@/components/maintenance/landlord-queue";
 import { cn } from "@/lib/utils";
 import {
   UNIT_READINESS_LABELS,
@@ -186,6 +189,8 @@ type Bundle = {
   marketed: Map<number, boolean> | null;
   inbox: InboxConversation[] | null;
   userId: string | null;
+  /** v2 prices waiting for this landlord (FEATURES.maintenanceV2); null when off or not loaded. */
+  approvals?: PendingApprovalRow[] | null;
 };
 
 export function greetingTitle(now: Date, name: string | null): string {
@@ -225,6 +230,8 @@ export function buildReadyHome(input: {
   /** The owner's inbox (lib/inbox.ts); null or absent = it could not be loaded. */
   inbox?: InboxConversation[] | null;
   userId?: string | null;
+  /** v2: prices waiting for this landlord's approval (attention list). */
+  approvals?: PendingApprovalRow[] | null;
 }): ReadyHomeModel {
   const ids = new Set(input.properties.map((property) => property.id));
   const orders = owned(input.orders, ids);
@@ -265,7 +272,7 @@ export function buildReadyHome(input: {
 
   const attentionAll = rankAttention({
     now: input.now, properties: input.properties, orders, charges, leases, units,
-    documents, marketed: input.marketed,
+    documents, marketed: input.marketed, approvals: input.approvals ?? null,
   });
   return {
     greeting: greetingTitle(input.now, input.name),
@@ -377,7 +384,7 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
       } = await supabase.auth.getSession();
       const userId = session?.user.id ?? null;
       // Billed spend needs every request completed this year, with its price.
-      const [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox] = await Promise.all([
+      const [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox, approvals] = await Promise.all([
         listWorkOrders({ open_only: true, skip_staff_notes: true }).then(
           (rows) => rows,
           () => null,
@@ -407,6 +414,12 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
           (rows) => rows,
           () => null,
         ),
+        FEATURES.maintenanceV2
+          ? workflowApi.listMyPendingApprovals().then(
+              (rows) => rows,
+              () => null,
+            )
+          : Promise.resolve(null),
       ]);
       if (cancelled) return;
       setBundle({
@@ -420,11 +433,14 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
         documents,
         pending,
         marketed: null,
+        approvals,
       });
       // "Updated" means the numbers on screen are fresh. Only stamp a load in
       // which every read succeeded; after a partial failure the last full
       // load's time stays (or nothing shows), and each card says what failed.
-      const reads = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox];
+      // The v2 approvals read only runs with the v2 switch on.
+      const reads: unknown[] = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox];
+      if (FEATURES.maintenanceV2) reads.push(approvals);
       if (reads.every((read) => read != null)) {
         setUpdatedAt(Date.now());
       }
@@ -513,6 +529,7 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
       marketed: bundle.marketed,
       inbox: bundle.inbox,
       userId: bundle.userId,
+      approvals: bundle.approvals,
     });
     body = (
       <ReadyHome
@@ -1411,9 +1428,26 @@ function rankAttention(input: {
   units: Unit[] | null;
   documents: PropertyDocument[] | null;
   marketed: Map<number, boolean> | null;
+  approvals?: PendingApprovalRow[] | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   const today = toIsoDate(input.now);
+
+  // v2: a price waiting for the owner's approval ranks just under an emergency.
+  for (const approval of input.approvals ?? []) {
+    const row = landlordApprovalRow(approval, input.now);
+    if (row.expired) continue;
+    items.push({
+      kind: "link",
+      id: `approval-${approval.approval_id}`,
+      score: 2000,
+      tone: "warning",
+      icon: "wrench",
+      title: `${row.kindLabel === "Emergency" ? "Review emergency work" : "Approve repair price"} · ${row.title}`,
+      context: [row.context, row.price, row.deadline].filter(Boolean).join(" · "),
+      href: `/maintenance/${approval.request_id}`,
+    });
+  }
 
   for (const charge of input.charges ?? []) {
     if (charge.status === "paid" || charge.status === "waived") continue;

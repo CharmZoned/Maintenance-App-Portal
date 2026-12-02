@@ -108,6 +108,35 @@ export function sectionsForRole(role: RequestViewerRole): RequestSectionVisibili
 }
 
 /**
+ * Visibility for one request. On a maintenance workflow v2 request (the
+ * server's `get_request_workflow` says `workflow_version: 2`) the v2 cards own
+ * the state changes, so the legacy controls they replace are hidden:
+ * - admin: "Change status" (the free jump), "Assign and schedule", the Cost
+ *   value and its dialog (legacy prices are not projected for v2 rows);
+ *   Reopen on the completed strip (v2 reopen is in the admin card).
+ * - worker: the whole legacy actions card (Start / Hold / Complete, Accept /
+ *   Release) and the legacy Cost value: the offer / job card replaces them.
+ * Comments, photos, the timeline, Edit details, Delete (refused server-side
+ * for v2) and the tenant fix check stay. A v1 request gets exactly
+ * `sectionsForRole(role)`.
+ */
+export function sectionsForRequest(
+  role: RequestViewerRole,
+  opts: { v2?: boolean } = {},
+): RequestSectionVisibility {
+  const base = VISIBILITY[role];
+  if (!opts.v2) return base;
+  switch (role) {
+    case "admin":
+      return { ...base, changeStatus: false, cost: null };
+    case "maintenance":
+      return { ...base, actionsPanel: false, workerStatusActions: false, cost: null };
+    default:
+      return base;
+  }
+}
+
+/**
  * Viewer role from the app flags (useApp()). The app exposes isAdmin / isTenant /
  * isLandlord and canEditWorkOrders. Only a non-admin who may edit work orders
  * is the worker; anyone else (role not known, or no edit right) gets the
