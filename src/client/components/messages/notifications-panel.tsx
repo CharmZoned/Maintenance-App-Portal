@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { LandlordScopeHeading } from "@/components/landlord";
-import { EmptyState, ErrorRetry } from "@/components/patterns";
+import { EmptyState, ErrorRetry, SkeletonRow } from "@/components/patterns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { NotificationItem } from "./notification-item";
@@ -21,6 +21,8 @@ type Props = {
   chrome?: "default" | "landlord";
   /** Last refresh failed. Empty + failed must not read as "all caught up". */
   loadFailed?: boolean;
+  /** First load in progress. Empty + loading must not read as "all caught up". */
+  loading?: boolean;
   onRetry?: () => void;
 };
 
@@ -66,6 +68,7 @@ export function NotificationsPanel({
   variant = "panel",
   chrome = "default",
   loadFailed = false,
+  loading = false,
   onRetry,
 }: Props) {
   const unread = items.some((i) => i.unread);
@@ -205,6 +208,13 @@ export function NotificationsPanel({
             <div className="min-h-0 flex-1 px-6 pt-6">
               <ErrorRetry onRetry={onRetry} />
             </div>
+          ) : loading && items.length === 0 ? (
+            <div className="min-h-0 flex-1 px-6 pt-6" aria-busy="true" aria-live="polite">
+              <span className="sr-only">Loading notifications</span>
+              <SkeletonRow />
+              <SkeletonRow />
+              <SkeletonRow />
+            </div>
           ) : items.length === 0 ? (
             <>
               <div className="flex min-h-0 flex-1 flex-col px-6">
@@ -230,6 +240,11 @@ export function NotificationsPanel({
             </>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+              {loadFailed ? (
+                <p className="pt-4 text-xs text-muted-foreground" role="status">
+                  Couldn’t refresh. Showing the last loaded alerts.
+                </p>
+              ) : null}
               {groups.map((group) => (
                 <section key={group.day} className="mt-6">
                   <LandlordScopeHeading
@@ -261,24 +276,38 @@ export function NotificationsPanel({
       {items.length === 0 ? (
         loadFailed ? (
           <ErrorRetry onRetry={onRetry} />
+        ) : loading ? (
+          <div aria-busy="true" aria-live="polite">
+            <span className="sr-only">Loading notifications</span>
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+          </div>
         ) : (
           <EmptyState message="You're all caught up. Alerts for request updates will land here." />
         )
       ) : (
-        items.map((item) => (
-          <NotificationItem
-            key={item.id}
-            item={item}
-            onClick={onSelect ? () => selectItem(item) : undefined}
-          />
-        ))
+        <>
+          {loadFailed ? (
+            <p className="px-4 py-2 text-xs text-muted-foreground" role="status">
+              Couldn’t refresh. Showing the last loaded alerts.
+            </p>
+          ) : null}
+          {items.map((item) => (
+            <NotificationItem
+              key={item.id}
+              item={item}
+              onClick={onSelect ? () => selectItem(item) : undefined}
+            />
+          ))}
+        </>
       )}
     </div>
   );
 
   const stubNote = items.some((i) => i.stub) ? (
     <p className="lg-micro shrink-0 border-t border-border px-4 py-2 text-muted-foreground">
-      These alerts show here in the portal. Email and push alerts are coming soon.
+      These alerts show here in the portal. Email and phone alerts follow your Account settings.
     </p>
   ) : null;
 

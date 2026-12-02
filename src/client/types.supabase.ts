@@ -810,6 +810,50 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["NotificationReads"]["Insert"]>;
         Relationships: [];
       };
+      NotificationPreferences: {
+        Row: {
+          user_id: string;
+          event_type: string;
+          channel: string;
+          enabled: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          event_type: string;
+          channel: string;
+          enabled?: boolean;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["NotificationPreferences"]["Insert"]>;
+        Relationships: [];
+      };
+      NotificationActivity: {
+        Row: {
+          event_id: string;
+          recipient_user_id: string;
+          event_type: string;
+          created_at: string;
+          request_id: number | null;
+          history_id: number | null;
+          in_app_key: string;
+          href: string;
+          presentation: string;
+        };
+        Insert: {
+          event_id: string;
+          recipient_user_id: string;
+          event_type: string;
+          created_at?: string;
+          request_id?: number | null;
+          history_id?: number | null;
+          in_app_key: string;
+          href: string;
+          presentation?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["NotificationActivity"]["Insert"]>;
+        Relationships: [];
+      };
       MaintenanceRequestStaffNotes: {
         Row: {
           maintenance_request_id: number;
@@ -1277,6 +1321,130 @@ export interface Database {
           p_approve?: boolean;
         };
         Returns: Database["public"]["Tables"]["user_roles"]["Row"];
+      };
+      list_notification_preferences: {
+        Args: Record<string, never>;
+        Returns: {
+          event_type: string;
+          channel: string;
+          enabled: boolean;
+          updated_at: string | null;
+        }[];
+      };
+      set_notification_preference: {
+        Args: { p_event_type: string; p_channel: string; p_enabled: boolean };
+        Returns: Database["public"]["Tables"]["NotificationPreferences"]["Row"];
+      };
+      set_notification_preference_category: {
+        Args: { p_category: string; p_channel: string; p_enabled: boolean };
+        Returns: number;
+      };
+      register_push_subscription: {
+        Args: {
+          p_endpoint: string;
+          p_p256dh: string;
+          p_auth: string;
+          p_vapid_key_version: string;
+          p_device_label?: string | null;
+          p_user_agent?: string | null;
+        };
+        Returns: string;
+      };
+      revoke_push_subscription: {
+        Args: { p_subscription_id: string };
+        Returns: boolean;
+      };
+      revoke_push_subscription_by_endpoint: {
+        Args: { p_endpoint: string };
+        Returns: boolean;
+      };
+      list_push_devices: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          device_label: string | null;
+          user_agent: string | null;
+          vapid_key_version: string;
+          created_at: string;
+          updated_at: string;
+          revoked_at: string | null;
+        }[];
+      };
+      request_test_notification: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      notification_claim_deliveries: {
+        Args: { p_worker_id: string; p_limit?: number; p_lease_seconds?: number; p_max_attempts?: number };
+        Returns: {
+          delivery_id: string;
+          target_id: string | null;
+          event_id: string;
+          event_type: string;
+          event_version: number;
+          channel: string;
+          recipient_user_id: string;
+          recipient_email: string | null;
+          destination_path: string;
+          created_at: string;
+          attempt_count: number;
+          first_attempt_at: string | null;
+          idempotency_key: string;
+          subscription: Json | null;
+          conversation_key: string | null;
+          actor_user_id: string | null;
+        }[];
+      };
+      notification_recheck_delivery: {
+        Args: {
+          p_delivery_id: string;
+          p_target_id: string | null;
+          p_recipient_user_id: string;
+        };
+        Returns: Json;
+      };
+      notification_ack_delivery: {
+        Args: {
+          p_delivery_id: string;
+          p_target_id: string | null;
+          p_worker_id: string;
+          p_outcome: string;
+          p_provider_id?: string | null;
+          p_error?: string | null;
+          p_mode?: string | null;
+          p_attempts?: number | null;
+        };
+        Returns: undefined;
+      };
+      notification_retry_delivery: {
+        Args: {
+          p_delivery_id: string;
+          p_target_id: string | null;
+          p_next_attempt_at: string;
+          p_error: string;
+          p_retry_after_seconds?: number | null;
+          p_worker_id?: string | null;
+          p_attempts?: number | null;
+        };
+        Returns: undefined;
+      };
+      notification_recover_expired_leases: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      notification_revoke_push_subscription: {
+        Args: { p_subscription_id: string; p_reason?: string | null };
+        Returns: undefined;
+      };
+      notification_record_provider_event: {
+        Args: {
+          p_provider: string;
+          p_provider_id: string | null;
+          p_type: string;
+          p_payload?: Json;
+          p_event_id?: string | null;
+        };
+        Returns: string;
       };
       preview_maintenance_price: {
         /** Admin only (others get 42501). Lines as in src/client/lib/pricing.ts PriceLineInput. */

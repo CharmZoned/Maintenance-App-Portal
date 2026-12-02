@@ -15,8 +15,9 @@
 #   - Only keys that are essential or differ from the CLI defaults are listed; anything omitted
 #     keeps its default. Check edits with `npx supabase config validate`.
 #   - No secrets in this file.
-#   - Do NOT add [functions.*] blocks: the three Edge Functions are on hold (Stripe), and a declared
-#     function is deployed to production on the next release.
+#   - Do NOT add [functions.*] blocks for the three Stripe functions (on hold). A declared
+#     function is deployed to production on the next release. Named notification
+#     workers below are the exception from PR #136.
 #   - Do NOT add [storage.buckets.*] blocks: the four buckets are created by migrations, and a
 #     declared bucket is deployed to production as well.
 #   - Do NOT add a [remotes.production] block without the owner's approval (see above).
@@ -24,6 +25,15 @@
 # The production project this repo belongs to. The CLI uses this only as its local project name;
 # it does not link to, deploy to, or configure that project.
 project_id = "bgjkjtfgrfiszbzatriq"
+
+# Notification workers only (PR #136). Stripe functions stay undeclared / on hold.
+# verify_jwt is off because cron authenticates with NOTIFICATION_WORKER_SECRET,
+# not an end-user JWT. The public anon key is rejected by the function.
+[functions.dispatch-notifications]
+verify_jwt = false
+
+[functions.notification-provider-webhook]
+verify_jwt = false
 
 # Same Postgres major version as production, so branches run the same engine.
 [db]

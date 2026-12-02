@@ -5,87 +5,19 @@ import { Input } from "@/components/ui/input";
 import { PageShell } from "@/components/page-shell";
 import { SuccessNotice } from "@/components/patterns/success-notice";
 import { ErrorRetry } from "@/components/patterns/error-retry";
+import { NotificationPreferencesCard } from "@/components/account/notification-preferences-card";
+import { PhoneNotificationsSetup } from "@/components/account/phone-notifications-setup";
 import { getMyTrades } from "@/lib/data";
 import { displayNameFromEmail, roleLabel } from "@/lib/portal-nav";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
-import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types.supabase";
-
-type Prefs = {
-  emailRequestUpdates: boolean;
-  emailNewMessages: boolean;
-  alertNewRequests: boolean;
-  pushThisDevice: boolean;
-};
 
 const NAME_MAX = 80;
 const PHONE_MAX = 40;
 
-function prefsKey(userId: string): string {
-  return `lg-account-notification-prefs:${userId}`;
-}
-
-function defaultPrefs(): Prefs {
-  return {
-    emailRequestUpdates: true,
-    emailNewMessages: true,
-    alertNewRequests: true,
-    pushThisDevice: true,
-  };
-}
-
-function loadPrefs(userId: string): Prefs {
-  try {
-    const raw = localStorage.getItem(prefsKey(userId));
-    if (!raw) return defaultPrefs();
-    const parsed = JSON.parse(raw) as Partial<Record<keyof Prefs, unknown>>;
-    const base = defaultPrefs();
-    (Object.keys(base) as (keyof Prefs)[]).forEach((key) => {
-      if (typeof parsed[key] === "boolean") base[key] = parsed[key];
-    });
-    return base;
-  } catch {
-    return defaultPrefs();
-  }
-}
-
-function ToggleRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <span className="text-sm text-foreground">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative h-[26px] w-11 shrink-0 rounded-full transition-colors",
-          checked ? "bg-brand" : "bg-border",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-[3px] size-5 rounded-full bg-white shadow transition-transform",
-            checked ? "left-[22px]" : "left-[3px]",
-          )}
-        />
-      </button>
-    </div>
-  );
-}
-
 /**
  * Account settings (Figma N6 Account). Profile/password use Auth user_metadata
- * where possible; notification prefs are local stubs (Q7).
+ * where possible; notification prefs persist on the account (PR #136).
  */
 export function AccountPage({
   userId,
@@ -98,7 +30,6 @@ export function AccountPage({
   role: AppRole;
   onSignOut: () => void;
 }) {
-  const showStaffAlerts = role !== "tenant";
   const [name, setName] = useState(() => displayNameFromEmail(email));
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(true);
@@ -112,8 +43,6 @@ export function AccountPage({
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState<string | null>(null);
   const [pwErr, setPwErr] = useState<string | null>(null);
-
-  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(userId));
 
   // Workers see their trades read-only: the office sets them (they decide
   // which pooled jobs a worker is offered).
@@ -158,19 +87,6 @@ export function AccountPage({
   useEffect(() => {
     void loadProfile();
   }, [email]);
-
-  useEffect(() => {
-    setPrefs(loadPrefs(userId));
-  }, [userId]);
-
-  function savePrefs(next: Prefs) {
-    setPrefs(next);
-    try {
-      localStorage.setItem(prefsKey(userId), JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  }
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -357,34 +273,8 @@ export function AccountPage({
             </form>
           </div>
 
-          <section className="rounded-md border border-border bg-card p-4">
-            <h2 className="lg-section">Notifications</h2>
-            <p className="mb-2 text-xs text-muted-foreground">
-              Preferences are saved on this device only (notification backend pending).
-            </p>
-            <ToggleRow
-              label="Email · request updates"
-              checked={prefs.emailRequestUpdates}
-              onChange={(v) => savePrefs({ ...prefs, emailRequestUpdates: v })}
-            />
-            <ToggleRow
-              label="Email · new messages"
-              checked={prefs.emailNewMessages}
-              onChange={(v) => savePrefs({ ...prefs, emailNewMessages: v })}
-            />
-            {showStaffAlerts ? (
-              <ToggleRow
-                label="Alert me about new requests"
-                checked={prefs.alertNewRequests}
-                onChange={(v) => savePrefs({ ...prefs, alertNewRequests: v })}
-              />
-            ) : null}
-            <ToggleRow
-              label="Push on this device"
-              checked={prefs.pushThisDevice}
-              onChange={(v) => savePrefs({ ...prefs, pushThisDevice: v })}
-            />
-          </section>
+          <NotificationPreferencesCard userId={userId} role={role} />
+          <PhoneNotificationsSetup userId={userId} />
 
           <button
             type="button"

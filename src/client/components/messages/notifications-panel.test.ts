@@ -130,6 +130,7 @@ describe("landlord notifications panel chrome", () => {
     const html = markup({ chrome: "landlord", items: [yesterday], loadFailed: true });
     expect(html).toContain("Yesterday · 1 update");
     expect(html).toContain("A tenant has an open request · Gate.");
+    expect(html).toContain("Couldn’t refresh. Showing the last loaded alerts.");
     expect(html).not.toContain("You&#x27;re all caught up.");
     expect(html).not.toContain("Retry");
   });
@@ -195,7 +196,7 @@ describe("landlord notifications panel chrome", () => {
     const html = markup({ items: [today] });
     expect(html).toContain("Mark all read");
     expect(html).toContain(">Close<");
-    expect(html).toContain("These alerts show here in the portal. Email and push alerts are coming soon.");
+    expect(html).toContain("These alerts show here in the portal. Email and phone alerts follow your Account settings.");
     expect(html).toContain('aria-label="Dismiss notifications"');
     expect(html).not.toContain("Landlord portal");
     expect(html).not.toContain("Mark all as read");
@@ -204,6 +205,12 @@ describe("landlord notifications panel chrome", () => {
   it("does not call a failed N5 load caught up", () => {
     const html = markup({ items: [], loadFailed: true, onRetry: () => undefined });
     expect(html).toContain(">Retry<");
+    expect(html).not.toContain("You&#x27;re all caught up.");
+  });
+
+  it("does not call the first load caught up", () => {
+    const html = markup({ items: [], loading: true });
+    expect(html).toContain("Loading notifications");
     expect(html).not.toContain("You&#x27;re all caught up.");
   });
 });

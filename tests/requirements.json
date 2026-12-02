@@ -5,7 +5,7 @@
     { "id": "R3", "title": "Properties and units", "summary": "Staff create properties and units and link tenants through a lease; every property has a landlord." },
     { "id": "R4", "title": "Maintenance requests", "summary": "Tenants submit requests with a category and photos; staff work them through statuses; every change is recorded." },
     { "id": "R5", "title": "Property documents", "summary": "An admin uploads documents to a property or unit and decides who else can see each one; workers see none." },
-    { "id": "R6", "title": "Notifications", "summary": "Email and push notifications, and messaging. Deferred — nothing built yet." },
+    { "id": "R6", "title": "Notifications", "summary": "In-app bell and messaging exist. Server preferences, transactional email, and mobile Web Push are the PR #136 release; physical iPhone/Android lock-screen tests are a release gate." },
     { "id": "R7", "title": "Permissions", "summary": "Nothing is readable without logging in, and each role sees only its own slice of the data." },
     { "id": "R8", "title": "Admin web portal", "summary": "Dashboard, user management, rental applications, vendors and settings — limited to the right people." },
     { "id": "R9", "title": "Verifying Zelle payments", "summary": "A tenant-reported Zelle payment waits for the office; only an admin can confirm it, which records the payment against the rent charge." },
@@ -37,6 +37,11 @@
       "id": "WF5",
       "title": "Job completion and the tenant's fix check",
       "summary": "A worker completes a job only with their own photo whose file actually arrived, including after a reopen; the tenant then answers \"Is it fixed?\" — yes confirms it, \"Still a problem\" reopens it with a note."
+    },
+    {
+      "id": "WF6",
+      "title": "Notification classification",
+      "summary": "Maintenance writers (create, offer/withdraw, accept, release, reopen) produce the PR #136 notification actions — no pool fanout, no duplicate urgent/created mail, reopen is not a booking. Live email/push stay off until kill switches are enabled."
     }
   ]
 }

@@ -53,6 +53,7 @@ import { FoundationGalleryPage } from "./components/foundation/foundation-galler
 import { PeoplePage } from "./components/people/people-page";
 import { MessagesPage } from "./components/messages/messages-page";
 import { NotificationsHost } from "./components/messages/notifications-host";
+import { NotificationRuntime } from "./components/messages/notification-runtime";
 import { useInboxUnread } from "./components/messages/use-inbox-unread";
 import { TenantHomePage } from "./components/home/tenant-home-page";
 import { ViewerScopeProvider } from "./hooks/use-viewer-scope";
@@ -647,6 +648,7 @@ export function App() {
           navigate(to);
         }}
       />
+      <NotificationRuntime userId={auth.gate.user.id} onNavigate={navigate} />
     </main>
   );
 

@@ -231,6 +231,128 @@ describe("buildNotifications — the bell, from real events", () => {
     const items = build(tina, { statusEvents: [event(1, 5, "Closed", 30), event(2, 5, "Closed", 5)] });
     expect(items.map((i) => i.id)).toEqual(["status:2"]);
   });
+
+  it("treats Closed→Scheduled as reopened, not a new booking", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Scheduled", 2), from_status: "Closed" }],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.sentence).toBe("Your request “Kitchen tap” was reopened");
+    expect(items[0]!.href).toBe("/maintenance/5");
+  });
+
+  it("does not duplicate a reopen activity when history already has the reopen row", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Open", 2), from_status: "Closed" }],
+      activity: [
+        {
+          event_id: "evt-reopen",
+          event_type: "request.reopened",
+          occurred_at: H(2),
+          request_id: 5,
+          conversation_key: null,
+          headline: "Kitchen tap",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual(["status:9"]);
+    expect(items[0]!.sentence).toContain("reopened");
+  });
+
+  it("adds intake activity for admins and never sends that event to owners", () => {
+    const activity = [
+      {
+        event_id: "evt-create" as const,
+        event_type: "request.created" as const,
+        occurred_at: H(1),
+        request_id: 5,
+        conversation_key: null,
+        headline: "Kitchen tap",
+      },
+    ];
+    const items = build(admin, { activity });
+    expect(items.map((i) => i.id)).toEqual(["event:evt-create"]);
+    expect(items[0]!.sentence).toBe("New request “Kitchen tap”");
+    expect(build(lena, { activity }).map((i) => i.id)).toEqual([]);
+  });
+
+  it("does not use a stored headline when the reader can no longer see the request", () => {
+    const items = build(tina, {
+      requests: [],
+      activity: [
+        {
+          event_id: "evt-gone",
+          event_type: "request.assigned",
+          occurred_at: H(1),
+          request_id: 99,
+          conversation_key: null,
+          headline: "Secret tenant leak at 12 Oak St",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual([]);
+    expect(items.map((i) => i.sentence).join(" ")).not.toContain("Oak");
+  });
+});
+
+describe("buildNotifications — PR #136 classification", () => {
+  it("treats Closed→Open as reopened, not a dropped no-op", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Open", 1), from_status: "Closed" }],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.sentence).toBe("Your request “Kitchen tap” was reopened");
+  });
+
+  it("does not present Closed→Scheduled as a new booking", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(10, 5, "Scheduled", 1), from_status: "Closed" }],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.id).toBe("status:10");
+    expect(items[0]!.sentence).toMatch(/reopened/i);
+    expect(items[0]!.sentence).not.toMatch(/is booked/);
+  });
+
+  it("drops Open→Open offer/withdraw history rows from the status feed", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(11, 5, "Open", 1), from_status: "Open" }],
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("does not emit a second owner item from the Created history row", () => {
+    const burst = request({ id: 11, title: "Burst pipe", priority: "Urgent", created_at: H(2) });
+    const items = build(lena, {
+      urgent: [burst],
+      statusEvents: [{ ...event(1, 11, "Open", 2), from_status: null }],
+      requests: [burst],
+    });
+    expect(items.map((i) => i.id)).toEqual(["urgent:11"]);
+  });
+
+  it("does not mix status: keys with event: keys for the same history row", () => {
+    const items = build(tina, { statusEvents: [event(1, 5, "Closed", 2)] });
+    expect(items.map((i) => i.id)).toEqual(["status:1"]);
+    expect(items.every((i) => !i.id.startsWith("event:"))).toBe(true);
+  });
+
+  it("does not duplicate a booked visit when activity also records visit.scheduled", () => {
+    const items = build(tina, {
+      statusEvents: [event(1, 5, "Scheduled", 2)],
+      activity: [
+        {
+          event_id: "evt-visit",
+          event_type: "visit.scheduled",
+          occurred_at: H(2),
+          request_id: 5,
+          conversation_key: null,
+          headline: "Kitchen tap",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual(["status:1"]);
+  });
 });
 
 describe("conversationsToMarkRead — Mark all read clears the inbox too", () => {

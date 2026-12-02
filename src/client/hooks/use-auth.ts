@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { cleanupPushOnLogout } from "../lib/push-subscriptions";
+import { invalidateNotificationViewer } from "../lib/notifications";
+import { stopInboxRealtime } from "../lib/inbox-realtime";
 import type { AccountStatus, AppRole } from "../types.supabase";
 import { isRecoveryLinkHash, plainAuthError } from "../components/auth/auth-errors";
 
@@ -179,6 +182,13 @@ export function useAuth() {
 
   const logout = useCallback(async () => {
     setAuthError(null);
+    try {
+      await cleanupPushOnLogout();
+    } catch {
+      /* still sign out — revoke is retried on the next session */
+    }
+    invalidateNotificationViewer();
+    stopInboxRealtime();
     await supabase.auth.signOut();
   }, []);
 
