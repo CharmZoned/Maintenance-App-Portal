@@ -4,6 +4,7 @@
  * Only these ids survive sign-in redirects (see `allowlistedSearch`), and a
  * section that does not belong to the viewer's role falls back to the default.
  */
+import { FEATURES, type FeatureFlags } from "./feature-flags";
 import type { AppRole } from "../types.supabase";
 
 export const ACCOUNT_SECTIONS = [
@@ -32,10 +33,23 @@ export function isAccountSection(value: string | null | undefined): value is Acc
   return value != null && (ACCOUNT_SECTIONS as readonly string[]).includes(value);
 }
 
-/** The sections a role sees, in rail / entry-list order. */
-export function accountSectionsForRole(role: AppRole): AccountSection[] {
+/**
+ * The sections a role sees, in rail / entry-list order. Maintenance gets
+ * Work profile only with VITE_FEATURE_STAFF_WORK_PROFILE on: it reads
+ * `Staff.services`, which production lacks until the staff schema release.
+ */
+export function accountSectionsForRole(
+  role: AppRole,
+  flags: Pick<FeatureFlags, "staffWorkProfile"> = FEATURES,
+): AccountSection[] {
   const roleSection: AccountSection[] =
-    role === "tenant" ? ["home"] : role === "landlord" ? ["properties"] : role === "maintenance" ? ["work"] : [];
+    role === "tenant"
+      ? ["home"]
+      : role === "landlord"
+        ? ["properties"]
+        : role === "maintenance" && flags.staffWorkProfile
+          ? ["work"]
+          : [];
   return ["profile", ...roleSection, "notifications", "security", "help"];
 }
 
@@ -43,10 +57,14 @@ export function accountSectionsForRole(role: AppRole): AccountSection[] {
  * The section named in `search` when the role has it, otherwise null (the
  * mobile entry list, or the default section on desktop).
  */
-export function accountSectionFromSearch(search: string, role: AppRole): AccountSection | null {
+export function accountSectionFromSearch(
+  search: string,
+  role: AppRole,
+  flags: Pick<FeatureFlags, "staffWorkProfile"> = FEATURES,
+): AccountSection | null {
   const raw = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("section");
   if (!isAccountSection(raw)) return null;
-  return accountSectionsForRole(role).includes(raw) ? raw : null;
+  return accountSectionsForRole(role, flags).includes(raw) ? raw : null;
 }
 
 export function accountSectionSearch(section: AccountSection): string {

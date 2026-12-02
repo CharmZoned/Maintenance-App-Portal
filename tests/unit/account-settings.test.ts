@@ -32,8 +32,25 @@ describe("account sections", () => {
   test("each role gets the shared sections plus its own", () => {
     expect(accountSectionsForRole("tenant")).toEqual(["profile", "home", "notifications", "security", "help"]);
     expect(accountSectionsForRole("landlord")).toEqual(["profile", "properties", "notifications", "security", "help"]);
-    expect(accountSectionsForRole("maintenance")).toEqual(["profile", "work", "notifications", "security", "help"]);
+    expect(accountSectionsForRole("maintenance", { staffWorkProfile: true })).toEqual([
+      "profile",
+      "work",
+      "notifications",
+      "security",
+      "help",
+    ]);
     expect(accountSectionsForRole("admin")).toEqual(["profile", "notifications", "security", "help"]);
+  });
+
+  test("maintenance Work profile waits for the staff schema flag", () => {
+    expect(accountSectionsForRole("maintenance", { staffWorkProfile: false })).toEqual([
+      "profile",
+      "notifications",
+      "security",
+      "help",
+    ]);
+    expect(accountSectionFromSearch("?section=work", "maintenance", { staffWorkProfile: false })).toBeNull();
+    expect(accountSectionFromSearch("?section=work", "maintenance", { staffWorkProfile: true })).toBe("work");
   });
 
   test("a section from another role or an unknown id falls back to the default", () => {
