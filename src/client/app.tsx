@@ -464,6 +464,8 @@ export function App() {
                 userId={auth.gate.user.id}
                 email={auth.gate.user.email ?? ""}
                 role={auth.gate.role.role}
+                search={search}
+                navigate={navigate}
                 onSignOut={() => void auth.logout()}
               />
             )}
@@ -516,6 +518,8 @@ export function App() {
                 userId={auth.gate.user.id}
                 email={auth.gate.user.email ?? ""}
                 role={auth.gate.role.role}
+                search={search}
+                navigate={navigate}
                 onSignOut={() => void auth.logout()}
               />
             )}
@@ -548,6 +552,8 @@ export function App() {
                 userId={auth.gate.user.id}
                 email={auth.gate.user.email ?? ""}
                 role={auth.gate.role.role}
+                search={search}
+                navigate={navigate}
                 onSignOut={() => void auth.logout()}
               />
             )}
@@ -580,6 +586,8 @@ export function App() {
                 userId={auth.gate.user.id}
                 email={auth.gate.user.email ?? ""}
                 role={auth.gate.role.role}
+                search={search}
+                navigate={navigate}
                 onSignOut={() => void auth.logout()}
               />
             )}
@@ -626,11 +634,11 @@ export function App() {
               ))}
             {route.name === "settings" &&
               (isAdmin ? (
-                <SettingsPage />
+                <SettingsPage navigate={navigate} />
               ) : (
                 <Placeholder
                   title="Admins only"
-                  message="Rent policy and portal settings are restricted to admins."
+                  message="Office settings are restricted to admins."
                 />
               ))}
             {(route.name === "not-found" || route.name === "report-issue") && (

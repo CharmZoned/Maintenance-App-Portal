@@ -37,7 +37,7 @@ export const PORTAL_BRAND = "Landlord Gopher";
  * by direct URL for staff — they are not listed here.
  *
  * `isAdmin` only matters for the staff shell: destinations that are restricted
- * to admins (Settings) are left out when it is false. It defaults to true.
+ * to admins (Office settings) are left out when it is false. It defaults to true.
  */
 export function navItemsForAudience(
   audience: PortalAudience,
@@ -100,7 +100,7 @@ export function navItemsForAudience(
         },
         { id: "documents", label: "Documents", href: "/documents", icon: "file" },
         { id: "listings", label: "Website listings", href: "/listings", icon: "globe" },
-        { id: "settings", label: "Settings", href: "/settings", icon: "settings", adminOnly: true },
+        { id: "settings", label: "Office settings", href: "/settings", icon: "settings", adminOnly: true },
       ];
       return items
         .filter((item) => isAdmin || !item.adminOnly)

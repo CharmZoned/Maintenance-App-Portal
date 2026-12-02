@@ -16,7 +16,7 @@ import {
   listChargesForTenantLeases,
 } from "@/lib/data";
 import { isOpenRequest, unitPropertyLabel, toRequestStatus, requestNextStep } from "@/lib/request-status";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { useSupportContact } from "@/hooks/use-support-contact";
 import { cn, formatDate, formatMoney, toIsoDate } from "@/lib/utils";
 import type { RentCharge, TenantHomeContext, WorkOrder } from "@/types";
 import illustrativePhoto from "@/assets/tenant-home-illustrative.jpg";
@@ -313,7 +313,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
   docCount: number; updatedAt: number | null; unreadMessages: number | undefined;
   messagesSummary: string; documentsSummary: string; onRequest: () => void; navigate: (href: string) => void;
 }) {
-  const officePhone = SUPPORT_CONTACT.officePhone;
+  const officePhone = useSupportContact().officePhone;
   const summary = rent ?? RENT_UNAVAILABLE;
   const active = [...orders].filter(isOpenRequest).sort((a, b) => {
     const priority = { urgent: 4, high: 3, normal: 2, low: 1 };

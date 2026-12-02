@@ -68,7 +68,7 @@ export function AccountMenu({
             className="rounded-none px-3 py-2.5 text-sm"
             onSelect={() => onAccount()}
           >
-            Account
+            Account settings
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem

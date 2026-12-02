@@ -210,7 +210,7 @@ function SignedInFooter({
             className="min-h-11 rounded-none px-3 text-sm"
             onSelect={() => onAccount()}
           >
-            Account
+            Account settings
           </DropdownMenuItem>
         ) : null}
         {onSignOut ? (

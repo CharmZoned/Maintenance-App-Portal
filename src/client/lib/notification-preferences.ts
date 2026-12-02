@@ -6,7 +6,7 @@ import {
 } from "./notification-backend";
 import {
   ACCOUNT_PREF_CHANNELS,
-  CATEGORY_COPY,
+  categoryCopy,
   categoriesForRole,
   eventTypesForCategory,
   isMissingBackend,
@@ -81,8 +81,8 @@ export function categoriesFromRows(
 ): CategoryPrefState[] {
   return categoriesForRole(role).map((category) => ({
     category,
-    title: CATEGORY_COPY[category].title,
-    hint: CATEGORY_COPY[category].hint,
+    title: categoryCopy(category, role).title,
+    hint: categoryCopy(category, role).hint,
     email: categoryEnabled(rows, category, "email", role),
     push: categoryEnabled(rows, category, "push", role),
   }));

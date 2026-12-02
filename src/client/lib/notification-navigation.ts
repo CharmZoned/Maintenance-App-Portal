@@ -3,6 +3,7 @@
  * only open these relative routes. Keep the regexes here in sync with public/sw.js.
  */
 import { parseRoute, splitLocation } from "../hooks/use-router";
+import { isAccountSection } from "./account-sections";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const THREAD = /^(wo:\d+|office:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -41,6 +42,11 @@ export function allowlistedSearch(pathname: string, search: string): string {
       if (!allowedMessagesValue(key, value)) continue;
       kept.set(key, value);
     }
+  }
+  if (route.name === "account") {
+    // Account settings deep links: only a known section id (role checks happen on the page).
+    const section = params.get("section");
+    if (isAccountSection(section)) kept.set("section", section);
   }
   const qs = kept.toString();
   return qs ? `?${qs}` : "";
