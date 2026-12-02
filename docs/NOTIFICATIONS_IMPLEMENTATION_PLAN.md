@@ -51,13 +51,13 @@ Proposed recipient contract, to freeze before parallel implementation:
 
 | Event | Eligible recipients | Rules |
 |---|---|---|
-| New maintenance request | Approved office admins opted into intake | Do not broadcast to all Staff rows |
+| New maintenance request (`request.created`) | Only approved office admins opted into intake | Intake email/push never include owners; owner delivery for High/Urgent creation belongs exclusively to the urgent/high row below. Do not broadcast to all Staff rows. |
 | Assignment | Newly assigned approved, active worker | Recheck assignment before sending; exclude the actor |
 | Scheduled/rescheduled visit | Reporting tenant, assigned worker, authorized submitting/owning landlord | A confirmed assigned visit, not a pool offer; start or arrival-window end changes count; property ownership covers common-area requests |
 | Work started/completed | Reporting tenant, assigned worker, authorized owner, office as applicable | Classify only after excluding release/reopen actions; exclude the actor and redundant office-to-office alerts |
 | Request reopened | Office admins, current assigned worker, authorized owner, and reporting tenant unless they are the actor | Closed→Open and Closed→Scheduled are reopen events even with unchanged dates; never describe them as a new booking |
 | Worker releases job | Only office admins opted into request updates | Includes Open→Open release; suppress the accompanying internal-comment notice; the released worker must not retain request details |
-| Urgent/high request | Authorized property owner, as current bell does | Preserve existing behavior; email and push follow independent preferences |
+| Urgent/high request | Authorized property owner, as current bell does | The owner's only notification route for that High/Urgent INSERT: one existing `urgent:<requestId>` bell item, at most one email delivery, and one push delivery with at most one target per opted-in device. Respect independent channel preferences; never also send the owner `request.created`. |
 | Office message | Thread user for an office reply; opted-in office admins for an incoming message | Exclude author; suppress delayed mail if conversation already read |
 | Request message | Authorized participants of that exact conversation/visibility | Never send internal-only content to tenant/landlord; exclude author |
 
@@ -71,7 +71,7 @@ Status history is an audit trail, not a one-row/one-alert feed. Classify the com
 
 | Writer / committed change | Notification classification | Suppression and presentation |
 |---|---|---|
-| Request INSERT; `private.log_maintenance_status_change` also writes `from_status = NULL`, note `Created` | One `request.created` action; intake admins and, for High/Urgent, the authorized owner | The `Created` history row is not a second status event. Preserve the existing owner's urgent bell representation without a duplicate activity item. |
+| Request INSERT; `private.log_maintenance_status_change` also writes `from_status = NULL`, note `Created` | One creation action identity. `request.created` intake delivery goes only to opted-in office admins. For High/Urgent, the urgent/high row is the exclusive owner delivery for that same INSERT, not a second action beside `request.created`. | The `Created` history row is not a second status event. Preserve `urgent:<requestId>` as the owner's only bell item, with email/push attached to that urgent route only; no owner intake delivery or duplicate activity item. |
 | `offer_maintenance_request`: writes `scheduled_for` / `scheduled_end_at` on an unassigned Open request and inserts Open→Open `Offered to workers` | No outbound notification in this release; pool fanout remains deferred | Neither the proposed date nor the history row means a booked/rescheduled visit. |
 | `withdraw_maintenance_offer`: inserts Open→Open `Offer withdrawn` | No outbound notification in this release | Do not treat this audit row as a status change, release, or cancellation notice. |
 | `accept_maintenance_request`: assigns the accepting worker and changes Open→Scheduled, usually without changing the offered date | One `visit.scheduled` action carrying assignment information | Represent the assignment plus one booked-visit item, not separate competing booking/date alerts. Apply actor exclusion, so the self-accepting worker is not emailed/pushed about their own action. |
@@ -85,6 +85,8 @@ Status history is an audit trail, not a one-row/one-alert feed. Classify the com
 Implement explicit action identity and kind in the authorized write paths through an additive migration. For release/reopen, establish that context **before** the companion comment INSERT; today `lg.mr_flow` is set only after that INSERT, so a comment trigger cannot use it to suppress the notice at insertion time. Correlate the action's request, history, and companion comment rows transactionally; do not infer actions by parsing free-text comments, or group unrelated actions solely by transaction/time. Existing note/flow values help explain the current writers but are not an authorization mechanism.
 
 Use a unique event identity per business action, with assignment/visit facts combined where the table calls for one action. A real user-authored message remains independently notifiable even when it is near a status change. Apply suppression before fanout so filtered companion comments cannot leak as delayed email/push later. Bell history classification must likewise override Closed→Scheduled as reopened and avoid presenting it as both a reopen activity and a booking.
+
+For creation, persist one source action/event identity for the INSERT and select disjoint recipient routes: intake for admins, urgent/high for the authorized owner. The urgent owner route is a recipient-specific presentation/preference rule for that event, not another event producer. Enforce the existing `(event_id, recipient_user_id, channel)` uniqueness across both routes and keep retry identity stable. If the owner opts out of urgent email or push, suppress that channel; never fall back to intake delivery. Low/Normal creation has no owner alert under this contract. Independent devices may each receive the single push event through their unique subscription target; that is not duplicate delivery to one device.
 
 ## 3. Architecture and shared contracts
 
@@ -201,7 +203,10 @@ Maintenance classification regression cases are required across bell items and e
 
 | Fixture / action | Required result |
 |---|---|
-| Create request plus trigger-generated `Created` history | One intake action; no duplicate status delivery; High/Urgent owner bell still has one urgent item |
+| Create High/Urgent request plus trigger-generated `Created` history, with intake admins and an owner enabled | One creation identity; intake deliveries only to eligible admins; owner receives exactly one `urgent:<requestId>` bell item, one email delivery record, and one push delivery record with one target per active opted-in device. No owner `request.created` delivery, second urgent event, or duplicate status item. |
+| Retry that High/Urgent creation fanout or delivery | Reuse the same source event, recipient/channel delivery, and subscription target identities; no extra owner email record or duplicate target for the same device |
+| Create High/Urgent request with the owner's email or push disabled | Suppress the disabled urgent channel, preserve any independently enabled channel, and never route the owner through intake as a fallback |
+| Create Low/Normal request | Intake admins only; no owner bell/email/push creation alert |
 | Offer a dated/windowed Open job, then change the proposal or withdraw it | No scheduled/rescheduled or pool alerts in this release |
 | Accept that job with unchanged offered dates | One booked-visit action carrying assignment information; no duplicate date/assignment delivery and no self-alert to the accepting worker |
 | Admin assigns and books a visit in one action | One combined item per eligible recipient/channel; no former-worker delivery |
