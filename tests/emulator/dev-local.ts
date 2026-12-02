@@ -6,11 +6,14 @@
 import { spawn } from "node:child_process";
 import { DEV_APP_PORT, DEV_EMULATOR_PORT } from "../support/ports";
 import { ANON_KEY } from "./jwt";
+import { seedListingFixtures } from "./listing-fixtures";
 import { PASSWORD, PERSONAS } from "./seed";
 import { startEmulator } from "./server";
 
 const emulator = await startEmulator({ port: DEV_EMULATOR_PORT });
-await emulator.reset({ seed: true, demo: true });
+const world = await emulator.reset({ seed: true, demo: true });
+// Homes an admin can list from Website listings (the demo units are test data, which is never listed).
+if (world) await seedListingFixtures(emulator.db, world);
 
 console.log(`\nLocal backend ready (${emulator.db.migrations.length} migrations applied) at ${emulator.url}`);
 console.log(`\nDemo logins — password for all: ${PASSWORD}`);

@@ -19,6 +19,7 @@ import type {
   UserAccountRow,
 } from "@/lib/data";
 import type { InboxConversation, InboxLastMessage } from "@/lib/inbox";
+import type { UnitListingStatus } from "@/lib/listing-publishing";
 import type { Application, Landlord, Lease, Property, RentCharge, Tenant, Unit, WorkOrder } from "@/types";
 import { fixtureIntro, fixtureModel, fixtureStates } from "../preview/admin-dashboard-fixture";
 
@@ -185,6 +186,33 @@ const RAJ_CHARGE = charge({
   property_name: "Maple Court",
 });
 
+/** A row of list_unit_listing_status: not marketed, details missing. */
+function listing(unit_id: number, partial: Partial<UnitListingStatus> = {}): UnitListingStatus {
+  return {
+    unit_id,
+    source_id: `U-${unit_id}`,
+    marketed: false,
+    live: false,
+    blockers: ["Add a headline"],
+    draft_revision: null,
+    draft_created_at: null,
+    draft_blockers: ["Add a headline"],
+    published_revision: null,
+    last_event_type: null,
+    last_event_at: null,
+    last_event_reason: null,
+    published_cover_path: null,
+    draft_cover_bucket: null,
+    draft_cover_path: null,
+    ...partial,
+  };
+}
+
+/** A unit in the public feed. */
+function live(unit_id: number): UnitListingStatus {
+  return listing(unit_id, { marketed: true, live: true, blockers: [], draft_blockers: [], published_revision: 1, last_event_type: "published" });
+}
+
 function sampleWorld(): AdminDashboardSources {
   const properties = [
     property(1, "Maple Court", 1),
@@ -319,7 +347,7 @@ function sampleWorld(): AdminDashboardSources {
     ],
     tenants: [tenant(1, "Tina", "Renter", "1A"), tenant(2, "Raj", "Patel", "1B"), tenant(3, "Una", "Stay", "2")],
     applications,
-    marketing: [11, 12, 31, 32, 34, 41].map((unit_id) => ({ unit_id, marketed: true })).concat([{ unit_id: 21, marketed: false }]),
+    marketing: [11, 12, 31, 32, 34, 41].map(live).concat([listing(21)]),
     paymentsAwaitingVerification,
     statusEvents: [
       { id: 1, maintenance_request_id: 998, from_status: "open", to_status: "in_progress", changed_by_user_id: "u-lee", changed_by_role: "maintenance", note: null, created_at: at(2026, 11, 16, 9, 15) },
@@ -433,11 +461,11 @@ describe("KPI tiles", () => {
     expect(tile("homes-live")).toMatchObject({ value: "6", detail: "1 vacant not listed", href: "/listings" });
   });
 
-  test("homes live counts only flags that match a known unit, the same rule as the Website listings page", () => {
+  test("homes live counts only status rows that match a known unit, the same rule as the Website listings page", () => {
     const sources = world();
-    sources.marketing = [...sources.marketing!, { unit_id: 999, marketed: true }];
-    const live = buildAdminDashboardModel(sources, NOW).kpis.find((k) => k.id === "homes-live")!;
-    expect(live.value).toBe("6");
+    sources.marketing = [...sources.marketing!, live(999)];
+    const tile = buildAdminDashboardModel(sources, NOW).kpis.find((k) => k.id === "homes-live")!;
+    expect(tile.value).toBe("6");
   });
 
   test("a failed secondary source shows a dash on its own tile only", () => {
@@ -508,7 +536,7 @@ describe("needs your attention", () => {
       title: "Birch House Unit 1 is vacant and not listed",
       context: "Lena Owner, landlord · Ready for move-in",
       href: "/properties/2",
-      // Listings can't be published from the portal, so the action opens the property.
+      // As in the design, the action opens the property (its unit links to the listing editor).
       actionLabel: "Open property",
     });
     expect(vacant.actionHref).toBeUndefined();
@@ -554,20 +582,36 @@ describe("needs your attention", () => {
     expect(leases[0].title).toBe("Lease ended 6 days ago · Unit 1");
   });
 
-  test("vacant homes that are listed, not ready, or already leased are left out", () => {
+  test("vacant homes that are listed, can't be listed, or aren't ready are left out; a lease on file does not hide one", () => {
     const sources = world();
     sources.units = [
       ...sources.units,
       unit(51, 4, "3", { status: "vacant" }), // listed below
       unit(52, 4, "4", { status: "vacant", readiness_status: "rehab_in_progress" }),
       unit(53, 4, "5", { status: "vacant" }), // upcoming lease below
+      unit(54, 4, "6", { status: "vacant", readiness_status: "turnover_needed" }),
     ];
-    sources.marketing = [...sources.marketing!, { unit_id: 51, marketed: true }];
+    sources.marketing = [
+      ...sources.marketing!,
+      live(51),
+      listing(52, { blockers: ["Homes in rehab cannot be listed", "Add a headline"] }),
+      listing(53),
+      listing(54),
+    ];
     sources.leases = [...sources.leases!, lease({ id: 9, unit_id: 53, start_date: "2026-12-01", end_date: "2027-11-30", status: "upcoming" })];
     const model = buildAdminDashboardModel(sources, NOW);
-    expect(model.attention.items.filter((i) => i.id.startsWith("vacant-")).map((i) => i.id)).toEqual(["vacant-21"]);
-    // The not-ready home is still counted as vacant and unlisted on the listings card.
-    expect(model.listings.headline).toBe("7 live · 2 vacant not listed");
+    // Saved occupancy decides: unit 53 is still marked Vacant, so it is still to list.
+    expect(model.attention.items.filter((i) => i.id.startsWith("vacant-")).map((i) => i.id)).toEqual(["vacant-21", "vacant-53"]);
+    // The turnover home is counted on the listings card; the rehab home cannot be listed at all.
+    expect(model.listings.headline).toBe("7 live · 3 vacant not listed");
+  });
+
+  test("a marketed home a blocker keeps off the website is not counted as live", () => {
+    const sources = world();
+    sources.marketing = sources.marketing!.map((row) =>
+      row.unit_id === 41 ? { ...row, live: false, blockers: ["Mark the home vacant to list it"] } : row,
+    );
+    expect(buildAdminDashboardModel(sources, NOW).kpis.find((k) => k.id === "homes-live")!.value).toBe("5");
   });
 
   test("overdue follow-ups are listed; ones more than a week out are not", () => {
@@ -1069,7 +1113,7 @@ describe("listings and portfolio", () => {
 
   test("listings: nothing left to list", () => {
     const sources = world();
-    sources.marketing = [...sources.marketing!.filter((m) => m.unit_id !== 21), { unit_id: 21, marketed: true }];
+    sources.marketing = [...sources.marketing!.filter((m) => m.unit_id !== 21), live(21)];
     expect(buildAdminDashboardModel(sources, NOW).listings).toMatchObject({
       summaryLine: "",
       headline: "7 live · 0 not listed",
@@ -1077,7 +1121,7 @@ describe("listings and portfolio", () => {
     });
   });
 
-  test("listings: unavailable when the marketing flags did not load", () => {
+  test("listings: unavailable when the listing status did not load", () => {
     const degraded = buildAdminDashboardModel(world({ marketing: null }), NOW);
     expect(degraded.listings.headline).toBe("Website listings aren’t available right now.");
     // The home is still known to be vacant, just not whether it is listed.

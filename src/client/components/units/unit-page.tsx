@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, DoorOpen, MapPin, Plus } from "lucide-react";
+import { ArrowLeft, DoorOpen, Globe, MapPin, Plus } from "lucide-react";
 import { useApp } from "@/context";
 import { cn, colorClasses } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,8 @@ function initials(name: string): string {
  * Unit facts, the current tenant's name (never their contact details), open
  * and completed requests, the unit's documents, and "New request for this
  * unit". Landlords go to "Report an issue" with this unit chosen; admins use
- * the work-order dialog. Other staff read only.
+ * the work-order dialog and open the unit's website listing editor. Other
+ * staff read only.
  */
 export function UnitPage({
   propertyId,
@@ -225,6 +226,21 @@ export function UnitPage({
             ) : null}
           </div>
         </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        {app.isAdmin ? (
+          <Button asChild variant="outline" size="touch" className="w-full sm:w-auto">
+            <a
+              href={`/listings/${unitId}`}
+              onClick={(e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                navigate(`/listings/${unitId}`);
+              }}
+            >
+              <Globe className="h-4 w-4" aria-hidden /> Website listing
+            </a>
+          </Button>
+        ) : null}
         {canFileForUnit ? (
           <Button
             variant="brand"
@@ -239,6 +255,7 @@ export function UnitPage({
             <Plus className="h-4 w-4" aria-hidden /> New request for this unit
           </Button>
         ) : null}
+        </div>
       </header>
 
       <section aria-label="Unit facts" className="grid grid-cols-2 gap-4 md:grid-cols-4">

@@ -67,7 +67,7 @@ export async function loadAdminDashboardSources(input: {
     soft(data.listStaff()),
     soft(data.listTenants()),
     soft(data.listApplications("all")),
-    soft(data.listUnitMarketingFlags()),
+    soft(data.listUnitListingStatus()),
     soft(data.listPaymentsAwaitingVerification()),
     soft(data.listRecentMaintenanceStatusEvents()),
     soft(data.listRecentMaintenanceComments()),

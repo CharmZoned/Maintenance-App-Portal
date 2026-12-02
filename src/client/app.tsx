@@ -28,6 +28,7 @@ import { CalendarPage } from "./components/calendar/calendar-page";
 import { TenantDocumentsPage } from "./components/documents/tenant-documents-page";
 import { LandlordDocumentsPage } from "./components/documents/landlord-documents-page";
 import { AdminDocumentsPage } from "./components/documents/admin-documents-page";
+import { ListingEditorPage } from "./components/listings/listing-editor-page";
 import { ListingsPage } from "./components/listings/listings-page";
 import { SettingsPage } from "./components/settings/settings-page";
 import { LandlordsPage } from "./components/landlords/landlords-page";
@@ -96,7 +97,7 @@ function activeFor(route: Route, staffShell: boolean): string {
   // calendar now lives on the dashboard. (Other shells have no such nav ids;
   // the technician shell lists Calendar itself.)
   if (route.name === "leases") return "rent";
-  if (route.name === "applications") return "listings";
+  if (route.name === "applications" || route.name === "listing") return "listings";
   if (route.name === "calendar") return staffShell ? "dashboard" : "calendar";
   if (route.name === "account") return "account";
   // Payments are Home CTAs in Figma — keep Home nav highlight.
@@ -580,7 +581,18 @@ export function App() {
               <MessagesPage search={search} navigate={navigate} replace={replace} />
             )}
             {route.name === "documents" && <AdminDocumentsPage navigate={navigate} />}
-            {route.name === "listings" && <ListingsPage navigate={navigate} />}
+            {route.name === "listings" &&
+              (isAdmin ? (
+                <ListingsPage navigate={navigate} />
+              ) : (
+                <Placeholder title="Admins only" message="Website listings are managed by admins." />
+              ))}
+            {route.name === "listing" &&
+              (isAdmin ? (
+                <ListingEditorPage key={route.unitId} unitId={route.unitId} navigate={navigate} />
+              ) : (
+                <Placeholder title="Admins only" message="Website listings are managed by admins." />
+              ))}
             {route.name === "account" && (
               <AccountPage
                 userId={auth.gate.user.id}

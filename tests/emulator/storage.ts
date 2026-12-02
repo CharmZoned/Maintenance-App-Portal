@@ -1,5 +1,5 @@
 /**
- * A small Supabase Storage: upload, signed URLs, download and remove.
+ * A small Supabase Storage: upload, copy, signed and public URLs, download and remove.
  *
  * Object rows go into storage.objects as the caller's role, so the project's
  * storage RLS policies decide who may upload, read and delete. File bytes are
@@ -135,6 +135,15 @@ export class StorageApi {
         return { status: 200, body: null, raw: blob };
       }
 
+      // GET /object/public/:bucket/*path → bytes, for a public bucket only
+      if (req.method === "GET" && seg[1] === "public") {
+        const [bucketId, ...rest] = seg.slice(2);
+        const bucket = await this.bucket(bucketId);
+        const blob = this.blobs.get(`${bucketId}/${rest.join("/")}`);
+        if (!bucket?.public || !blob) return fail(400, "not_found", "Object not found");
+        return { status: 200, body: null, raw: blob };
+      }
+
       // GET /object/authenticated/:bucket/*path → bytes (RLS-checked)
       if (req.method === "GET" && seg[1] === "authenticated") {
         const [bucketId, ...rest] = seg.slice(2);
@@ -144,6 +153,45 @@ export class StorageApi {
           return fail(400, "not_found", "Object not found");
         }
         return { status: 200, body: null, raw: blob };
+      }
+
+      // POST /object/copy  { bucketId, sourceKey, destinationKey, destinationBucket? }
+      // Like Supabase Storage: the caller must be able to SELECT the source and
+      // INSERT the destination; an existing destination is a 409 Duplicate.
+      if (req.method === "POST" && seg[1] === "copy" && seg.length === 2) {
+        const body = (await req.request.json().catch(() => ({}))) as {
+          bucketId?: string;
+          sourceKey?: string;
+          destinationKey?: string;
+          destinationBucket?: string;
+        };
+        const sourceBucket = body.bucketId ?? "";
+        const destBucketId = body.destinationBucket || sourceBucket;
+        const sourceKey = body.sourceKey ?? "";
+        const destKey = body.destinationKey ?? "";
+        const blob = this.blobs.get(`${sourceBucket}/${sourceKey}`);
+        if (!blob || !(await this.visible(req.role, req.claims, sourceBucket, sourceKey))) {
+          return fail(404, "not_found", "Object not found");
+        }
+        const destBucket = await this.bucket(destBucketId);
+        if (!destBucket) return fail(404, "Bucket not found", "Bucket not found");
+        if (
+          destBucket.allowed_mime_types &&
+          destBucket.allowed_mime_types.length > 0 &&
+          !destBucket.allowed_mime_types.includes(blob.contentType)
+        ) {
+          return fail(415, "invalid_mime_type", `mime type ${blob.contentType} is not supported`);
+        }
+        const meta = JSON.stringify({ size: blob.bytes.byteLength, mimetype: blob.contentType });
+        await this.db.asRole(req.role, req.claims, (tx) =>
+          tx.query(
+            `insert into storage.objects (id, bucket_id, name, owner, owner_id, metadata)
+             values ($1, $2, $3, auth.uid(), auth.uid()::text, $4::jsonb)`,
+            [randomUUID(), destBucketId, destKey, meta],
+          ),
+        );
+        this.blobs.set(`${destBucketId}/${destKey}`, blob);
+        return { status: 200, body: { Key: `${destBucketId}/${destKey}` } };
       }
 
       // DELETE /object/:bucket  { prefixes: [...] }

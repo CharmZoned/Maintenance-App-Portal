@@ -22,6 +22,8 @@ interface ImportMetaEnv {
   readonly VITE_FEATURE_STAFF_WORK_PROFILE?: string;
   /** Public VAPID application-server key for Web Push. Private key is server-only. */
   readonly VITE_VAPID_PUBLIC_KEY?: string;
+  /** Marketing site origin (no trailing slash) for "View listing". Unset hides the link. See src/client/lib/listing-publishing.ts. */
+  readonly VITE_MARKETING_SITE_URL?: string;
 }
 
 interface ImportMeta {

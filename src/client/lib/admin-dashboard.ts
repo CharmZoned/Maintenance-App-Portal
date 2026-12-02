@@ -59,13 +59,13 @@ import type {
   RecentPayment,
   RecentStatusEvent,
   StaffMember,
-  UnitMarketingFlag,
   UserAccountRow,
 } from "@/lib/data";
+import type { UnitListingStatus } from "@/lib/listing-publishing";
 import { staffQueueTab } from "@/components/maintenance/request-status";
 import { countUnreadConversations, officeKey, type InboxConversation } from "@/lib/inbox";
 import { displayNameFromEmail } from "@/lib/portal-nav";
-import { liveUnits, vacantUnlistedUnits } from "@/lib/listings-overview";
+import { liveUnits, statusByUnit, vacantUnlistedUnits, type ListingStatusByUnit } from "@/lib/listings-overview";
 import { formatVisit, hasScheduledVisit, isOpenRequest, toRequestStatus, visitInfo } from "@/lib/request-status";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
@@ -113,8 +113,8 @@ export interface AdminDashboardSources {
   staff: StaffMember[] | null;
   tenants: Tenant[] | null;
   applications: Application[] | null;
-  /** Which units are published on the public website. */
-  marketing: UnitMarketingFlag[] | null;
+  /** Website listing status of every unit (`list_unit_listing_status`). */
+  marketing: UnitListingStatus[] | null;
   /** Tenant-reported Zelle payments the office has not confirmed. */
   paymentsAwaitingVerification: PaymentAwaitingVerification[] | null;
   statusEvents: RecentStatusEvent[] | null;
@@ -509,11 +509,11 @@ interface Ctx {
   /** null when rent charges did not load. */
   rent: RentStats | null;
   awaiting: PaymentAwaitingVerification[] | null;
-  /** null when the marketing flags did not load. */
-  marketedUnitIds: Set<number> | null;
-  /** Vacant units with no lease on the way that are not on the website (or, when marketing is unknown, simply vacant). */
+  /** Listing status by unit; null when it did not load. */
+  listingStatus: ListingStatusByUnit | null;
+  /** Vacant units waiting to be listed (or, when listing status is unknown, simply vacant). */
   vacantUnlisted: Unit[];
-  /** Homes live on the website — the same rule as the Website listings page (null = flags unknown). */
+  /** Homes live on the website — the same rule as the Website listings page (null = status unknown). */
   liveCount: number | null;
 }
 
@@ -614,14 +614,11 @@ function createCtx(sources: AdminDashboardSources, now: Date): Ctx {
   const period = periodOf(today);
   const propertyById = new Map(sources.properties.map((p) => [p.id, p]));
   const unitById = new Map(sources.units.map((u) => [u.id, u]));
-  const marketedUnitIds = sources.marketing
-    ? new Set(sources.marketing.filter((m) => m.marketed).map((m) => m.unit_id))
-    : null;
+  const listingStatus = sources.marketing ? statusByUnit(sources.marketing) : null;
 
   const vacantUnlisted = vacantUnlistedUnits({
     units: sources.units,
-    marketedUnitIds,
-    leases: sources.leases,
+    statuses: listingStatus,
     propertyById,
   });
 
@@ -636,10 +633,10 @@ function createCtx(sources: AdminDashboardSources, now: Date): Ctx {
     open: sources.workOrders.filter(isOpenRequest),
     rent: sources.charges ? summariseRent(sources.charges, period, today) : null,
     awaiting: sources.paymentsAwaitingVerification,
-    marketedUnitIds,
+    listingStatus,
     vacantUnlisted,
-    liveCount: marketedUnitIds
-      ? liveUnits({ units: sources.units, marketedUnitIds, propertyById }).length
+    liveCount: listingStatus
+      ? liveUnits({ units: sources.units, statuses: listingStatus, propertyById }).length
       : null,
   };
 }
@@ -789,8 +786,8 @@ function buildKpis(ctx: Ctx): KpiTile[] {
       id: "homes-live",
       label: "Homes live online",
       value: live == null ? UNAVAILABLE : String(live),
-      // TODO(data-gap): the portal has no "draft listing" state — a unit is either
-      // published (`currently_being_marketed`) or not — so drafts are not counted.
+      // Live = in the public feed (marketed, no blockers). A vacant home with a
+      // saved draft still counts as not listed until it is published.
       detail:
         live == null
           ? "Listings aren’t available right now"
@@ -1002,7 +999,7 @@ function buildAttention(ctx: Ctx): AttentionModel {
       const property = ctx.propertyById.get(unit.property_id) ?? null;
       const landlord = people.landlordOf(property);
       const name = placeName(property?.name ?? unit.property_name ?? null, unit.name);
-      const marketingKnown = ctx.marketedUnitIds != null;
+      const marketingKnown = ctx.listingStatus != null;
       ranked.push({
         tier: TIER.vacancy,
         order: index,
@@ -1012,8 +1009,8 @@ function buildAttention(ctx: Ctx): AttentionModel {
           // Without the marketing flags we only know the home is vacant.
           title: marketingKnown ? `${name} is vacant and not listed` : `${name} is vacant`,
           context: joinParts([landlord ? personRef(landlord) : null, "Ready for move-in"]),
-          // Listings can't be published from the portal yet, so the action
-          // opens the property, where the unit and its lease are managed.
+          // The design's action opens the property (unit, lease and its
+          // "Website listing" link); the Website listings page starts the listing.
           href: ROUTES.property(unit.property_id),
           actionLabel: "Open property",
         },
@@ -1056,7 +1053,7 @@ function buildAttention(ctx: Ctx): AttentionModel {
       !ctx.awaiting ? "payments" : null,
       !sources.accounts ? "approvals" : null,
       !sources.leases ? "leases" : null,
-      !ctx.marketedUnitIds ? "listing status" : null,
+      !ctx.listingStatus ? "listing status" : null,
     ].filter((source): source is string => source !== null),
     summaryLine:
       total === 0
@@ -1093,7 +1090,7 @@ function clearedLine(ctx: Ctx): string {
   else unchecked.push("approvals");
   if (sources.leases) clear.push("no lease ending without a renewal");
   else unchecked.push("leases");
-  clear.push(ctx.marketedUnitIds ? "no ready home left unlisted" : "no ready home standing vacant");
+  clear.push(ctx.listingStatus ? "no ready home left unlisted" : "no ready home standing vacant");
 
   const first = listWords(clear);
   return joinParts(
@@ -1834,7 +1831,7 @@ function buildListings(ctx: Ctx): ListingsModel {
   // the marketing site's server key can read — the portal cannot count them.
   const inquiryLine = "Website inquiries aren’t connected to the portal yet.";
 
-  if (!ctx.marketedUnitIds) {
+  if (!ctx.listingStatus) {
     return {
       summaryLine,
       headline: "Website listings aren’t available right now.",
@@ -1862,8 +1859,7 @@ function buildListings(ctx: Ctx): ListingsModel {
   return {
     // Figma "All clear" drops the summary line once nothing is left to list.
     summaryLine: unlisted.length > 0 ? summaryLine : "",
-    // TODO(data-gap): there is no "draft" listing state in the portal (a unit is
-    // published or it is not), so the design's "1 draft" has no counterpart.
+    // A saved draft is still "not listed": drafts show on the Website listings page.
     headline: unlisted.length > 0 ? `${live} live · ${unlisted.length} vacant not listed` : `${live} live · 0 not listed`,
     inquiryLine,
     noteLines,
@@ -2007,7 +2003,7 @@ export function emptyFactsFromSources(sources: AdminDashboardSources, now: Date)
     units: sources.units.length,
     requests: sources.workOrders.length,
     expectedRent: sources.charges ? summariseRent(sources.charges, periodOf(today), today).expected : null,
-    liveHomes: sources.marketing ? sources.marketing.filter((m) => m.marketed).length : null,
+    liveHomes: sources.marketing ? sources.marketing.filter((m) => m.live).length : null,
   };
 }
 
