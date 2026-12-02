@@ -1243,6 +1243,16 @@ export interface Database {
         Args: { p_request_id: number; p_reason: string | null } & WorkflowMutationTail;
         Returns: WorkflowEnvelope;
       };
+      mr_admin_reprice: {
+        Args: {
+          p_request_id: number;
+          p_markup_bps: number | null;
+          p_markup_flat_cents: number | null;
+          p_override_cents: number | null;
+          p_reason: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id: number; approval_id: number }>;
+      };
       mr_landlord_decide: {
         Args: {
           p_approval_id: number;

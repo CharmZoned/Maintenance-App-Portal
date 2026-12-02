@@ -284,7 +284,7 @@ describe("[W2] authorization: every other role is refused (42501 / P0002) and no
         where n.nspname = 'public' and (p.proname like 'mr\\_%' or p.proname in
               ('get_request_workflow', 'list_my_offers', 'list_my_pending_approvals', 'admin_workflow_queue'))`,
     );
-    expect(rows.length).toBe(26);
+    expect(rows.length).toBe(27);
     for (const r of rows) {
       expect(r, r.name).toMatchObject({ anon: false, auth: true, pub: false, definer: true });
       expect(r.path, r.name).toContain('search_path=""');

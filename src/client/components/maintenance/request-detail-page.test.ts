@@ -13,6 +13,7 @@ import {
   workerHoldsJob,
   type RequestDetailViewProps,
 } from "@/components/maintenance/request-detail-page";
+import { offerableStaff } from "@/components/maintenance/request/request-helpers";
 import { tenantFixState, tenantFixSummary } from "@/components/maintenance/request/tenant-fix-check";
 import {
   RequestErrorState,
@@ -495,6 +496,22 @@ describe("review fixes: request page", () => {
     expect(assignableStaff(people, accounts, null).map((s) => s.id)).toEqual([2, 4]);
     expect(assignableStaff(people, accounts, 3).map((s) => s.id)).toEqual([2, 3, 4]);
     expect(assignableStaff(people, [], null)).toHaveLength(4);
+  });
+
+  it("v2 offers go only to active staff with an approved worker login (review r2 minor 6)", () => {
+    const people = [
+      { id: 2, first_name: "Sam", last_name: "Fixit", email: "worker@test.local", job_title: null, gets_request_alerts: false },
+      { id: 3, first_name: "Pat", last_name: "New", email: "pending@test.local", job_title: null, gets_request_alerts: false },
+      { id: 4, first_name: "Off", last_name: "Line", email: "nologin@test.local", job_title: null, gets_request_alerts: false },
+      { id: 5, first_name: "Ex", last_name: "Staff", email: "gone@test.local", job_title: null, gets_request_alerts: false, active: false },
+    ];
+    const accounts = [
+      { staff_id: 2, role: "maintenance" as const, account_status: "approved" as const },
+      { staff_id: 3, role: "maintenance" as const, account_status: "pending" as const },
+      { staff_id: 5, role: "maintenance" as const, account_status: "approved" as const },
+    ];
+    expect(offerableStaff(people, accounts).map((s) => s.id)).toEqual([2]);
+    expect(offerableStaff(people, []).map((s) => s.id)).toEqual([2, 3, 4]);
   });
 
   it("dates use one day form", () => {

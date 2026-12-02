@@ -32,7 +32,7 @@ const COMMON = [
 const KEYS = {
   admin: [...COMMON, "current_version_id", "approved_version_id", "info_requested_from", "emergency",
     "versions", "offers", "approvals", "change_orders", "events", "markup_rule"].sort(),
-  worker: [...COMMON, "my_offer", "my_change_orders", "authorized"].sort(),
+  worker: [...COMMON, "my_offer", "my_change_orders", "authorized", "my_comp_cents"].sort(),
   landlord: [...COMMON, "my_approval", "approved_price_cents"].sort(),
   tenant: [...COMMON].sort(),
 };
@@ -701,7 +701,9 @@ describe("[W2] change orders", () => {
     const expOfferReq = await newRequest("Expired offer");
     const o = await offer(expOfferReq, world.staff.worker.id);
     await expireOffer(o.offer_id);
-    await expectViews(expOfferReq, { admin: ["price_and_offer", null], worker: [null, "office"] });
+    await expectViews(expOfferReq, { admin: ["price_and_offer", null] });
+    // Review r2 M3: an expired (unswept) offer no longer grants the preview.
+    expect((await rpc("worker", "get_request_workflow", { p_request_id: expOfferReq })).error?.code).toBe("P0002");
     const officeQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as Array<any>;
     const workerQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "waiting_worker" })).data as Array<any>;
     expect(officeQ1.find((q) => q.request_id === expOfferReq)).toMatchObject({ my_action: "price_and_offer" });

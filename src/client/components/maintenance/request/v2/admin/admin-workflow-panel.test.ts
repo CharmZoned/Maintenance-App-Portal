@@ -352,12 +352,46 @@ describe("landlord response review", () => {
       approvals: [approval({ status: "reconsideration_requested", reconsider_target_cents: 22000, response_note: "Quoted lower elsewhere" })],
     });
 
-  it("shows the target and note; absorb pre-fills the override with the target", async () => {
+  it("absorb re-prices the landlord side only (mr_admin_reprice), pre-filled with the target", async () => {
+    server.reply("mr_admin_reprice", ok({ version_id: 33, approval_id: 52 }));
+    m = await mountPanel(server, reconsider());
+    await click("Absorb: lower the markup");
+    expect(text(dialogNode())).toContain("The worker keeps $200.00; they are not asked again.");
+    expect(document.querySelector<HTMLInputElement>("#reprice-price")!.value).toBe("220");
+    await click("Send to landlord", dialogNode());
+    expect(lastCall(server, "mr_admin_reprice").args).toMatchObject({
+      p_request_id: 12, p_override_cents: 22000, p_markup_bps: null, p_markup_flat_cents: null, p_reason: null,
+    });
+    expect(server.calls.some((c) => c.fn === "mr_create_offer")).toBe(false);
+    expect(banner()).toBe("Sent to the landlord.");
+  });
+
+  it("absorb with a markup instead of a price; both is refused before sending", async () => {
+    m = await mountPanel(server, reconsider());
+    await click("Absorb: lower the markup");
+    await type("#reprice-markup", "12");
+    await click("Send to landlord", dialogNode());
+    expect(text(dialogNode())).toContain("Set a landlord price or a markup, not both.");
+    expect(server.calls.some((c) => c.fn === "mr_admin_reprice")).toBe(false);
+    await type("#reprice-price", "");
+    await click("Send to landlord", dialogNode());
+    expect(lastCall(server, "mr_admin_reprice").args).toMatchObject({ p_override_cents: null, p_markup_bps: 1200 });
+  });
+
+  it("no absorb when the worker has not accepted the price; a new offer goes through the composer", async () => {
+    m = await mountPanel(server, view({ ...reconsider(), offers: [offer({ status: "declined" })] }));
+    expect(hasButton("Absorb: lower the markup")).toBe(true); // the composer path keeps the old label
+    await click("Absorb: lower the markup");
+    expect(document.querySelector("#reprice-price")).toBeNull();
+    expect(document.querySelector<HTMLInputElement>("#offer-override")!.value).toBe("220");
+  });
+
+  it("shows the target and note; a new offer pre-fills the override with the target", async () => {
     m = await mountPanel(server, reconsider());
     expect(text()).toContain("The landlord asked for a different price");
     expect(text()).toContain("$220.00");
     expect(text()).toContain("Quoted lower elsewhere");
-    await click("Absorb: lower the markup");
+    await click("New offer");
     expect(document.querySelector<HTMLInputElement>("#offer-override")!.value).toBe("220");
     expect(figure("offer", "price")).toBe("$220.00(override)");
     expect(figure("offer", "rates")).toBe("Markup 10% · Margin 9.09%");

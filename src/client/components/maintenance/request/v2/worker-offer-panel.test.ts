@@ -262,6 +262,28 @@ const kit = (partial: Partial<WorkerCompletionKit> = {}): WorkerCompletionKit =>
 });
 
 describe("WorkerOfferPanel: the job once authorized", () => {
+  it("You'll earn follows the comp on the approved price (my_comp_cents), not the first offer (review r2 M1)", async () => {
+    // A worker-proposed change order was approved: no new offer row, comp now $150.
+    await show(jobView({ work_stage: "in_progress", my_action: "complete_work", my_comp_cents: 15000 }));
+    expect(text()).toContain("You'll earn$150");
+    expect(text()).not.toContain("$120");
+  });
+
+  it("an office change-order offer on an authorized job shows accept / decline, without Counter (review r2 M1)", async () => {
+    await show(
+      jobView({
+        work_stage: "on_hold",
+        hold_kind: "change_order",
+        my_action: "respond_offer",
+        my_comp_cents: 12000,
+        my_offer: { ...workerView().my_offer!, offer_id: 77, status: "open", worker_amount_cents: 9000 },
+      }),
+    );
+    expect(text()).toContain("You'd earn$90");
+    expect(hasButton("Decline")).toBe(true);
+    expect(hasButton("Counter")).toBe(false);
+  });
+
   it("scheduled: Start work and Put on hold; Start calls mr_start_work", async () => {
     const spy = vi.spyOn(workflowApi, "mrStartWork").mockResolvedValue(envelope("in_progress"));
     await show(jobView());

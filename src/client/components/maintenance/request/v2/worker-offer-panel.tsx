@@ -486,7 +486,11 @@ function JobCard({
 }: WorkerOfferPanelProps & { now: Date; extra: React.ReactNode }) {
   const [dialog, setDialog] = useState<"hold" | "change" | "complete" | null>(null);
   const stage = view.work_stage;
-  const agreed = view.my_offer?.status === "accepted" ? view.my_offer.worker_amount_cents : null;
+  // The comp on the price the job runs on follows every approved change
+  // (an office change order the worker accepted, or the worker's own change
+  // order); the accepted offer is the fallback for an older server.
+  const agreed =
+    view.my_comp_cents ?? (view.my_offer?.status === "accepted" ? view.my_offer.worker_amount_cents : null);
   const pendingCo = view.my_change_orders.some((co) => co.status === "proposed");
   const paused = pendingCo || (stage === "on_hold" && view.hold_kind === "change_order");
   const visit = visitText(view.visit, now);
@@ -797,9 +801,9 @@ export function finalLinesFrom(drafts: readonly LineDraft[]): WorkflowPriceLine[
   return lines;
 }
 
-/** Money in a note the tenant reads: "$120", "120 dollars", "120.50". The UI warns (contract: notes are money-free). */
+/** Money in a note the tenant reads: "$120", "USD 120", "120 dollars", "120.50". The UI warns (contract: notes are money-free). */
 export function looksLikeMoney(text: string): boolean {
-  return /\$\s*\d|\d\s*\$|\b\d+\.\d{2}\b|\bdollars?\b/i.test(text);
+  return /[$€£]\s*\d|\d\s*[$€£]|\b(usd|us\$)\s?\d|\d\s?(usd|bucks)\b|\b\d+\.\d{2}\b|\bdollars?\b/i.test(text);
 }
 
 function CompleteSheet({

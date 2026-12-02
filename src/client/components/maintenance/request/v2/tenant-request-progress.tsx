@@ -6,22 +6,44 @@ import type { WorkOrder } from "@/types";
 
 /**
  * Tenant Requests, maintenance workflow v2: the stage label and the
- * who-acts-next chip for each open v2 request.
+ * who-acts-next chip for each open v2 request, and for completed work the
+ * tenant has not confirmed yet ("Is it fixed?").
  *
  * There is no tenant list RPC with the workflow codes, and WorkOrder does
- * not carry `workflow_version`, so this reads `get_request_workflow` per open
- * request (capped) and keeps the v2 answers; v1 requests stay as they are in
- * the shared table. Copy is the role-safe tenant copy (no money, no owner).
+ * not carry `workflow_version`, so this reads `get_request_workflow` per
+ * request and keeps the v2 answers; v1 requests stay as they are in the
+ * shared table. Copy is the role-safe tenant copy (no money, no owner).
+ *
+ * Fan-out is bounded: open requests first, then at most
+ * MAX_TRACKED_COMPLETED legacy-"closed" requests with no fix answer that
+ * closed in the last COMPLETED_WINDOW_DAYS (a v2 `work_completed` request is
+ * legacy "Closed"); MAX_TRACKED calls in all. Of the completed ones only
+ * those still in `work_completed` are shown.
  */
 
 export const MAX_TRACKED = 25;
+export const MAX_TRACKED_COMPLETED = 10;
+export const COMPLETED_WINDOW_DAYS = 30;
 
-/** v2 tenant views by request id, for the open requests (FEATURES.maintenanceV2 only). */
-export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolean): ReadonlyMap<number, TenantWorkflowView> {
-  const ids = orders
-    .filter((o) => o.status !== "closed")
+/** Requests worth a workflow read: open ones, then recent unconfirmed completed ones. */
+export function trackedRequestIds(orders: readonly WorkOrder[], now: number): { ids: number[]; completed: Set<number> } {
+  const open = orders.filter((o) => o.status !== "closed").map((o) => o.id);
+  const windowMs = COMPLETED_WINDOW_DAYS * 24 * 3600 * 1000;
+  const completed = orders
+    .filter((o) => {
+      if (o.status !== "closed" || o.tenant_fix_response != null) return false;
+      const at = o.completed_at ? Date.parse(o.completed_at) : Number.NaN;
+      return Number.isFinite(at) && now - at <= windowMs;
+    })
     .map((o) => o.id)
-    .slice(0, MAX_TRACKED);
+    .slice(0, MAX_TRACKED_COMPLETED);
+  const ids = [...open, ...completed].slice(0, MAX_TRACKED);
+  return { ids, completed: new Set(completed.filter((id) => ids.includes(id))) };
+}
+
+/** v2 tenant views by request id (FEATURES.maintenanceV2 only). */
+export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolean): ReadonlyMap<number, TenantWorkflowView> {
+  const { ids, completed } = trackedRequestIds(orders, Date.now());
   const key = ids.join(",");
   const [views, setViews] = useState<ReadonlyMap<number, TenantWorkflowView>>(new Map());
   useEffect(() => {
@@ -33,7 +55,13 @@ export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolea
     void Promise.all(
       ids.map((id) =>
         workflowApi.getRequestWorkflow(id).then(
-          (view) => (isV2Workflow(view) && view.viewer_role === "tenant" ? ([id, view] as const) : null),
+          (view) =>
+            isV2Workflow(view) &&
+            view.viewer_role === "tenant" &&
+            // A completed request stays on the list only while the fix is unconfirmed.
+            (!completed.has(id) || view.work_stage === "work_completed")
+              ? ([id, view] as const)
+              : null,
           () => null,
         ),
       ),
@@ -44,7 +72,7 @@ export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolea
     return () => {
       cancelled = true;
     };
-    // `key` stands for `ids`.
+    // `key` stands for `ids` (and `completed`, derived from the same orders).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, key]);
   return views;

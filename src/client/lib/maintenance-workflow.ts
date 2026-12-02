@@ -29,6 +29,7 @@ import {
 import type { WorkflowPriceLine } from "./workflow-pricing";
 import {
   adminQueueRowSchema,
+  adminRepriceResultSchema,
   adminRespondResultSchema,
   CANCEL_CODES,
   createOfferResultSchema,
@@ -44,6 +45,7 @@ import {
   QUEUE_FILTERS,
   requestWorkflowSchema,
   type AdminQueueRow,
+  type AdminRepriceResult,
   type AdminRespondResult,
   type CancelCode,
   type CreateOfferResult,
@@ -118,6 +120,12 @@ export interface WorkflowRpcArgs {
   } & MarkupRpcArgs &
     MutationGuardRpcArgs;
   mr_withdraw_offer: { p_request_id: number; p_reason: string | null } & MutationGuardRpcArgs;
+  mr_admin_reprice: {
+    p_request_id: number;
+    p_override_cents: number | null;
+    p_reason: string | null;
+  } & MarkupRpcArgs &
+    MutationGuardRpcArgs;
   mr_reassign: { p_request_id: number; p_reason: string | null } & MutationGuardRpcArgs;
   mr_landlord_decide: {
     p_approval_id: number;
@@ -471,6 +479,13 @@ export interface AdminRespondParams extends MutationGuard, MarkupArgs {
   overrideCents?: number | null;
   reason?: string | null;
 }
+/** Amendment 2: re-price the landlord side only (same worker comp, no new offer). */
+export interface AdminRepriceParams extends MutationGuard, MarkupArgs {
+  requestId: number;
+  /** Landlord price override, e.g. the landlord's reconsideration target. */
+  overrideCents?: number | null;
+  reason?: string | null;
+}
 export interface WithdrawOfferParams extends MutationGuard {
   requestId: number;
   reason?: string | null;
@@ -698,6 +713,21 @@ export function createWorkflowApi(client: RpcClient) {
       );
     },
 
+    async mrAdminReprice(p: AdminRepriceParams): Promise<MutationEnvelope<AdminRepriceResult>> {
+      const rpc = "mr_admin_reprice";
+      return mutate(
+        rpc,
+        {
+          p_request_id: checkId(p.requestId, "requestId", rpc),
+          ...markupArgs(p, rpc),
+          p_override_cents: checkCents(p.overrideCents, "overrideCents", rpc),
+          p_reason: checkText(p.reason, "reason", rpc),
+        },
+        p,
+        adminRepriceResultSchema,
+      );
+    },
+
     async mrReassign(p: ReassignParams): Promise<MutationEnvelope> {
       const rpc = "mr_reassign";
       return mutate(
@@ -918,6 +948,7 @@ export const {
   mrWorkerRespond,
   mrAdminRespond,
   mrWithdrawOffer,
+  mrAdminReprice,
   mrReassign,
   mrLandlordDecide,
   mrRecordVerbalApproval,

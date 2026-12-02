@@ -23,7 +23,7 @@ import * as data from "@/lib/data";
 import type { StaffMember } from "@/lib/data";
 import { formatVisit } from "@/lib/request-status";
 import { nextActionCopy, stageLabel } from "@/lib/workflow-copy";
-import { assignableStaff } from "../../request-helpers";
+import { offerableStaff } from "../../request-helpers";
 import type { AdminPanelProps } from "../types";
 import { useWorkflowApi, type ActionFailure, type AdminPanelContext } from "./admin-action";
 import { FlagChip, PanelSection, ReadOnly } from "./admin-ui";
@@ -53,16 +53,13 @@ export interface AdminWorkflowPanelExtras {
   staff?: readonly StaffMember[];
 }
 
-/** Active staff a job can be offered to (approved worker logins, or staff with no login). */
-async function loadOfferableStaff(
-  listStaff: () => Promise<StaffMember[]>,
-  currentAssignee: number | null | undefined,
-): Promise<StaffMember[]> {
+/** Active staff a v2 job can be offered to: only those with an approved worker login (no-login staff are hidden). */
+async function loadOfferableStaff(listStaff: () => Promise<StaffMember[]>): Promise<StaffMember[]> {
   const [staff, accounts] = await Promise.all([
     listStaff(),
     data.listUserAccounts().catch(() => [] as data.UserAccountRow[]),
   ]);
-  return assignableStaff(staff, accounts, currentAssignee);
+  return offerableStaff(staff, accounts);
 }
 
 export function AdminWorkflowPanel(props: AdminPanelProps & AdminWorkflowPanelExtras) {
@@ -70,7 +67,7 @@ export function AdminWorkflowPanel(props: AdminPanelProps & AdminWorkflowPanelEx
   const api = useWorkflowApi();
   const app = useContext(AppContext);
   const listStaff = app?.listStaff ?? data.listStaff;
-  const staffRes = useResource(() => loadOfferableStaff(listStaff, order.assigned_staff_id), [requestId], {
+  const staffRes = useResource(() => loadOfferableStaff(listStaff), [requestId], {
     enabled: !props.staff,
     refetchOnFocus: false,
     refetchOnVisible: false,

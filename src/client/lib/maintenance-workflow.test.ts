@@ -354,6 +354,13 @@ const CASES: Case[] = [
     (a) => a.mrWithdrawOffer({ requestId: 12, reason: "Re-scope", ...G }),
     { p_request_id: 12, p_reason: "Re-scope" },
   ),
+  mutation(
+    "mrAdminReprice",
+    "mr_admin_reprice",
+    (a) => a.mrAdminReprice({ requestId: 12, overrideCents: 22000, reason: "Absorb", ...G }),
+    { p_request_id: 12, p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: 22000, p_reason: "Absorb" },
+    { version_id: 33, approval_id: 52 },
+  ),
   mutation("mrReassign", "mr_reassign", (a) => a.mrReassign({ requestId: 12, ...G }), {
     p_request_id: 12,
     p_reason: null,
@@ -461,7 +468,7 @@ describe("wrappers: one per RPC (contract §2, §3)", () => {
   it("covers every RPC in the contract", () => {
     const names = Object.keys(createWorkflowApi({ rpc: async () => ok(null) })).sort();
     expect(CASES.map((c) => c.name).sort()).toEqual(names);
-    expect(names).toHaveLength(26);
+    expect(names).toHaveLength(27);
     // The module's named exports are bound to the app client.
     for (const name of names) expect(typeof workflowApi[name as keyof WorkflowApi]).toBe("function");
   });

@@ -461,6 +461,12 @@ export const workerWorkflowSchema = z.object({
   my_offer: myOfferSchema.nullable(),
   my_change_orders: listOf(myChangeOrderSchema),
   authorized: z.boolean(),
+  /**
+   * Amendment 2: the assigned worker's own comp on the price the job runs on
+   * (approved, else the emergency version); null when not assigned or cancelled.
+   * "You'll earn" reads this so it follows every approved change.
+   */
+  my_comp_cents: centsSchema.nullable().optional(),
 });
 
 export const landlordWorkflowSchema = z.object({
@@ -580,6 +586,7 @@ export const adminRespondResultSchema = z
   .object({ version_id: idSchema.nullable().optional() })
   .nullish()
   .transform((r) => r ?? {});
+export const adminRepriceResultSchema = z.object({ version_id: idSchema, approval_id: idSchema });
 export const proposeChangeOrderResultSchema = z.object({ change_order_id: idSchema });
 export const decideChangeOrderResultSchema = z.object({
   version_id: idSchema.nullable().optional(),
@@ -588,5 +595,6 @@ export const decideChangeOrderResultSchema = z.object({
 
 export type CreateOfferResult = z.infer<typeof createOfferResultSchema>;
 export type AdminRespondResult = z.infer<typeof adminRespondResultSchema>;
+export type AdminRepriceResult = z.infer<typeof adminRepriceResultSchema>;
 export type ProposeChangeOrderResult = z.infer<typeof proposeChangeOrderResultSchema>;
 export type DecideChangeOrderResult = z.infer<typeof decideChangeOrderResultSchema>;
