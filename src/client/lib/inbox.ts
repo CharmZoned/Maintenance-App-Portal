@@ -120,6 +120,8 @@ export interface OfficeMessageRow {
   author_user_id: string | null;
   author_role: AppRole;
   body: string;
+  /** The request the message is about ("Regarding #MR-…"); absent on summary reads. */
+  request_id?: number | null;
 }
 
 export interface OfficeReadRow {
@@ -530,7 +532,7 @@ export function createInboxReadMarker(deps: {
 export async function listOfficeMessages(threadUserId: string): Promise<OfficeMessageRow[]> {
   const { data, error } = await supabase
     .from("OfficeMessages")
-    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body, request_id")
     .eq("thread_user_id", threadUserId)
     .order("created_at", { ascending: true });
   fail(error);
@@ -554,7 +556,7 @@ export async function sendOfficeMessage(
   const { data, error } = await supabase
     .from("OfficeMessages")
     .insert({ thread_user_id: threadUserId, author_user_id: user.id, author_role: as, body: body.trim() })
-    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body, request_id")
     .single();
   fail(error);
   return data as OfficeMessageRow;

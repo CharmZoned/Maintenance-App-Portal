@@ -154,7 +154,18 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
                 <Card key={u.id} className={cn("p-4", app.canMutatePortfolio && "cursor-pointer transition-colors duration-150 hover:bg-muted")} onClick={() => { if (!app.canMutatePortfolio) return; setEditingUnit(u); setUnitDialogOpen(true); }}>
                   <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="font-semibold">{u.name}</h3>
+                      <h3 className="font-semibold">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/properties/${id}/units/${u.id}`);
+                          }}
+                          className="rounded-xs text-left underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                        >
+                          {u.name}
+                        </button>
+                      </h3>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {u.bedrooms} bd · {u.bathrooms} ba{u.sqft ? ` · ${u.sqft} sqft` : ""}
                       </p>

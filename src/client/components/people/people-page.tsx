@@ -19,6 +19,7 @@ import { PersonRow } from "./person-row";
 import { TeamRow } from "./team-row";
 import { TeamMemberDialog } from "./team-member-dialog";
 import { VendorRow } from "./vendor-row";
+import { LandlordsTab } from "./landlords-tab";
 import { displayName } from "./account-labels";
 import { useResource, type Resource } from "./use-resource";
 
@@ -108,6 +109,8 @@ export function PeoplePage({
   const [tenantDialog, setTenantDialog] = useState(false);
   const [landlordDialog, setLandlordDialog] = useState(false);
   const [editingLandlord, setEditingLandlord] = useState<Landlord | undefined>();
+  /** Bumped when the landlord dialog closes so the Landlords tab refreshes. */
+  const [landlordReload, setLandlordReload] = useState(0);
   const [teamDialog, setTeamDialog] = useState<{ member?: StaffMember } | null>(null);
   const [assigning, setAssigning] = useState<UserAccountRow | null>(null);
   const [rejecting, setRejecting] = useState<UserAccountRow | null>(null);
@@ -139,6 +142,11 @@ export function PeoplePage({
     defaulted.current = true;
     setTab(pending.length > 0 ? "approvals" : "tenants");
   }, [urlTab, isAdmin, accounts.state, pending.length]);
+
+  function openNewLandlord() {
+    setEditingLandlord(undefined);
+    setLandlordDialog(true);
+  }
 
   function selectTab(id: string) {
     if (!isPeopleTab(id)) return;
@@ -281,6 +289,24 @@ export function PeoplePage({
         </TabsContent>
 
         <TabsContent value="landlords" className="mt-4 space-y-3 focus-visible:ring-offset-0">
+          {isAdmin ? (
+            <LandlordsTab
+              navigate={navigate}
+              reloadKey={landlordReload}
+              onAdd={canMutatePortfolio ? openNewLandlord : undefined}
+              onEdit={
+                canMutatePortfolio
+                  ? (id) => {
+                      const l = landlordList.data.find((x) => x.id === id);
+                      if (!l) return;
+                      setEditingLandlord(l);
+                      setLandlordDialog(true);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <>
           <p className="text-xs text-muted-foreground">
             Name, contact, and portal status for each landlord.
           </p>
@@ -323,6 +349,8 @@ export function PeoplePage({
             </div>
           )}
           </ResourceGate>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="team" className="mt-4 space-y-3 focus-visible:ring-offset-0">
@@ -409,7 +437,10 @@ export function PeoplePage({
       />
       <LandlordDialog
         open={landlordDialog}
-        onOpenChange={setLandlordDialog}
+        onOpenChange={(o) => {
+          setLandlordDialog(o);
+          if (!o) setLandlordReload((n) => n + 1);
+        }}
         landlord={editingLandlord}
         onSaved={() => void landlordList.reload({ quiet: true })}
       />

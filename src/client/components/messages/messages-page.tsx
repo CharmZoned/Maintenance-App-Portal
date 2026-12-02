@@ -5,6 +5,7 @@ import { PageShell } from "@/components/page-shell";
 import { EmptyState, ErrorRetry, SkeletonRow } from "@/components/patterns";
 import { MessageThreadRow } from "./message-thread-row";
 import { MessageBubble } from "./message-bubble";
+import { RegardingRequest } from "./regarding-request";
 import { MessageComposer } from "./message-composer";
 import { ConversationUnavailable } from "./conversation-unavailable";
 import { TenantMessagesPage } from "./tenant-messages-page";
@@ -126,6 +127,15 @@ function PortalMessagesPage({
                     body={m.body}
                     time={formatMessageTime(m.created_at)}
                     side={outgoing ? "outgoing" : "incoming"}
+                    footer={
+                      m.request_id != null ? (
+                        <RegardingRequest
+                          requestId={m.request_id}
+                          requestNumber={inbox.requestNumbers.get(m.request_id)}
+                          navigate={navigate}
+                        />
+                      ) : null
+                    }
                   />
                 </div>
               );

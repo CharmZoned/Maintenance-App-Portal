@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { resetDatabase, type Queryable } from "../../scripts/staging/database";
+import { checkLandlordDemo } from "../../scripts/staging/seed";
 import { emptyStorageBuckets, uploadDemoFiles, type StorageAdmin, type StorageUploader } from "../../scripts/staging/supabase";
 import { DEMO_FILE_SOURCES, demoStorageFiles, type DemoStorageFile } from "../emulator/demo-files";
 import { EmulatorDb } from "../emulator/db";
@@ -71,6 +72,17 @@ describe("staging reset: storage is emptied before the logins are deleted", () =
     expect(photos.some((p) => p.request === "closed" && p.uploaded_by_role === "maintenance")).toBe(true);
     for (const photo of photos) expect(photo.storage_path).toMatch(/^[0-9]+\/[^/]+\.png$/);
     expect(await count(`select count(*)::int as n from public."MaintenanceRequestPhotos"`)).toBe(photos.length);
+  });
+
+  test("the demo world carries the landlord demo the staging script checks for", async () => {
+    // Runs on the world the test above seeded.
+    const checks = await checkLandlordDemo(client);
+    expect(checks.map((c) => [c.check, c.ok])).toEqual([
+      ["landlord office thread", true],
+      ["landlord-filed common-area request", true],
+      ["on-hold request with a reason", true],
+    ]);
+    expect(checks[0].detail).toBe("4 message(s), 1 about a request");
   });
 
   test("the wipe refuses while files are stored, and changes nothing", async () => {
@@ -167,7 +179,7 @@ describe("demo files: every seeded storage path has a committed file", () => {
       const rows = await db.admin<{ storage_path: string }>(`select storage_path from public."${table_name}"`);
       seeded.push(...rows.map((r) => `${table_name}:${r.storage_path}`));
     }
-    expect(seeded.length).toBe(14); // 9 job photos + 5 property documents
+    expect(seeded.length).toBe(15); // 10 job photos + 5 property documents
     expect(files.map((f) => `${f.table}:${f.path}`).sort()).toEqual(seeded.sort());
 
     // Each file fits its bucket: right bucket, an allowed type, under the size limit, and really that type.

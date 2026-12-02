@@ -4,6 +4,7 @@ import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorRetry, SkeletonRow } from "@/components/patterns";
 import { MessageBubble } from "./message-bubble";
+import { RegardingRequest } from "./regarding-request";
 import { MessageComposer } from "./message-composer";
 import { ConversationUnavailable } from "./conversation-unavailable";
 import { usePortalInbox } from "./use-portal-inbox";
@@ -169,6 +170,15 @@ export function TenantMessagesPage({
               body={m.body}
               time={formatMessageTime(m.created_at)}
               side={outgoing ? "outgoing" : "incoming"}
+              footer={
+                m.request_id != null ? (
+                  <RegardingRequest
+                    requestId={m.request_id}
+                    requestNumber={inbox.requestNumbers.get(m.request_id)}
+                    navigate={navigate}
+                  />
+                ) : null
+              }
             />
           </div>
         );
