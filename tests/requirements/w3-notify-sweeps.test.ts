@@ -176,48 +176,14 @@ describe("[R6] sweeps: expiry", () => {
   });
 });
 
-describe("[R6] sweeps: unpaid invoices (guarded until WS-5's tables exist)", () => {
-  test("without MaintenanceInvoices the step is skipped", async () => {
+describe("[R6] sweeps: unpaid invoices", () => {
+  // Before WS-5 merged, these tests ran against a stand-in invoice table. With the real finance
+  // tables in place, the overdue reminders, the paid-invoice exclusion, idempotence and the daily
+  // admin digest are covered end to end in tests/requirements/w3-finance.test.ts
+  // ("[W3] finance × notifications integration").
+  test("the invoice step runs against WS-5's real tables", async () => {
     const [t] = await sql<{ t: string | null }>(`select to_regclass('public."MaintenanceInvoices"')::text as t`);
-    expect(t.t).toBeNull();
-    expect((await sweep()).invoices).toBe("skipped");
-  });
-
-  test("with an invoice table of the assumed shape, owners get a reminder once and admins one digest a day", async () => {
-    const id = await newRequest("Sweep invoice");
-    await sql(`create table public."MaintenanceInvoices" (
-      id bigint primary key, request_id bigint, landlord_id bigint, invoice_number text,
-      total_cents bigint, due_date date, status text)`);
-    try {
-      await sql(
-        `insert into public."MaintenanceInvoices" values
-           (901, $1, $2, 'LGM-2026-0901', 24000, current_date - 3, 'issued'),
-           (902, $1, $2, 'LGM-2026-0902', 5000, current_date + 3, 'issued'),
-           (903, $1, $2, 'LGM-2026-0903', 7000, current_date - 9, 'void')`,
-        [id, kit.world.landlord.id],
-      );
-      const r1 = await sweep();
-      expect(r1).toMatchObject({ invoices: "checked", overdue_invoices: 1, invoice_reminders: 1 });
-      const r2 = await sweep();
-      expect(r2).toMatchObject({ invoices: "checked", invoice_reminders: 0 });
-      const rows = await expectRecipients(id, "invoice_overdue", { landlord: "invoice_overdue" });
-      expect(rows[0].body).toContain("LGM-2026-0901");
-      expect(rows[0].body).toContain(money(24000));
-      const digest = await sql<{ n: number; kind: string; href: string }>(
-        `select count(*)::int as n, min(r.kind) as kind, min(r.href) as href
-           from public."NotificationRecipients" r join public."MaintenanceWorkflowEvents" e on e.id = r.event_id
-          where e.event_type = 'invoice_overdue_digest'`);
-      expect(digest[0]).toEqual({ n: 1, kind: "invoice_overdue_digest", href: "/finance" });
-    } finally {
-      await sql(`drop table public."MaintenanceInvoices"`);
-    }
-
-    // A table WS-5 shaped differently is skipped, not an error.
-    await sql(`create table public."MaintenanceInvoices" (id bigint primary key, note text)`);
-    try {
-      expect((await sweep()).invoices).toBe("skipped");
-    } finally {
-      await sql(`drop table public."MaintenanceInvoices"`);
-    }
+    expect(t.t).not.toBeNull();
+    expect((await sweep()).invoices).toBe("checked");
   });
 });

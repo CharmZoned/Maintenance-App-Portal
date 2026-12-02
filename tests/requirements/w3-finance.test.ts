@@ -889,3 +889,63 @@ describe("[W3] fin_report against seeded data", () => {
     expect((await rpc("landlord", "fin_my_billed", { p_year: year - 5 })).data).toEqual([]);
   });
 });
+
+describe("[W3] finance × notifications integration (merged Wave 3)", () => {
+
+  const landlordRows = async (requestId: number, kind: string) =>
+    sql<{ title: string; body: string }>(
+      `select r.title, r.body
+         from public."NotificationRecipients" r
+         join public.user_roles ur on ur.user_id = r.user_id and ur.role = 'landlord'
+         left join public."MaintenanceWorkflowEvents" e on e.id = r.event_id
+        where e.request_id = $1 and r.kind = $2`,
+      [requestId, kind],
+    );
+  const sweep = (at: string) => sql(`select private.run_workflow_sweeps($1::timestamptz)`, [at]);
+
+  test("[W3] issuing an invoice notifies the owning landlord with their amount only; overdue reminders stop once paid", async () => {
+    const paid = await closedJob("Integration paid");
+    const unpaid = await closedJob("Integration unpaid");
+    const inv1 = await issue(paid);
+    const inv2 = await issue(unpaid);
+
+    const issued = await landlordRows(paid, "invoice_issued");
+    expect(issued.length).toBe(1);
+    // The landlord's text may show the invoice total but never the worker's pay.
+    const [{ worker_comp_cents }] = await sql<{ worker_comp_cents: string }>(
+      `select v.worker_comp_cents::text from public."MaintenancePriceVersions" v
+         join public."MaintenanceInvoices" i on i.price_version_id = v.id where i.id = $1`,
+      [inv1.invoice_id],
+    );
+    const workerDollars = (Number(worker_comp_cents) / 100).toFixed(2);
+    expect(`${issued[0].title} ${issued[0].body}`).not.toContain(workerDollars);
+
+    await txn(inv1.invoice_id, { type: "payment", cents: inv1.total_cents });
+
+    // Well past the net-15 due date: only the unpaid invoice is chased.
+    const later = new Date(Date.now() + 40 * 86_400_000).toISOString();
+    await sweep(later);
+    expect(await landlordRows(unpaid, "invoice_overdue")).toHaveLength(1);
+    expect(await landlordRows(paid, "invoice_overdue")).toHaveLength(0);
+    expect(inv2.invoice_id).toBeGreaterThan(0);
+
+    const [overdue] = await landlordRows(unpaid, "invoice_overdue");
+    expect(overdue.body).toContain(inv2.invoice_number);
+
+    // Admins get one digest for the day.
+    const digest = await sql<{ n: number; href: string }>(
+      `select count(*)::int as n, min(r.href) as href
+         from public."NotificationRecipients" r join public."MaintenanceWorkflowEvents" e on e.id = r.event_id
+        where e.event_type = 'invoice_overdue_digest'`);
+    expect(digest[0].n).toBeGreaterThanOrEqual(1);
+    expect(digest[0].href).toBe("/finance");
+
+    // Re-running the sweep is a no-op (dedupe keys): no second reminder, no second digest.
+    await sweep(later);
+    expect(await landlordRows(unpaid, "invoice_overdue")).toHaveLength(1);
+    const again = await sql<{ n: number }>(
+      `select count(*)::int as n from public."NotificationRecipients" r
+         join public."MaintenanceWorkflowEvents" e on e.id = r.event_id where e.event_type = 'invoice_overdue_digest'`);
+    expect(again[0].n).toBe(digest[0].n);
+  });
+});
