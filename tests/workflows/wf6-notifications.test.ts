@@ -36,8 +36,14 @@ async function newRequest(title: string, priority = "Normal"): Promise<number> {
 }
 
 async function history(requestId: number) {
-  return sql<{ id: number; from_status: string | null; to_status: string; note: string | null }>(
-    `select id, from_status, to_status, note
+  return sql<{
+    id: number;
+    from_status: string | null;
+    to_status: string;
+    note: string | null;
+    changed_by_user_id: string | null;
+  }>(
+    `select id, from_status, to_status, note, changed_by_user_id
        from public."MaintenanceRequestStatusHistory"
       where maintenance_request_id = $1
       order by id`,
@@ -69,8 +75,7 @@ describe("[WF6] Notification classification fixtures", () => {
     const viewer = await currentNotificationViewer();
     expect(viewer?.role).toBe("landlord");
     const items = (await loadNotifications(viewer!)).items.filter((i) => i.href === `/maintenance/${id}`);
-    expect(items.filter((i) => i.id === `urgent:${id}`).length).toBeLessThanOrEqual(1);
-    expect(items.some((i) => i.id.startsWith("status:") && /Created/i.test(i.sentence))).toBe(false);
+    expect(items.map((i) => i.id)).toEqual([`urgent:${id}`]);
   });
 
   test("Offer then withdraw a dated Open job: no product mail (pool fanout is deferred)", async () => {
@@ -105,13 +110,16 @@ describe("[WF6] Notification classification fixtures", () => {
       "offer",
     );
     expectOk(await sam.rpc("accept_maintenance_request", { p_request_id: id }), "accept");
-    const scheduled = (await history(id)).filter((r) => r.to_status === "Scheduled" && r.from_status === "Open");
-    expect(scheduled.length).toBeGreaterThanOrEqual(1);
+    const scheduled = (await history(id)).filter(
+      (r) => r.from_status === "Open" && r.to_status === "Scheduled" && r.note === "Accepted by worker",
+    );
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]!.changed_by_user_id).toBe(world.users.worker.id);
 
-    await signInApp("worker");
+    await signInApp("tenant");
     const viewer = await currentNotificationViewer();
     const items = (await loadNotifications(viewer!)).items.filter((i) => i.href === `/maintenance/${id}`);
-    expect(items.every((i) => !/You’re booked/.test(i.sentence) || i.id.startsWith("status:"))).toBe(true);
+    expect(items.some((i) => i.id.startsWith("status:") && /is booked/.test(i.sentence))).toBe(true);
   });
 
   test("Release from Scheduled: Open history exists; tenant bell has no release item today", async () => {
@@ -127,7 +135,9 @@ describe("[WF6] Notification classification fixtures", () => {
     expectOk(await sam.rpc("accept_maintenance_request", { p_request_id: id }));
     expectOk(await sam.rpc("release_maintenance_request", { p_request_id: id, p_reason: "Van broke down." }));
     const rows = await history(id);
-    expect(rows.some((r) => r.to_status === "Open")).toBe(true);
+    expect(
+      rows.some((r) => r.from_status === "Scheduled" && r.to_status === "Open" && r.note === "Released by worker"),
+    ).toBe(true);
 
     await signInApp("tenant");
     const viewer = await currentNotificationViewer();
