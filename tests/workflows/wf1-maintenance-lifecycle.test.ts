@@ -65,6 +65,7 @@ describe("[WF1] Maintenance request lifecycle", () => {
     const sam = staff.find((s) => s.last_name === "Fixit")!;
     expect(sam, "Sam appears in the staff picker").toBeTruthy();
 
+    await data.updateWorkOrder(request.id, { worker_price: 140 });
     const scheduled = await data.updateWorkOrder(
       request.id,
       { status: "scheduled", assigned_staff_id: sam.id, scheduled_at: tomorrow() },

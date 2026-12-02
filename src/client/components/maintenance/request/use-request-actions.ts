@@ -5,7 +5,7 @@ import { formatVisit, visitChoiceFrom, type VisitChoice } from "@/lib/request-st
 import type { RequestViewerRole } from "@/lib/request-timeline";
 import type { MaintenancePhoto, WorkOrderStatus } from "@/types";
 import { visitPatchFor } from "../visit-window-fields";
-import { changedPriceFields } from "../work-order-status";
+import { changedPriceFields, WORKER_PRICE_REQUIRED } from "../work-order-status";
 import { completionProof, lastReopenedAt } from "./completion-proof";
 import type { EditDetailsDraft } from "./dialogs/edit-details-dialog";
 import { assigneeName, dayStamp } from "./request-helpers";
@@ -109,6 +109,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
   const current = order;
   const assignee = assigneeName(current, staffMap);
   const needsCompletionPhoto = isWorker && proof.need !== "none";
+  const requiresWorkerPrice = current.worker_price == null && Number(assignStaffId) !== current.assigned_staff_id;
 
   const success = (message: string) => setBanner({ tone: "success", message });
   const failure = (message: string) => setBanner({ tone: "error", message });
@@ -135,6 +136,10 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
         } else {
           setCompleteError("Couldn't mark it completed. Check your connection and try again.");
         }
+      } else if (raw === WORKER_PRICE_REQUIRED) {
+        setDialog(null);
+        failure(WORKER_PRICE_REQUIRED);
+        refresh();
       } else {
         failure(next === "closed" && /photo/i.test(raw) ? COMPLETION_PHOTO_ERROR : STATUS_ERROR);
       }
@@ -198,7 +203,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
   async function confirmAssign() {
     const staffId = Number(assignStaffId);
     const visit = visitPatchFor(assignVisit);
-    if (!staffId || !visit) return;
+    if (!staffId || !visit || requiresWorkerPrice) return;
     const name = assigneeName({ assigned_staff_id: staffId }, staffMap) ?? "Worker";
     await applyStatus(
       "scheduled",
@@ -465,6 +470,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
       setStaffId: setAssignStaffId,
       visit: assignVisit,
       setVisit: setAssignVisit,
+      requiresWorkerPrice,
       confirm: () => void confirmAssign(),
     },
     hold: {

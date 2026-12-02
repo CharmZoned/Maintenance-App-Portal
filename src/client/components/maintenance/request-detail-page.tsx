@@ -206,6 +206,8 @@ export function RequestDetailPage({
         onStaffIdChange={actions.assign.setStaffId}
         visit={actions.assign.visit}
         onVisitChange={actions.assign.setVisit}
+        requiresWorkerPrice={actions.assign.requiresWorkerPrice}
+        onAddCost={actions.openCost}
         busy={busy}
         onAssign={actions.assign.confirm}
       />
