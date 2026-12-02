@@ -14,13 +14,18 @@ import { SMOKE_APP_PORT, SMOKE_APP_URL, SMOKE_EMULATOR_PORT, SMOKE_EMULATOR_URL 
  * browser past Vercel Authentication; see tests/smoke/support.ts.
  */
 const SMOKE_DIST = "tests/.results/smoke-dist";
+/** Local runs only (ADR-0011). Override with SMOKE_WORKERS=1 to run one at a time. */
+const SMOKE_WORKERS = Number(process.env.SMOKE_WORKERS ?? 3);
 const remote = process.env.SMOKE_BASE_URL?.trim().replace(/\/+$/, "") || undefined;
 
 export default defineConfig({
   testDir: "tests/smoke",
   outputDir: "tests/.results/playwright-smoke",
+  // Spec files run side by side; the tests inside a file stay in order. Every
+  // smoke test is read-only, so they can share the one emulator. A deployed site
+  // is still visited by one browser at a time.
   fullyParallel: false,
-  workers: 1,
+  workers: remote ? 1 : SMOKE_WORKERS,
   // A deployed site is further away than the emulator; allow for a cold start.
   timeout: remote ? 90_000 : 60_000,
   expect: { timeout: remote ? 15_000 : 8_000 },

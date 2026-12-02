@@ -1,6 +1,6 @@
 # ADR-0011: Test suite speed
 
-**Status:** Proposed — needs an owner decision
+**Status:** Accepted — owner decision, 2026-12-02: Option B now, Option C deferred
 
 ## Context
 

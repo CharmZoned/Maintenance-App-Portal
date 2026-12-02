@@ -39,16 +39,27 @@ interface UserRow {
 
 const ACCESS_TOKEN_TTL = 3600;
 
+/**
+ * A deliberately cheap scrypt cost (Node's default is N = 16384, about 27 ms a
+ * call). A test run hashes or checks a password over a thousand times, and at
+ * the default that was about a third of `pnpm test` (ADR-0011).
+ *
+ * TEST DOUBLE ONLY: these hashes are made and checked inside one in-memory
+ * emulator process and are never stored. Do not copy this into application code.
+ */
+const SCRYPT_COST = { N: 1024 } as const;
+const HASH_BYTES = 32;
+
 function hashPassword(password: string): string {
   const salt = randomBytes(16);
-  return `${salt.toString("hex")}:${scryptSync(password, salt, 32).toString("hex")}`;
+  return `${salt.toString("hex")}:${scryptSync(password, salt, HASH_BYTES, SCRYPT_COST).toString("hex")}`;
 }
 
 function checkPassword(password: string, stored: string | null): boolean {
   if (!stored) return false;
   const [saltHex, hashHex] = stored.split(":");
   const expected = Buffer.from(hashHex, "hex");
-  const actual = scryptSync(password, Buffer.from(saltHex, "hex"), expected.length);
+  const actual = scryptSync(password, Buffer.from(saltHex, "hex"), expected.length, SCRYPT_COST);
   return timingSafeEqual(actual, expected);
 }
 

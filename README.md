@@ -89,7 +89,7 @@ pnpm build
 
 ```bash
 pnpm test:ui      # dashboard at http://localhost:4600 — requirements, workflows, what needs fixing
-pnpm test         # data-layer tests (~25s); CI runs this on PRs to staging and main
+pnpm test         # unit + data-layer tests (about 35 s); CI runs this on PRs to staging and main
 pnpm test:all     # everything, incl. the real UI in a browser; writes tests/.results/report.html
 pnpm dev:local    # run the portal against a local backend with demo logins (never touches live)
 ```

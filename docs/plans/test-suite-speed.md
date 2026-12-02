@@ -1,8 +1,26 @@
 # Test suite speed plan
 
-**Decision record:** [ADR-0011](../adr/0011-test-suite-speed.md) (Proposed)
+**Decision record:** [ADR-0011](../adr/0011-test-suite-speed.md) (Accepted)
 **Base:** `staging` at `3fe8799`, measured 2026-12-02 on a 4-core machine
-**Status:** not started — waiting on the ADR
+**Status:** step 1 done (1.1, 1.2, 1.3, 1.5), results below; 1.4 is a separate pull
+request; step 2 deferred
+
+## Step 1 result
+
+Measured 2026-12-02 on the same 4-core machine, starting from `staging` at `c35bb93`.
+
+| | Before | After |
+|---|---|---|
+| `pnpm test` | 86–87 s | 35 s (three runs) |
+| Totals | 104 files; 1,640 passed, 8 skipped, 10 todo | 105 files; same tests, compared name by name |
+| `pnpm test --project unit` | — | 15 s, no emulator running |
+| `pnpm test:smoke` | 86 s | 56–57 s on 3 workers (three runs) |
+| `pnpm test:catalogue` / `test:migrations` / `test:concurrency` | 16 / 21 / 8 skipped | the same |
+| `pnpm test:concurrency` on a real Postgres | 7 passed | 7 passed |
+
+The extra file is `tests/unit/admin-dashboard.db.test.ts`, split out of
+`admin-dashboard.test.ts`. Three workers ran the smoke suite as fast as four, so three
+is the default. CI timings are on the pull request.
 
 ## Goal
 
