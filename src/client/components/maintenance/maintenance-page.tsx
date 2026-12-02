@@ -7,6 +7,8 @@ import {
   type DeepLinkProps,
 } from "@/lib/deep-link";
 import { useDeepLinkOpen } from "@/hooks/use-deep-link-open";
+import { useResource } from "@/hooks/use-resource";
+import { workflowApi } from "@/lib/maintenance-workflow";
 import type { StaffMember } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,7 @@ import { EmptyState, ErrorRetry } from "@/components/patterns";
 import { staffQueueTab } from "@/lib/request-status";
 import { withFrom } from "@/lib/back-link";
 import { queueStateSearch, readQueueState, type QueueState, type StaffQueueTab } from "./maintenance-list";
+import { AdminV2Queue } from "./v2-queue/admin-v2-queue";
 import {
   RequestListSkeleton,
   RequestListTab,
@@ -45,6 +48,24 @@ import {
 } from "./request-list-sort";
 
 type StaffTab = StaffQueueTab;
+
+// TODO(WS-4b): switch to FEATURES.maintenanceV2 once lib/feature-flags.ts has it.
+const V2_UI = import.meta.env.VITE_FEATURE_MAINTENANCE_V2 === "true";
+
+/** `?view=v2`: the "Needs action (v2)" queue is showing (kept in the URL for Back). */
+const V2_VIEW_PARAM = "view";
+
+function readV2View(search: string): boolean {
+  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get(V2_VIEW_PARAM) === "v2";
+}
+
+function withV2View(search: string, on: boolean): string {
+  const p = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (on) p.set(V2_VIEW_PARAM, "v2");
+  else p.delete(V2_VIEW_PARAM);
+  const out = p.toString();
+  return out ? `?${out}` : "";
+}
 
 const LIST_ERROR = "We couldn't load the requests. Check your connection and try again.";
 
@@ -105,6 +126,7 @@ function StaffMaintenancePage({
   const [propertyFilter, setPropertyFilter] = useState<string>(initial.property);
   const [assigneeFilter, setAssigneeFilter] = useState<string>(initial.assignee);
   const [query, setQuery] = useState(initial.query);
+  const [v2View, setV2View] = useState(() => readV2View(search));
   const queueState: QueueState = { tab: staffTab, property: propertyFilter, assignee: assigneeFilter, query };
   /** The query string this page last wrote, so its own writes are not read back. */
   const writtenSearch = useRef(search);
@@ -132,6 +154,7 @@ function StaffMaintenancePage({
     setPropertyFilter(next.property);
     setAssigneeFilter(next.assignee);
     setQuery(next.query);
+    setV2View(readV2View(search));
   }, [search]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const sortKey = "maintenance-list-sort:admin";
@@ -352,6 +375,7 @@ function StaffMaintenancePage({
   }
 
   function selectStaffTab(tab: StaffTab) {
+    if (v2View) openV2View(false);
     setStaffTab(tab);
     // Leaving a dashboard focus link (?focus=…) for a plain tab.
     if (focusFilter) replace?.(`/maintenance${queueStateSearch("", { ...queueState, tab })}`);
@@ -368,6 +392,24 @@ function StaffMaintenancePage({
 
   const canCreate = app.canCreateWorkOrders;
 
+  // v2 workflow queue: behind the flag, or shown as soon as the server has v2 rows.
+  const v2Probe = useResource(() => workflowApi.adminWorkflowQueue("all_open"), [], {
+    enabled: Boolean(app.isAdmin) && !V2_UI,
+    refetchOnFocus: false,
+    refetchOnVisible: false,
+  });
+  const showV2 = Boolean(app.isAdmin) && (V2_UI || (v2Probe.data?.length ?? 0) > 0);
+  const v2Active = showV2 && v2View;
+
+  function openV2View(on: boolean) {
+    setV2View(on);
+    const next = withV2View(window.location.search, on);
+    if (next !== window.location.search) {
+      writtenSearch.current = next;
+      replace?.(`/maintenance${next}`);
+    }
+  }
+
   function tabEmptyMessage(): string {
     switch (staffTab) {
       case "needs":
@@ -382,6 +424,14 @@ function StaffMaintenancePage({
   }
 
   function body() {
+    if (v2Active) {
+      return (
+        <AdminV2Queue
+          listPath="/maintenance?view=v2"
+          onOpen={(href) => (navigate ? navigate(href) : window.location.assign(href))}
+        />
+      );
+    }
     if (loading) return <RequestListSkeleton />;
     if (listError) {
       return <ErrorRetry message={LIST_ERROR} onRetry={() => void load()} />;
@@ -468,23 +518,26 @@ function StaffMaintenancePage({
         >
           <RequestListTab
             label={loading || listError ? "Needs action" : `Needs action (${counts.needs})`}
-            active={staffTab === "needs"}
+            active={!v2Active && staffTab === "needs"}
             onClick={() => selectStaffTab("needs")}
           />
           <RequestListTab
             label="Active"
-            active={staffTab === "active"}
+            active={!v2Active && staffTab === "active"}
             onClick={() => selectStaffTab("active")}
           />
           <RequestListTab
             label="Completed"
-            active={staffTab === "completed"}
+            active={!v2Active && staffTab === "completed"}
             onClick={() => selectStaffTab("completed")}
           />
-          <RequestListTab label="All" active={staffTab === "all"} onClick={() => selectStaffTab("all")} />
+          <RequestListTab label="All" active={!v2Active && staffTab === "all"} onClick={() => selectStaffTab("all")} />
+          {showV2 ? (
+            <RequestListTab label="Needs action (v2)" active={v2Active} onClick={() => openV2View(true)} />
+          ) : null}
         </div>
         <div className="hidden flex-1 md:block" />
-        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+        <div className={v2Active ? "hidden" : "flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"}>
           <Input
             type="search"
             className="h-11 w-full text-sm md:h-8 md:w-[280px]"
