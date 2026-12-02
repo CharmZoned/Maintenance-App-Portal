@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { FEATURES } from "@/lib/feature-flags";
 import {
   displayNameFromEmail,
   initialsFromName,
@@ -14,12 +15,13 @@ describe("portal-nav", () => {
   });
 
   test("staff nav follows the admin workspace rail", () => {
-    const items = navItemsForAudience("staff");
+    const items = navItemsForAudience("staff", { maintenanceV2: true });
     expect(items.map((i) => [i.label, i.href])).toEqual([
       ["Dashboard", "/dashboard"],
       ["Maintenance", "/maintenance"],
       ["Properties", "/properties"],
       ["Rent", "/rent"],
+      ["Finance", "/finance"],
       ["People", "/people"],
       ["Messages", "/messages"],
       ["Documents", "/documents"],
@@ -32,9 +34,24 @@ describe("portal-nav", () => {
     expect(items.some((i) => "adminOnly" in i)).toBe(false);
   });
 
+  test("[W3] Finance is a maintenance v2 destination: no rail entry with the flag off", () => {
+    expect(navItemsForAudience("staff", { maintenanceV2: false }).map((i) => i.label)).not.toContain("Finance");
+    // The default reads FEATURES.maintenanceV2 at call time.
+    const before = FEATURES.maintenanceV2;
+    try {
+      FEATURES.maintenanceV2 = false;
+      expect(navItemsForAudience("staff").map((i) => i.label)).not.toContain("Finance");
+      FEATURES.maintenanceV2 = true;
+      expect(navItemsForAudience("staff").map((i) => i.label)).toContain("Finance");
+    } finally {
+      FEATURES.maintenanceV2 = before;
+    }
+  });
+
   test("non-admin staff do not get admin-only destinations", () => {
-    const labels = navItemsForAudience("staff", { isAdmin: false }).map((i) => i.label);
+    const labels = navItemsForAudience("staff", { isAdmin: false, maintenanceV2: true }).map((i) => i.label);
     expect(labels).not.toContain("Settings");
+    expect(labels).not.toContain("Finance");
     expect(labels).toContain("Rent");
     expect(labels).toContain("Website listings");
     expect(navItemsForAudience("staff", { isAdmin: true }).map((i) => i.label)).toContain(

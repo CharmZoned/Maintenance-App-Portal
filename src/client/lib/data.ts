@@ -1,6 +1,8 @@
 import { supabase } from "./supabase";
 import { centsToDollars, sumCents, toCents } from "./money";
 import type { BilledRow } from "./billed-spend";
+import { financeApi, type BilledInvoice } from "./finance";
+import { FEATURES } from "./feature-flags";
 import {
   mapLandlord,
   mapProperty,
@@ -1470,17 +1472,28 @@ async function loadPricesByRequestIds(
 }
 
 /**
- * Completed requests since `closedSince` with their landlord price only, for
- * billed spend. Slim on purpose: no joins, no notes, no worker prices; RLS
- * scopes the rows (an owner sees only their properties' requests and their
- * own price table).
+ * What the owner was billed since `closedSince`, for billed spend (decision
+ * #24, wave 3 contract §1.4). Slim on purpose: no joins, no notes, no worker
+ * prices; RLS scopes the rows (an owner sees only their properties' requests
+ * and their own price table and invoices).
+ *
+ * - v1 requests keep the legacy rule: completed requests with their landlord
+ *   price (MaintenanceRequestLandlordPrices), dated by `closed_at`.
+ * - v2 requests count once invoiced: issued invoices from `fin_my_billed`,
+ *   dated by when the invoice was issued (`completed_at` carries that date and
+ *   `landlord_price` the invoice total). A failed invoice read leaves them out.
+ *
+ * FEATURES.maintenanceV2 off (`opts.v2`, read at call time): exactly the legacy
+ * computation, every closed request by its landlord price, and no finance call.
  */
-export async function listBilledRequests(closedSince: string): Promise<BilledRow[]> {
-  const { data, error } = await supabase
+export async function listBilledRequests(closedSince: string, opts: { v2?: boolean } = {}): Promise<BilledRow[]> {
+  const v2 = opts.v2 ?? FEATURES.maintenanceV2;
+  let query = supabase
     .from("MaintenanceRequests")
     .select("id, property_id, closed_at, created_at")
-    .eq("status", workOrderStatusToDb("closed"))
-    .gte("closed_at", closedSince);
+    .eq("status", workOrderStatusToDb("closed"));
+  if (v2) query = query.eq("workflow_version", 1);
+  const { data, error } = await query.gte("closed_at", closedSince);
   if (error) throwSb(error);
   const rows = data ?? [];
   const prices = new Map<number, number>();
@@ -1492,7 +1505,7 @@ export async function listBilledRequests(closedSince: string): Promise<BilledRow
     if (priceError) throwSb(priceError);
     for (const p of priced ?? []) prices.set(p.maintenance_request_id, Number(p.amount));
   }
-  return rows.map((r) => ({
+  const legacy: BilledRow[] = rows.map((r) => ({
     id: r.id,
     property_id: r.property_id,
     status: "closed" as const,
@@ -1500,6 +1513,26 @@ export async function listBilledRequests(closedSince: string): Promise<BilledRow
     completed_at: r.closed_at,
     created_at: r.created_at,
   }));
+  if (!v2) return legacy;
+  const since = new Date(closedSince);
+  const year = Number.isNaN(since.getTime()) ? new Date().getFullYear() : since.getFullYear();
+  let invoices: BilledInvoice[] = [];
+  try {
+    invoices = await financeApi.myBilled(year);
+  } catch {
+    invoices = [];
+  }
+  const invoiced: BilledRow[] = invoices
+    .filter((inv) => Number.isNaN(since.getTime()) || new Date(inv.issued_at) >= since)
+    .map((inv) => ({
+      id: inv.request_id,
+      property_id: inv.property_id,
+      status: "closed" as const,
+      landlord_price: centsToDollars(inv.total_cents),
+      completed_at: inv.issued_at,
+      created_at: inv.issued_at,
+    }));
+  return [...legacy, ...invoiced];
 }
 
 /** Admin-only (RLS). null removes the price. */

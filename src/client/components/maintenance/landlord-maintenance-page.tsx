@@ -18,6 +18,8 @@ import { useDeepLinkOpen } from "@/hooks/use-deep-link-open";
 import { useResource } from "@/hooks/use-resource";
 import { FEATURES } from "@/lib/feature-flags";
 import { workflowApi } from "@/lib/maintenance-workflow";
+import { useBilledInvoices } from "@/components/finance/use-billed-invoices";
+import { LandlordInvoicesSection } from "@/components/finance/landlord-invoices";
 import { cn } from "@/lib/utils";
 import type { WorkOrder } from "@/types";
 import {
@@ -148,9 +150,11 @@ export function LandlordMaintenancePage({
   });
 
   const properties = useMemo(() => queueProperties(app.properties, orders), [app.properties, orders]);
+  // Decision #24: v2 jobs count as billed once invoiced.
+  const billedInvoices = useBilledInvoices();
   const model = useMemo(
-    () => buildLandlordQueue({ orders, properties, tab: tab === "approvals" ? "open" : tab, propertyId }),
-    [orders, properties, tab, propertyId],
+    () => buildLandlordQueue({ orders, properties, tab: tab === "approvals" ? "open" : tab, propertyId, billedInvoices }),
+    [orders, properties, tab, propertyId, billedInvoices],
   );
   const phase: Phase = loading ? "loading" : listError ? "error" : "ready";
 
@@ -194,6 +198,12 @@ export function LandlordMaintenancePage({
         }
         onReport={canReport ? reportIssue : undefined}
       />
+      {/* W3: the owner's maintenance invoices (hidden when there are none). */}
+      {v2 ? (
+        <div className="mt-8">
+          <LandlordInvoicesSection onOpen={openRequest} />
+        </div>
+      ) : null}
     </PageShell>
   );
 }

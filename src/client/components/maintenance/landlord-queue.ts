@@ -1,4 +1,4 @@
-import { billedSpend, billedSpendText } from "@/lib/billed-spend";
+import { billedSpend, billedSpendText, invoicesForProperty, type BilledInvoiceInput } from "@/lib/billed-spend";
 import { formatDocumentDate } from "@/lib/landlord-documents";
 import { formatMoney } from "@/lib/utils";
 import { formatCents } from "@/lib/money";
@@ -21,7 +21,8 @@ import { formatVisit, hasScheduledVisit, parseWhenDate, toRequestStatus } from "
  * the status line cannot say "Sam Fixit". There is no common-area flag: a
  * request with no unit reads "Common area", matching the request page. The Billed figure
  * comes from `billedSpend` (lib/billed-spend), shared with Home and the
- * property page.
+ * property page: v1 jobs by their legacy price, v2 jobs by their issued
+ * invoices (`billedInvoices`, decision #24).
  */
 
 export type LandlordQueueTab = "open" | "on_hold" | "completed" | "all";
@@ -104,11 +105,13 @@ export function buildLandlordQueue(input: {
   tab: LandlordQueueTab;
   propertyId: number | "all";
   now?: Date;
+  /** Issued v2 invoices (`fin_my_billed`); v2 jobs are billed only once invoiced. */
+  billedInvoices?: readonly BilledInvoiceInput[];
 }): LandlordQueueModel {
   const now = input.now ?? new Date();
   const scoped = input.orders.filter((order) => inProperty(order, input.propertyId));
   const counts = countOrders(scoped);
-  const billed = billedSpendText(billedSpend(scoped, now));
+  const billed = billedSpendText(billedSpend(scoped, now, invoicesForProperty(input.billedInvoices ?? [], input.propertyId)));
   const spendMonthAmount = billed.monthAmount;
   const spendMonthLabel = billed.month;
   const spendYearLabel = billed.year;

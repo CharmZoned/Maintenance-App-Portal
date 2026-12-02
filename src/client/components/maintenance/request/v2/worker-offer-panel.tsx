@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { WorkerPayoutCard } from "@/components/finance/worker-payout-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -148,8 +149,20 @@ export function WorkerOfferPanel(props: WorkerOfferPanelProps) {
     view.my_action === "answer_info" ? (
       <ProvideInfoBox requestId={props.requestId} rowVersion={view.row_version} role="worker" onChanged={props.onChanged} />
     ) : null;
-  if (view.authorized && view.my_action !== "respond_offer") return <JobCard {...props} now={now} extra={answer} />;
-  return <OfferCard {...props} now={now} extra={answer} />;
+  const card =
+    view.authorized && view.my_action !== "respond_offer" ? (
+      <JobCard {...props} now={now} extra={answer} />
+    ) : (
+      <OfferCard {...props} now={now} extra={answer} />
+    );
+  // W3: own payout status, read-only (wave 3 contract §1.5).
+  if (!view.my_payout) return card;
+  return (
+    <>
+      {card}
+      <WorkerPayoutCard payout={view.my_payout} />
+    </>
+  );
 }
 
 // ── Offer ──────────────────────────────────────────────────────────

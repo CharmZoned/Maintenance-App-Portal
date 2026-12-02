@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/context";
 import { NotificationsPanel } from "./notifications-panel";
+import { FEATURES } from "@/lib/feature-flags";
 import { announceInboxChanged, INBOX_CHANGED_EVENT } from "@/lib/inbox";
 import type { NotificationItemData } from "@/lib/messages";
 import {
@@ -10,6 +11,7 @@ import {
   markNotificationRead,
   type NotificationsSnapshot,
 } from "@/lib/notifications";
+import { watchFeed } from "@/lib/notification-feed";
 
 /** How long a successful fetch is considered fresh enough to skip reload-on-open. */
 const FRESH_MS = 30_000;
@@ -23,6 +25,10 @@ const FRESH_MS = 30_000;
  * conversation in Messages clears its bell row, and the other way round. The
  * bell reloads when the inbox announces a change, on open when stale, and
  * when the window regains focus.
+ *
+ * Maintenance workflow v2 (FEATURES.maintenanceV2): it also listens to Realtime
+ * changes on the reader's own NotificationRecipients rows and reloads on each;
+ * the focus reload stays as the fallback. Flag off: no subscription at all.
  */
 export function NotificationsHost({
   open,
@@ -102,6 +108,23 @@ export function NotificationsHost({
     return () => {
       window.removeEventListener(INBOX_CHANGED_EVENT, onChange);
       window.removeEventListener("focus", onFocus);
+    };
+  }, [refresh]);
+
+  // v2: live feed rows (own rows; RLS applies to Realtime too). Best effort.
+  useEffect(() => {
+    if (!FEATURES.maintenanceV2) return;
+    let cancelled = false;
+    let stop: () => void = () => undefined;
+    void currentNotificationViewer()
+      .then((viewer) => {
+        if (cancelled || !viewer) return;
+        stop = watchFeed(viewer.userId, () => void refresh());
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop();
     };
   }, [refresh]);
 

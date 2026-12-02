@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LandlordInvoiceCard } from "@/components/finance/landlord-invoice-card";
 import { Button } from "@/components/ui/button";
 import { formatDeadline, timeLeft } from "@/components/patterns/next-action-banner";
 import {
@@ -110,7 +111,19 @@ const STATE_LINE: Partial<Record<ApprovalState, { title: string; body: string; w
   disputed: { title: "You disputed the emergency work", body: "The office will contact you.", warn: true },
 };
 
-export function LandlordApprovalPanel({ requestId, view, onChanged, now: fixedNow }: LandlordPanelPropsWithClock) {
+export function LandlordApprovalPanel(props: LandlordPanelPropsWithClock) {
+  // W3: the owner's own invoice, under the approval card (wave 3 contract §1.5).
+  const invoice = props.view.my_invoice;
+  if (!invoice) return <ApprovalCard {...props} />;
+  return (
+    <>
+      <ApprovalCard {...props} />
+      <LandlordInvoiceCard invoice={invoice} />
+    </>
+  );
+}
+
+function ApprovalCard({ requestId, view, onChanged, now: fixedNow }: LandlordPanelPropsWithClock) {
   const now = useNow(fixedNow);
   const approval = view.my_approval;
   const state = approvalState(approval, now);

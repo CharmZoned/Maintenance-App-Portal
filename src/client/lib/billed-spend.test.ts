@@ -110,3 +110,58 @@ describe("billedSpendText", () => {
     expect(new Date(billedYearStart(now)).getTime()).toBe(new Date(2026, 0, 1).getTime());
   });
 });
+
+describe("billedSpend with v2 invoices (decision #24: billed = invoiced)", () => {
+  const invoice = (request_id: number, total_cents: number, issued_at: string, property_id: number | null = 1) => ({
+    request_id,
+    property_id,
+    total_cents,
+    issued_at,
+  });
+
+  it("adds issued invoices, dated by their issue date, in integer cents", () => {
+    const spend = billedSpend(
+      [order({ landlord_price: 120, completed_at: new Date(2026, 10, 10).toISOString() })],
+      now,
+      [invoice(10, 24050, new Date(2026, 10, 12).toISOString()), invoice(11, 10, new Date(2026, 1, 3).toISOString())],
+    );
+    expect(spend).toEqual({ month: 360.5, year: 360.6 });
+  });
+
+  it("counts an invoiced request once, by its invoice, not by a legacy price", () => {
+    const spend = billedSpend(
+      [{ ...order({ landlord_price: 999, completed_at: new Date(2026, 10, 10).toISOString() }), id: 10 }],
+      now,
+      [invoice(10, 12000, new Date(2026, 10, 11).toISOString())],
+    );
+    expect(spend).toEqual({ month: 120, year: 120 });
+  });
+
+  it("leaves out invoices issued after today or in another year", () => {
+    const spend = billedSpend([], now, [
+      invoice(1, 5000, new Date(2026, 10, 20).toISOString()),
+      invoice(2, 7000, new Date(2025, 11, 31, 23).toISOString()),
+    ]);
+    expect(spend).toEqual({ month: 0, year: 0 });
+  });
+
+  it("scopes invoices by property and maps them by request", async () => {
+    const { invoicesForProperty, invoicedCentsByRequest } = await import("./billed-spend");
+    const all = [invoice(1, 100, "2026-11-01T12:00:00Z", 1), invoice(2, 200, "2026-11-01T12:00:00Z", 2)];
+    expect(invoicesForProperty(all, 2).map((i) => i.request_id)).toEqual([2]);
+    expect(invoicesForProperty(all, "all")).toHaveLength(2);
+    expect(invoicedCentsByRequest(all).get(2)).toBe(200);
+    expect(invoicedCentsByRequest(null).size).toBe(0);
+  });
+});
+
+describe("admin dashboard requestCost (decision #24)", () => {
+  it("uses the invoice total for an invoiced v2 request, the legacy price otherwise", async () => {
+    const { requestCost } = await import("./admin-dashboard");
+    const invoiced = new Map([[10, 24050]]);
+    expect(requestCost({ id: 10, landlord_price: null }, invoiced)).toBe(240.5);
+    expect(requestCost({ id: 11, landlord_price: 99 }, invoiced)).toBe(99);
+    expect(requestCost({ landlord_price: 12 })).toBe(12);
+    expect(requestCost({ id: 12, landlord_price: null }, invoiced)).toBeNull();
+  });
+});

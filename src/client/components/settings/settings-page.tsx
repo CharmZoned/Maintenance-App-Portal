@@ -20,6 +20,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { Vendor, VendorCategory } from "@/types";
 import { PageShell } from "@/components/page-shell";
+import { MaintenancePricingSection } from "./maintenance-pricing";
+import { FEATURES } from "@/lib/feature-flags";
 
 const COLORS = ["sky", "emerald", "amber", "rose", "violet", "fuchsia", "teal", "orange", "slate"];
 
@@ -34,16 +36,19 @@ const VENDOR_CATEGORIES: { value: VendorCategory; label: string }[] = [
 ];
 
 export function SettingsPage() {
+  // Maintenance pricing (markup rules) is a v2 setting: hidden, and never loaded, with the flag off.
+  const v2 = FEATURES.maintenanceV2;
   return (
     <PageShell
       title="Settings"
-      meta="Vendors and rent policy defaults"
+      meta={v2 ? "Vendors, rent policy and maintenance pricing" : "Vendors and rent policy defaults"}
     >
 
         <Tabs defaultValue="vendors">
           <TabsList>
             <TabsTrigger value="vendors">Vendors</TabsTrigger>
             <TabsTrigger value="policy">Rent policy</TabsTrigger>
+            {v2 ? <TabsTrigger value="pricing">Maintenance pricing</TabsTrigger> : null}
           </TabsList>
 
           <TabsContent value="vendors" className="mt-4">
@@ -52,6 +57,11 @@ export function SettingsPage() {
           <TabsContent value="policy" className="mt-4">
             <PolicyTab />
           </TabsContent>
+          {v2 ? (
+            <TabsContent value="pricing" className="mt-4">
+              <MaintenancePricingSection />
+            </TabsContent>
+          ) : null}
         </Tabs>
     </PageShell>
   );

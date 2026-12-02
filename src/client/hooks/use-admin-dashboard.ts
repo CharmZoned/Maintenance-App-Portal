@@ -16,6 +16,8 @@ import {
 import { greetingForHour, toDay } from "@/lib/admin-dates";
 import * as data from "@/lib/data";
 import { loadAdminInbox } from "@/lib/inbox";
+import { financeApi } from "@/lib/finance";
+import { FEATURES } from "@/lib/feature-flags";
 import type { Landlord, Property } from "@/types";
 
 /** A secondary read: a failure becomes `null` and only its own card degrades. */
@@ -53,6 +55,7 @@ export async function loadAdminDashboardSources(input: {
     payments,
     documents,
     inbox,
+    billedInvoices,
   ] = await Promise.all([
     // An empty shell list may mean "none yet" or "lookups failed", so confirm
     // with a real read before the page is allowed to show the empty state.
@@ -75,6 +78,9 @@ export async function loadAdminDashboardSources(input: {
     soft(data.listRecentDocumentUploads()),
     // Same inbox and unread rule as the Messages page and the rail badge.
     soft(loadAdminInbox()),
+    // Issued v2 invoices: Spend counts a v2 job once invoiced (decision #24). Admin-only RPC,
+    // and only with maintenance v2 on (off: no call; Spend is the legacy figure).
+    isAdmin && FEATURES.maintenanceV2 ? soft(financeApi.myBilled(input.now.getFullYear())) : Promise.resolve(null),
   ]);
 
   return {
@@ -98,6 +104,7 @@ export async function loadAdminDashboardSources(input: {
     payments,
     documents,
     inbox,
+    billedInvoices,
   };
 }
 

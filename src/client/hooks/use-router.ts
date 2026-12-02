@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { FEATURES } from "@/lib/feature-flags";
 
 export type Route =
   | { name: "dashboard" }
@@ -26,6 +27,7 @@ export type Route =
   | { name: "applications" }
   | { name: "users" }
   | { name: "settings" }
+  | { name: "finance" }
   | { name: "listings" }
   | { name: "not-found" };
 
@@ -75,6 +77,8 @@ export function parseRoute(path: string): Route {
   if (path === "/applications") return { name: "applications" };
   if (path === "/users") return { name: "users" };
   if (path === "/settings") return { name: "settings" };
+  // Maintenance finance is a v2 screen: with the flag off it does not exist.
+  if (path === "/finance") return FEATURES.maintenanceV2 ? { name: "finance" } : { name: "not-found" };
   if (path === "/listings") return { name: "listings" };
   return { name: "not-found" };
 }

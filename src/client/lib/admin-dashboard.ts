@@ -67,7 +67,7 @@ import { countUnreadConversations, officeKey, type InboxConversation } from "@/l
 import { displayNameFromEmail } from "@/lib/portal-nav";
 import { liveUnits, vacantUnlistedUnits } from "@/lib/listings-overview";
 import { formatVisit, hasScheduledVisit, isOpenRequest, toRequestStatus, visitInfo } from "@/lib/request-status";
-import { billedSpendSummary } from "@/lib/billed-spend";
+import { billedSpendSummary, invoicedCentsByRequest, type BilledInvoiceInput } from "@/lib/billed-spend";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
 import {
@@ -124,6 +124,11 @@ export interface AdminDashboardSources {
   documents: RecentDocumentUpload[] | null;
   /** Every conversation the admin can open in Messages, with real unread state. */
   inbox: InboxConversation[] | null;
+  /**
+   * Issued v2 maintenance invoices this year (`fin_my_billed`). Spend counts a
+   * v2 job once invoiced (decision #24). Optional: absent or null = none.
+   */
+  billedInvoices?: BilledInvoiceInput[] | null;
 }
 
 // ── Tunables ───────────────────────────────────────────────────────
@@ -185,10 +190,20 @@ function sumDollars(amounts: readonly (number | string | null | undefined)[]): n
 
 /**
  * What a completed request cost, for "Spend" and the activity feed: the price
- * the landlord is billed (`landlord_price`), not what the worker is paid.
- * The dashboard reports on the landlords' portfolio, so it shows their cost.
+ * the landlord is billed, not what the worker is paid. The dashboard reports
+ * on the landlords' portfolio, so it shows their cost.
+ *
+ * Decision #24 ("billed" means invoiced): a v2 request's cost is its issued
+ * invoice total (`invoicedCents`, from `fin_my_billed`); a v1 request keeps
+ * its legacy `landlord_price`. A v2 request that is not invoiced has no cost
+ * yet (v2 requests never carry a legacy price).
  */
-export function requestCost(wo: Pick<WorkOrder, "landlord_price">): number | null {
+export function requestCost(
+  wo: Pick<WorkOrder, "landlord_price"> & { id?: number },
+  invoicedCents?: ReadonlyMap<number, number>,
+): number | null {
+  const invoiced = wo.id != null ? invoicedCents?.get(wo.id) : undefined;
+  if (invoiced != null) return centsToDollars(invoiced);
   return wo.landlord_price;
 }
 
@@ -1378,6 +1393,7 @@ const PAID_BY: Record<string, string> = {
  * unit updates, approvals) do not appear here.
  */
 function buildActivity(ctx: Ctx): ActivityModel {
+  const invoiced = invoicedCentsByRequest(ctx.sources.billedInvoices);
   const { sources, today, people } = ctx;
   const feeds = [sources.statusEvents, sources.comments, sources.payments, sources.documents];
   if (feeds.every((feed) => feed == null) && ctx.awaiting == null && sources.accounts == null) {
@@ -1408,7 +1424,7 @@ function buildActivity(ctx: Ctx): ActivityModel {
         icon: "check",
         title: joinParts([
           `${wo.title} completed`,
-          requestCost(wo) != null ? money(requestCost(wo)!) : null,
+          requestCost(wo, invoiced) != null ? money(requestCost(wo, invoiced)!) : null,
           worker ? personRef(worker) : null,
         ]),
         context: joinParts([place, requestRef(wo), whenLabel(moment, today)]),
@@ -1662,7 +1678,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     if (!day || day > today) continue;
     if (periodOf(day) === ctx.period) completedThisMonth += 1;
   }
-  const spend = billedSpendSummary(sources.workOrders, ctx.now);
+  const spend = billedSpendSummary(sources.workOrders, ctx.now, sources.billedInvoices ?? []);
 
   const requests: RequestSummary[] = open
     .slice()

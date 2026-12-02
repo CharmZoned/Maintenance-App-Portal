@@ -1735,7 +1735,17 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
       `select tablename, rowsecurity from pg_tables where schemaname = 'public' order by tablename`,
     );
     expect(tables.filter((t) => !t.rowsecurity).map((t) => t.tablename)).toEqual([]);
-    const postW1 = tables.map((t) => t.tablename).filter((name) => !PRE_W1_PUBLIC_TABLES.has(name));
+    // Wave 3 tables are covered by their own suites:
+    //   notifications (2026120420xxxx) -> tests/requirements/w3-notify*.test.ts
+    //   finance (20261204100000_w3_fin_tables) -> tests/requirements/w3-finance*.test.ts
+    const W3_NOTIFY_TABLES = new Set(["NotificationRecipients", "NotificationDeliveries", "NotificationPreferences"]);
+    const W3_FINANCE_TABLES = new Set([
+      "FinancialAdjustments", "LandlordTransactions", "MaintenanceInvoices", "MaintenanceRequestFinancials",
+      "ProcessorFees", "StaffPayoutAccounts", "WorkerPayoutItems", "WorkerPayouts",
+    ]);
+    const postW1 = tables
+      .map((t) => t.tablename)
+      .filter((name) => !PRE_W1_PUBLIC_TABLES.has(name) && !W3_NOTIFY_TABLES.has(name) && !W3_FINANCE_TABLES.has(name));
     expect(postW1.sort()).toEqual([...NEW_TABLES].sort());
   });
 });

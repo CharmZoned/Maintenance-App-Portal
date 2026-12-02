@@ -1152,6 +1152,7 @@ describe("loading from the portal database", () => {
 
     for (const [name, value] of Object.entries(sources)) {
       if (name === "landlords") continue; // comes from the app shell, not this loader
+      if (name === "billedInvoices") continue; // maintenance v2 only (flag off here: null, no call)
       expect(value, `${name} failed to load`).not.toBeNull();
     }
     expect(sources.properties.map((p) => p.name).sort()).toEqual(["Birch House", "Maple Court"]);

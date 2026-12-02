@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { STATUS_STYLES } from "@/components/patterns/status-chip";
 import type { TimelineEntry } from "@/lib/request-timeline";
 import { cn } from "@/lib/utils";
+import { SharedThreadLabel, SharedThreadMoneyWarning } from "./v2/shared-thread-hint";
 
 /**
  * Request timeline + message box (Figma "UPGRADED — Request" Timeline; spec §2.4).
@@ -32,6 +33,11 @@ export interface RequestTimelineComposer {
    */
   onSend: (body: string, internal: boolean) => void | Promise<void>;
   placeholder?: string;
+  /**
+   * v2 request (W3): label the shared thread "Visible to tenant, owner and technician",
+   * and, unless `sharedThreadNotice` is "label", softly warn when "$" or digits are typed.
+   */
+  sharedThreadNotice?: "label" | "label_and_warning";
 }
 
 export interface RequestTimelineProps {
@@ -294,6 +300,7 @@ export function RequestComposer({
       onSubmit={(e) => void send(e)}
     >
       {composer.showInternalToggle ? <InternalSwitch checked={internal} onChange={setInternal} /> : null}
+      {composer.sharedThreadNotice && !internal ? <SharedThreadLabel /> : null}
       <div className="flex gap-2">
         <Input
           value={body}
@@ -306,6 +313,7 @@ export function RequestComposer({
           Send
         </Button>
       </div>
+      {composer.sharedThreadNotice === "label_and_warning" && !internal ? <SharedThreadMoneyWarning text={body} /> : null}
     </form>
   );
 }

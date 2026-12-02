@@ -1095,3 +1095,29 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 4. **Concurrency.** PGlite runs one connection, so the "simultaneous" tests run serially. The real-Postgres concurrency CI job (WS-7) is still needed.
 5. **Leftover float sums.** `payments-model.ts` `formatUsd` (always shows two decimals) and the rent page's remaining displays should move to `money.ts`.
 6. **Release ordering is unchanged.** Wave 0 must ship to production after the existing backlog release (§9 prerequisites).
+
+---
+
+## Appendix C: deferred follow-ups from PR review (2026-12-02)
+
+Nice-to-have and nit review threads on #128, #129 and #122 that were answered and resolved without a code change. None of them blocks a merge. Pick these up in a hygiene pass.
+
+| # | Item | Source thread |
+|---|---|---|
+| 1 | Add payment notes to the `record_payment` replay hash. Also make the "key without hash" branch strict. | #128, #122 |
+| 2 | Re-running the D6 comment-audience correction would undo hand-over stamps. Document that it must not be re-run, or make it refuse once hand-overs exist. | #128 |
+| 3 | `protect_maintenance_request` exists as several full copies. Add a test that fails if the live body is missing key markers. | #128 |
+| 4 | The legacy price backfill holds request locks until commit. Batch it if production volume is large. | #129, #122 |
+| 5 | `gross_profit_cents` on `cost_known = false` legacy versions equals the landlord amount. Reports exclude them; consider a NULL generated value. Fix the stale header in `20261202130200`. | #129 |
+| 6 | Emergency expiry is enforced on the next write. The Wave 3 sweep escalates it; there's no automatic stage change. | #129 |
+| 7 | Add a defensive request lock inside `create_price_version`. Callers already lock. | #129 |
+| 8 | Per-row `idempotency_key` columns on versions, offers and approvals have no unique index. Replay protection lives in `private.rpc_idempotency`. | #129 |
+| 9 | `price_lines_totals` is per-row deferred, so commits are O(n²) in lines. Make it statement-level if versions grow large. | #129 |
+| 10 | Clamp overpaid charges in the admin dashboard rent totals, matching `balanceCents`. | #122 |
+| 11 | Payment dialog: mint a new idempotency key after a 22023 conflict. | #122 |
+| 12 | `workerHoldsJob` treats an unknown staff id as the assignee. Gate the status buttons until the id loads. The database already refuses the actions. | #122 |
+| 13 | Narrow the worker and landlord `my_action` zod enums. | #122 |
+| 14 | `isLate` and `chargeStatusChip` should compare in cents. | #122 |
+| 15 | `VALIDATE` the `NOT VALID` request CHECKs in the R3 contract release (plan §9). | #122 |
+| 16 | Type the workflow RPC client from `types.supabase.ts`, and split `maintenance-workflow.ts`. | #122 |
+| 17 | Add price versions to the request delete archive. | #122 |

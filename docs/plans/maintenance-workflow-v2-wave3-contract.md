@@ -161,3 +161,32 @@ Scheduling: a guarded migration, `…_w3_pg_cron_sweeps.sql`, calls `cron.schedu
   - the Realtime publication guard;
   - that RLS stops a user from reading another user's rows.
 - **Settings:** admin-only RPCs, and that rule changes affect *new* versions only.
+
+## Amendment 1: independent-review fixes (draft PR #135)
+
+The Wave 3 migrations were edited in place (they had never been applied anywhere):
+
+- **Overdue reminders** (§2.3) quote the outstanding balance (total − net payments − credits − write-offs, `private.fin_invoice_sums`), never the invoice total: "… is past due: $X outstanding". The daily digest sums the balances.
+- **Lock order** (§1.3): every finance writer locks the `MaintenanceRequests` row `FOR UPDATE` first, then the invoice or payout it changes. `private.fin_recompute` takes the request lock again before deriving. The derived cache therefore equals `fin_derive` under any interleaving.
+- **Reversals** (§1.3 `fin_record_landlord_txn`): `p_reverses_id` also reverses a `credit` or `write_off`. The reversal is the same type, on the same invoice, stored negative, and the reversals of one original never exceed it in total (`EXCEEDS_REVERSIBLE`). An invoice whose payments, credits and write-offs all net to zero can then be voided.
+- **Payouts per (request, worker)** (§1.2, §1.3): `worker_payout_status` belongs to the currently assigned worker. Each (request, worker) pair has at most one live `payout` item. A worker is never paid twice for a job, and a new worker after a reopen and reassignment can be paid.
+- **Settling adjustments** (§1.2): once the worker has been paid, outstanding = the worker-side adjustments recorded after that payment − the worker's paid `adjustment` / `clawback` items. 0 is `paid`, > 0 is `adjusted`, < 0 is `clawback_pending`. `fin_record_payout` settles `adjusted` with an `adjustment` item and `clawback_pending` with a `clawback` item, which is entered positive and stored negative. The default amount is the outstanding amount. A payout total may be negative.
+- **Audit columns**: `authenticated` has `SELECT` only on the business columns of `MaintenanceInvoices`, `LandlordTransactions` and `WorkerPayouts`. `issued_by`, `voided_by`, `recorded_by`, `created_by` and `idempotency_key` are admin-only, read through the definer RPCs.
+- **`ar_aging`** covers invoices issued between `p_from` and `p_to` that were still live at `p_to`.
+- **Idempotency**: the hashed payload holds the date parameters as passed. A NULL date stays NULL, and "now" is filled in only when the row is stored.
+- **Notifications**:
+  - `private.notification_failures` records fan-out failures, readable by approved admins via `admin_list_notification_failures(p_limit)`.
+  - `Settings.notifications_email_enabled` defaults to `'false'`. While it is off, no `NotificationDeliveries` rows are written.
+  - The dispatcher's claim skips rows when email is off, when the recipient is gone, or when the recipient is no longer approved for the row's audience.
+- **Client**: with `FEATURES.maintenanceV2` off, the client makes no `fin_*` call. The Finance rail entry, the `/finance` route (not found) and the Settings "Maintenance pricing" tab are hidden, and the Billed figures use the legacy computation.
+
+## Amendment 2: worker payouts across workers (PR #135 review, round 2)
+
+Supersedes the "Payouts per (request, worker)" and "Settling adjustments" bullets of Amendment 1 where they differ. The migrations were again edited in place.
+
+- **Per-worker status** (§1.2): `private.fin_worker_statuses(request)` gives every worker of the job their own status: the assigned worker, and every worker with a live `payout` item (a worker paid before a reopen and reassignment). `paid` / `adjusted` / `clawback_pending` come from that worker's outstanding balance; `scheduled` from a pending payout; only the assigned worker is `due` (closed) or `not_due`.
+- **Request status** aggregates them, first match wins: `due`, `adjusted`, `clawback_pending`, `scheduled`, `not_due`, `paid`. `settlement_status` is `settled` only when every worker of the job is paid with nothing outstanding (and the landlord side is paid or written off, and the job is closed).
+- **Attribution**: `FinancialAdjustments` carries no staff id. A worker-side adjustment belongs to the worker whose live paid `payout` item is the most recent one recorded before it. Each adjustment counts for exactly one worker. An adjustment recorded before any live paid payout belongs to nobody, and the payout amount settles it.
+- **`fin_record_payout`**: the assigned worker as before. A former worker is accepted only while their own status is `adjusted` (an `adjustment` item) or `clawback_pending` (a `clawback` item). Otherwise the call is refused with 22023 `p_items`. Nobody ever gets a second live `payout` item. A NULL amount means that worker's default: the agreed pay for `due`, and |outstanding| for a settlement.
+- **`fin_report('payouts_due')`**: one row per closed job and worker whose own status is `due`, `adjusted` or `clawback_pending`. New key `worker_payout_status` (that worker's). `amount_cents` is the agreed pay for `due`, and the signed outstanding otherwise (< 0: owed back).
+- **Admin `finance` view**: new key `worker_balances` = [{staff_id, staff_name, status, outstanding_cents, is_assigned}], one entry per row of `fin_worker_statuses`. The request page offers one payout / top-up / clawback action per payable worker and defaults the amount to |outstanding| for a settlement.

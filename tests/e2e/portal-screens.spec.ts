@@ -46,6 +46,7 @@ test.describe("[R8] Admin web portal — who sees what", () => {
     await expect(kpis.getByText("Open requests")).toBeVisible();
     await expect(kpis.getByText("Approvals waiting")).toBeVisible();
     // Count badges append to a link's text ("People 1 …"), so compare the label line only.
+    // No "Finance": it is a maintenance v2 destination and the browser build runs with the flag off.
     expect((await navLinks(page)).map((text) => text.split("\n")[0])).toEqual([
       "Dashboard",
       "Maintenance",

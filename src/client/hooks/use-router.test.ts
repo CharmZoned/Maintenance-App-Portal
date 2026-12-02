@@ -1,7 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { FEATURES } from "@/lib/feature-flags";
 import { parseRoute, pathnameOf, splitLocation } from "./use-router";
 
+afterEach(() => {
+  FEATURES.maintenanceV2 = false;
+});
+
 describe("parseRoute", () => {
+  it("[W3] /finance exists only with maintenance v2 on (off: not found)", () => {
+    FEATURES.maintenanceV2 = false;
+    expect(parseRoute("/finance")).toEqual({ name: "not-found" });
+    FEATURES.maintenanceV2 = true;
+    expect(parseRoute("/finance")).toEqual({ name: "finance" });
+  });
+
   it("maps maintenance detail to request", () => {
     expect(parseRoute("/maintenance")).toEqual({ name: "maintenance" });
     expect(parseRoute("/maintenance/new")).toEqual({ name: "report-issue" });
