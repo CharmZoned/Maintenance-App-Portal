@@ -4,7 +4,11 @@
  * Permission granted is not enough: success requires an active browser
  * subscription saved for this account. Never treat a local toggle as enabled.
  */
-import { notificationBackend } from "./notification-backend";
+import {
+  markNotificationRelationMissing,
+  notificationBackend,
+  notificationRelationUnavailable,
+} from "./notification-backend";
 import {
   isMissingBackend,
   PUSH_LOCK_SCREEN_BODY,
@@ -90,8 +94,17 @@ function enqueueRevoke(endpoint: string): void {
   writeRevokeQueue([...next]);
 }
 
+async function pushRpc(name: string, args?: Record<string, unknown>) {
+  if (notificationRelationUnavailable(name)) {
+    return { data: null, error: { code: "PGRST202", message: "not available" } };
+  }
+  const result = await notificationBackend.rpc(name, args);
+  markNotificationRelationMissing(name, result.error);
+  return result;
+}
+
 async function revokeEndpoint(endpoint: string): Promise<void> {
-  const { error } = await notificationBackend.rpc(PUSH_RPC.revoke, { p_endpoint: endpoint });
+  const { error } = await pushRpc(PUSH_RPC.revoke, { p_endpoint: endpoint });
   if (error) {
     if (isMissingBackend(error)) return;
     throw new Error(error.message || "Couldn’t remove this device.");
@@ -139,7 +152,7 @@ function subscriptionKeys(sub: PushSubscription): { endpoint: string; p256dh: st
 }
 
 export async function listPushDevices(): Promise<PushDeviceRow[]> {
-  const { data, error } = await notificationBackend.rpc(PUSH_RPC.listDevices);
+  const { data, error } = await pushRpc(PUSH_RPC.listDevices);
   if (error) {
     if (isMissingBackend(error)) return [];
     throw new Error(error.message || "Couldn’t load devices.");
@@ -163,7 +176,7 @@ export async function listPushDevices(): Promise<PushDeviceRow[]> {
 
 export async function registerThisDevice(userId: string): Promise<void> {
   const key = vapidPublicKey();
-  if (!key) throw new Error("Phone notifications are not configured on this site yet.");
+  if (!key) throw new Error("This site is not yet set up to send phone alerts.");
   const registration = await currentRegistration();
   if (!registration?.pushManager) throw new Error("This browser cannot subscribe to phone notifications.");
   const permission = await Notification.requestPermission();
@@ -173,7 +186,7 @@ export async function registerThisDevice(userId: string): Promise<void> {
     applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
   });
   const keys = subscriptionKeys(sub);
-  const { error } = await notificationBackend.rpc(PUSH_RPC.register, {
+  const { error } = await pushRpc(PUSH_RPC.register, {
     p_endpoint: keys.endpoint,
     p_p256dh: keys.p256dh,
     p_auth: keys.auth,
@@ -218,7 +231,7 @@ export async function disableThisDevice(): Promise<void> {
 }
 
 export async function revokeDevice(id: string): Promise<void> {
-  const { error } = await notificationBackend.rpc(PUSH_RPC.revoke, { p_id: id });
+  const { error } = await pushRpc(PUSH_RPC.revoke, { p_id: id });
   if (error) {
     if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
@@ -258,7 +271,7 @@ export async function reconcilePushForUser(userId: string): Promise<void> {
   if (previous === userId) return;
   try {
     const keys = subscriptionKeys(sub);
-    const { error } = await notificationBackend.rpc(PUSH_RPC.register, {
+    const { error } = await pushRpc(PUSH_RPC.register, {
       p_endpoint: keys.endpoint,
       p_p256dh: keys.p256dh,
       p_auth: keys.auth,
@@ -292,7 +305,7 @@ export async function sendTestNotification(): Promise<void> {
   if (wait > 0) {
     throw new Error(`Wait ${Math.ceil(wait / 1000)} seconds before sending another test.`);
   }
-  const { error } = await notificationBackend.rpc(PUSH_RPC.sendTest);
+  const { error } = await pushRpc(PUSH_RPC.sendTest);
   try {
     sessionStorage.setItem(TEST_SENT_AT_KEY, String(Date.now()));
   } catch {

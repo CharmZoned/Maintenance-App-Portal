@@ -143,3 +143,21 @@ export function isMissingBackend(error: { code?: string; message?: string } | nu
     /does not exist|schema cache|could not find the (function|table)/i.test(message)
   );
 }
+
+const OPTIONAL_REST_TABLES = [ACTIVITY_TABLE, PREFERENCE_TABLE] as const;
+const OPTIONAL_REST_RPCS = Object.values(PUSH_RPC);
+
+/**
+ * REST paths this lane may 404 while Agent A's schema is not on the environment.
+ * Smoke tests ignore those 404s; any other table or status still fails.
+ */
+export function isOptionalNotificationBackendPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  for (const table of OPTIONAL_REST_TABLES) {
+    if (path === `/rest/v1/${table}`) return true;
+  }
+  for (const rpc of OPTIONAL_REST_RPCS) {
+    if (path === `/rest/v1/rpc/${rpc}`) return true;
+  }
+  return false;
+}

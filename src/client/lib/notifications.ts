@@ -26,7 +26,11 @@ import {
   type InboxViewer,
 } from "@/lib/inbox";
 import { formatMessageTime, type NotificationItemData } from "@/lib/messages";
-import { notificationBackend } from "@/lib/notification-backend";
+import {
+  markNotificationRelationMissing,
+  notificationBackend,
+  notificationRelationUnavailable,
+} from "@/lib/notification-backend";
 import {
   ACTIVITY_TABLE,
   isNotificationEventType,
@@ -485,6 +489,17 @@ function parseActivityRows(data: unknown): NotificationActivityRow[] {
   return rows;
 }
 
+async function loadActivityRows(): Promise<NotificationActivityRow[]> {
+  if (notificationRelationUnavailable(ACTIVITY_TABLE)) return [];
+  const { data, error } = await notificationBackend
+    .from(ACTIVITY_TABLE)
+    .select("event_id, event_type, occurred_at, request_id, conversation_key, headline")
+    .order("occurred_at", { ascending: false })
+    .limit(STATUS_SCAN);
+  if (markNotificationRelationMissing(ACTIVITY_TABLE, error) || error) return [];
+  return parseActivityRows(data);
+}
+
 let viewerCache: { key: string; viewer: Promise<NotificationViewer | null> } | null = null;
 
 function viewerKeyOf(row: { userId: string; role: string; tenantId: number | null; staffId: number | null }): string {
@@ -561,7 +576,7 @@ export async function loadNotifications(
   const historySelect =
     "id, created_at, maintenance_request_id, from_status, to_status, changed_by_user_id, changed_by_role";
 
-  const [inbox, history, reopens, urgent, reads, activity] = await Promise.all([
+  const [inbox, history, reopens, urgent, reads, activityRows] = await Promise.all([
     loadInbox(viewer),
     supabase
       .from("MaintenanceRequestStatusHistory")
@@ -588,17 +603,12 @@ export async function loadNotifications(
           .limit(URGENT_SCAN)
       : none,
     supabase.from("NotificationReads").select("item_key, read_at"),
-    notificationBackend
-      .from(ACTIVITY_TABLE)
-      .select("event_id, event_type, occurred_at, request_id, conversation_key, headline")
-      .order("occurred_at", { ascending: false })
-      .limit(STATUS_SCAN),
+    loadActivityRows(),
   ]);
   fail(history.error);
   fail(reopens.error);
   fail(urgent.error);
   fail(reads.error);
-  const activityRows = activity.error ? [] : parseActivityRows(activity.data);
 
   const statusEvents = [
     ...((history.data ?? []) as StatusEventRow[]),

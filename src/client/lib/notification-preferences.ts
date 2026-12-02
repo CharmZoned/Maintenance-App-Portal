@@ -1,5 +1,9 @@
 import type { AppRole } from "@/types.supabase";
-import { notificationBackend } from "./notification-backend";
+import {
+  markNotificationRelationMissing,
+  notificationBackend,
+  notificationRelationUnavailable,
+} from "./notification-backend";
 import {
   ACCOUNT_PREF_CHANNELS,
   CATEGORY_COPY,
@@ -74,18 +78,24 @@ export function categoriesFromRows(
   }));
 }
 
+const UNAVAILABLE_PREFS =
+  "Notification preferences are not available on this environment yet. In-app alerts still work.";
+
 export async function loadNotificationPreferences(
   userId: string,
   role: AppRole,
 ): Promise<PreferenceLoad> {
+  if (notificationRelationUnavailable(PREFERENCE_TABLE)) {
+    return { status: "unavailable", message: UNAVAILABLE_PREFS };
+  }
   const { data, error } = await notificationBackend
     .from(PREFERENCE_TABLE)
     .select("user_id, event_type, channel, enabled, updated_at");
   if (error) {
-    if (isMissingBackend(error)) {
+    if (markNotificationRelationMissing(PREFERENCE_TABLE, error) || isMissingBackend(error)) {
       return {
         status: "unavailable",
-        message: "Notification preferences are not available on this environment yet. In-app alerts still work.",
+        message: UNAVAILABLE_PREFS,
       };
     }
     return { status: "error", message: error.message || "Couldn’t load notification preferences." };
@@ -112,11 +122,14 @@ export async function saveCategoryPreference(input: {
     channel: input.channel,
     enabled: input.enabled,
   }));
+  if (notificationRelationUnavailable(PREFERENCE_TABLE)) {
+    throw new Error("Notification preferences are not available on this environment yet.");
+  }
   const { error } = await notificationBackend.from(PREFERENCE_TABLE).upsert(rows, {
     onConflict: "user_id,event_type,channel",
   });
   if (error) {
-    if (isMissingBackend(error)) {
+    if (markNotificationRelationMissing(PREFERENCE_TABLE, error) || isMissingBackend(error)) {
       throw new Error("Notification preferences are not available on this environment yet.");
     }
     throw new Error(error.message || "Couldn’t save notification preferences.");

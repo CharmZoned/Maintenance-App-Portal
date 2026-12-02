@@ -170,7 +170,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
       <p className="mt-1 text-xs text-muted-foreground">{copy.body}</p>
       {!configured ? (
         <p className="mt-3 text-sm text-muted-foreground" role="status">
-          Phone delivery is not configured on this site yet. In-app alerts still work.
+          This site is not yet set up to send phone alerts. In-app alerts still work.
         </p>
       ) : null}
 
