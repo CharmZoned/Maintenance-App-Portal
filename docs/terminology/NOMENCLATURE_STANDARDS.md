@@ -1,0 +1,97 @@
+# Nomenclature standards
+
+**Status** · Proposed for product owner review
+
+**Applies to** · Portal UI, responsive web and installed web app, notifications, marketing handoffs, support, documentation and new code
+
+Use the [Master data dictionary](MASTER_DATA_DICTIONARY.md) for definitions and technical mappings. Use the [decision register](TERMINOLOGY_DECISION_REGISTER.md) to approve changes. Approved names take effect at the scope recorded in their decision. Refer to the staging evidence when an existing label or identifier needs interpretation.
+
+## Brand, roles and personas
+
+| Concept | Proposed display | Scope and usage |
+| --- | --- | --- |
+| Product | Landlord Gopher | App chrome, browser title, installed experience, notifications and help. Use the full organization name where the website formally identifies the service provider. |
+| `admin` | Administrator | Permission role. Use **the office** for collective sender, support or contact copy. Use **office staff** for the real-world team. |
+| `landlord` | Property owner | Portal role, owner-facing title and People directory. Use **owner** after the first reference when the property context is clear. A **property owner record** can exist before account linking. |
+| `tenant` | Tenant | Approved portal role linked to a tenant record. Use **prospective renter** or **rental applicant** for the applicable public or screening context. |
+| `maintenance` | Maintenance technician | Portal role for someone doing maintenance. **Technician** is the short form in context. **Team member** identifies a directory record that may represent a technician, contractor or office staff member. |
+| `Vendors` record | Vendor | Administrative provider reference. Use **Assigned team member** for the directory record linked through `assigned_staff_id`. |
+| Support recipient | Landlord Gopher office | Use **the office** after the first reference. Reserve **Property manager** for an identified property-specific contact. |
+| Portal user | Portal account | Use for the signed-in identity and access process. Label the requested role, assigned role, linked record, email confirmation and approval as separate facts. |
+
+Use **Requested portal role** in review or account management. Use a task-oriented question such as **Which portal do you need?** in public sign-up. Use **Assigned portal role** and **Link record** in admin review. An email or ID match can find a candidate account for a directory record. Display **No matching account** when the directory query finds neither. Use **Confirm your email** and **Pending approval** for their respective account steps.
+
+## Business entities and scoped views
+
+- **Maintenance request** is the record across creation, assignment, visits, work, completion and reopening. Use **job** when the technician acts on their assigned work, such as **My jobs** or **Accept job** in the enabled workflow. Use the same request number and canonical status when referring to the record across roles.
+- **Visit** is the scheduled attendance on a request. **Arrival window** gives the start and end. **Follow-up date** is the checkpoint for a held request. Lead with **Assigned** for the person and **Visit scheduled** for the appointment event.
+- **Property** is the managed asset. **Unit** is the rentable space. **Home** may describe a specific rental unit to its tenant or a public visitor. **Common area** identifies a property-level request location. **Rental listing** is the public publication of an eligible unit. **Sample listing** labels a preview.
+- **Lease** is the tenancy agreement. **Rental application** is a prospective renter's screening record. **Management inquiry** and **Listing inquiry** are public contact submissions with different subjects. **Account approval** grants portal access when the other access requirements are satisfied.
+- **Rent charge** is a billed ledger obligation. **Payment attempt** tracks payment initiation. **Payment** is a recorded transaction. **Payment receipt** documents a recorded payment. **Rent roll** is the owner's period view, **Rent ledger** the office's posting view, **Payment ledger** the tenant's transaction view and **Payment history** the owner's tenant or unit history.
+- **Maintenance pricing** is the office surface for **Worker pay** and **Property owner price**. Use **Your pay** for the technician's value. Use **Maintenance amount** for a completed request's displayed owner amount and **Completed maintenance total** for the sum of those amounts.
+- **Document type** describes purpose, such as lease or addendum. **File format** describes the file, such as PDF. **Whole property** describes scope and **Document access** names the authorized audience. Labels identify the parties with access.
+- **Messages** is the destination. **Inbox** is the list. One **conversation** groups messages. An **office conversation** is between a portal user and the office. A **request conversation** follows a maintenance request. The **Request timeline** also shows status history. **Unread conversations** counts groups with new qualifying messages.
+
+## Navigation and labels
+
+Use the same destination label in primary navigation, mobile menus, breadcrumbs, accessibility names and support directions for the same audience. Use the canonical entity as the page title. An approved shorter menu label may retain context in its accessible name and page heading. Use role-specific destination names where the view, action or audience changes, as with **My jobs**, **Rent roll** or **Rent ledger**. Apply the same policy on mobile and desktop.
+
+Use a singular noun for an entity, detail page or field. Use plurals for collections and navigation, such as **Maintenance requests**, **Properties**, **Documents** and **Messages**. Use sentence case for navigation, headings, buttons, status chips and form labels. Preserve proper names and the platform's exact **Add to Home Screen** wording. Use the singular form for one result and plural for other counts. Let the number describe its unit, such as **1 unread conversation**, **2 unread conversations** or **3 requests need assignment**.
+
+Use visible text as the basis for the accessible name. Include the action and object in icon-only names, such as **Open navigation menu**, **Close notifications** and **Download document**. Use a persistent label and supplementary placeholder or hint on forms. Give empty, loading, denied, error and stale-data states their own text and use an appropriate announcement for dynamic updates.
+
+| UI pattern | Proposed usage |
+| --- | --- |
+| Open intake | **Request maintenance** for tenant and property owner entry points. **New request** opens office intake. |
+| Commit intake | **Submit request** for tenant and property owner, **Create request** for the administrative form. |
+| Assign and schedule | **Assign technician**, **Schedule visit** and **Reschedule visit** for individual steps. **Assign and schedule** for a combined submission. |
+| Management action | **Add property** for a new record, **Link vendor** for a request association, **Save changes** for editing. |
+| Close or cancel | **Close** dismisses a surface, including a submitted request that is still processing. **Cancel** abandons the current draft when that is the actual consequence. |
+| Destructive operation | Repeat the object in the confirmation and button, such as **Delete request**. Explain the actual effect in the body. |
+| Recoverable failure | Name the failed operation and give **Try again** where the operation can safely repeat. |
+| Success | State the completed action, such as **Maintenance request submitted**. Report partial success when a request saves and photo uploads fail. |
+
+## Statuses, categories and events
+
+| Context | Stored or derived basis | Proposed display |
+| --- | --- | --- |
+| Request awaiting dispatch | `Open` and no assigned Staff record | New |
+| Request taken for work | `Scheduled`, or `Open` with `assigned_staff_id` | Assigned |
+| Work underway | `In Progress` | In progress |
+| Paused | `On Hold` with reason and follow-up | On hold |
+| Legacy completion | `Closed` | Completed |
+| Request list buckets | Non-closed rows, or explicitly narrower predicates | Open requests or the name of the narrower predicate, such as Needs assignment |
+| Visit | Scoped date or time window with scheduling criteria | Visit scheduled / Visit rescheduled / Missed visit |
+| Follow-up | Date attached to hold or follow-up event | Follow-up date |
+| Tenant result | `tenant_fix_response` after completion | Tenant confirmation / Yes, it’s fixed / Still a problem |
+| Priority | `Low`, `Normal`, `High`, `Urgent` | Low, Normal, High, Emergency |
+| Portal access | `pending`, `approved`, `rejected`, `suspended` | Pending approval, Approved, Rejected, Suspended |
+| Payment charge | `open`, `partial`, `paid`, `overdue`, `waived` | Unpaid, Partially paid, Paid, Overdue, Waived |
+| Payment attempt | `zelle_reported` | Awaiting payment verification |
+| Team availability | `Staff.active` | Taking new work |
+| Workflow v2 | `workflow_version`, `work_stage` and separate offer, approval and visit state | Apply its own approved labels after the feature gate and rollout have been validated. |
+
+Use business terms for actions and state transitions. Use **Start work** for the action and **In progress** for the resulting state. Use **Work completed** for the event and **Completed** for the state. A legacy history row containing only `Open` requires context before a display label implies assignment. Use **Reopened** when the recorded event establishes reopening. Render role-specific pronouns and context without changing the underlying transition meaning. Keep captioned category mappings aligned with request intake and the technician's trade selection.
+
+## Messages and notifications
+
+Identify the audience beside a compose control and in the displayed message. Use **Shared with request participants** with eligibility-aware supporting copy. Use **Internal message** with a precise explanation of the office and designated technician audience for that message. When a private office note uses its own field, call it **Office notes**. Describe a disabled composer at the surface where the restriction is enforced.
+
+Use **Notifications** for the bell and panel and **Notification preferences** for account settings. Use **In-app notifications**, **Email notifications** and **Device notifications** for channels. Keep browser permission, device registration, account preferences and delivery status independently understandable. Use **Mark all as read** for the bounded bell action. Use **New requests** for office intake and **High-priority and emergency requests** for the owner setting.
+
+Use a short, specific event sentence in the signed-in app with dates, times and property context as authorized. Use stable event names across app and email. Use generic lock-screen text, such as **You have a new notification.** The application opens a scoped view via its existing links. Verify provider configuration before any promise of approval follow-up, delivery time or successful send.
+
+## Technical identifiers and abbreviations
+
+| Layer | Naming rule |
+| --- | --- |
+| UI copy | Use the approved dictionary spelling, sentence case and plural rules. Existing role, priority and status mapping functions are the starting point. |
+| TypeScript | Use PascalCase for types, camelCase for values and functions, and existing repo casing for constants. Use entity-specific names for new contracts and explicit adapters for persisted values. |
+| SQL and APIs | Record exact identifiers, casing and semantics in the dictionary. Use established schema conventions for new fields and functions, including snake_case columns and RPC names. Existing quoted Postgres names have exact case. |
+| Routes and events | Design stable, lowercase paths and event IDs. Track URL, query, event and feature flag compatibility separately from visible copy. |
+| Abbreviations | Expand uncommon initials the first time, such as **bank transfer (ACH)** and **row-level security (RLS)**. Retain familiar file formats such as PDF and standard units such as sq ft with meaningful accessible text. |
+| Internal shorthand | Use `MR-` as part of the existing request reference. Keep `WO`, `RLS`, `RPC`, internal environment keys and event tokens in technical contexts. |
+
+When a new label needs approval, reference its definition, audience, affected surfaces, persisted mapping and proposed wording in the decision register. Record newly approved terms in both dictionary formats as part of that doc change. Treat existing quoted copy, archived history and external platform terminology according to their source context.
+
+[Back to terminology audit](README.md)
