@@ -16,11 +16,11 @@ Use the [Master data dictionary](MASTER_DATA_DICTIONARY.md) for definitions and 
 | `tenant` | Tenant | Approved portal role linked to a tenant record. Use **prospective renter** or **rental applicant** for the applicable public or screening context. |
 | `maintenance` | Maintenance technician | Approved in D03 for the maintenance access role. **Team member** identifies a directory record that may represent a technician, contractor or office staff member. |
 | Team directory | Landlord Gopher Team Directory | Approved in D01 as the directory title. **Team member** names one record in the directory. |
-| `Vendors` record | Vendor | Administrative provider reference. Use **Assigned team member** for the directory record linked through `assigned_staff_id`. |
+| `Vendors` record | Vendor | Administrative provider reference. D07 approves **Select vendor** on a request, **Create vendor** for a new directory record and **Assignee** for the person linked through `assigned_staff_id`. |
 | Support recipient | Landlord Gopher Team | Approved in D01 as the support contact name. Reserve **Property manager** for an identified property-specific contact. |
 | Portal user | Portal account | Use for the signed-in identity and access process. Label the requested role, assigned role, linked record, email confirmation and approval as separate facts. |
 
-Use **Requested access**, **Portal role** and **Link profile** in account review, as approved in D04. Use a task-oriented question such as **Which portal do you need?** in public sign-up. An email or ID match can find a candidate account for a directory record. Display **No matching account** when the directory query finds neither. Use **Confirm your email** and **Pending approval** for their respective account steps.
+Use **Requested access**, **Portal role** and **Link profile** in account review, as approved in D04. Use a task-oriented question such as **Which portal do you need?** in public sign-up. D05 approves **Pending approval**, **Approved**, **Rejected** and **Suspended** for the account states. Display **No matching account** when the directory search yields no match by ID or email. Use **Confirm your email** for the confirmation step. D06 approves **We’ll email you once approved** with a [delivery verification requirement](IMPLEMENTATION_PLAN.md#approved-wording-and-rollout).
 
 ## Business entities and scoped views
 
@@ -46,7 +46,7 @@ Use visible text as the basis for the accessible name. Include the action and ob
 | Open intake | **Request maintenance** for tenant and property owner entry points. **New request** opens office intake. |
 | Commit intake | **Submit request** for tenant and property owner, **Create request** for the administrative form. |
 | Assign and schedule | **Assign technician**, **Schedule visit** and **Reschedule visit** for individual steps. **Assign and schedule** for a combined submission. |
-| Management action | **Add property** for a new record, **Link vendor** for a request association, **Save changes** for editing. |
+| Management action | **Add property** for a new property, **Select vendor** for a request association, **Create vendor** for a vendor record, **Save changes** for editing. |
 | Close or cancel | **Close** dismisses a surface, including a submitted request that is still processing. **Cancel** abandons the current draft when that is the actual consequence. |
 | Destructive operation | Repeat the object in the confirmation and button, such as **Delete request**. Explain the actual effect in the body. |
 | Recoverable failure | Name the failed operation and give **Try again** where the operation can safely repeat. |
@@ -61,11 +61,12 @@ Use visible text as the basis for the accessible name. Include the action and ob
 | Work underway | `In Progress` | In progress |
 | Paused | `On Hold` with reason and follow-up | On hold |
 | Legacy completion | `Closed` | Completed |
-| Request list buckets | Non-closed rows, or explicitly narrower predicates | Open requests or the name of the narrower predicate, such as Needs assignment |
+| Request list buckets | All non-completed requests, or open requests with no assignee | **Open requests** for the inclusive list and **Needs assignment** for open requests with no assignee. Identify the scope of narrower counts. |
 | Visit | Scoped date or time window with scheduling criteria | Visit scheduled / Visit rescheduled / Missed visit |
 | Follow-up | Date attached to hold or follow-up event | Follow-up date |
 | Tenant result | `tenant_fix_response` after completion | Tenant confirmation / Yes, it’s fixed / Still a problem |
-| Priority | `Low`, `Normal`, `High`, `Urgent` | Low, Normal, High, Emergency |
+| Priority | `Low`, `Normal`, `High`, `Urgent` | Low, Normal, **High priority**, **Emergency** |
+| Urgent repair guidance | Support contact instructions and immediate-danger guidance | **Urgent maintenance help** |
 | Portal access | `pending`, `approved`, `rejected`, `suspended` | Pending approval, Approved, Rejected, Suspended |
 | Payment charge | `open`, `partial`, `paid`, `overdue`, `waived` | Unpaid, Partially paid, Paid, Overdue, Waived |
 | Payment attempt | `zelle_reported` | Awaiting payment verification |
@@ -76,7 +77,7 @@ Use business terms for actions and state transitions. Use **Start work** for the
 
 ## Messages and notifications
 
-Identify the audience beside a compose control and in the displayed message. Use **Shared with request participants** with eligibility-aware supporting copy. Use **Internal message** with a precise explanation of the office and designated technician audience for that message. When a private office note uses its own field, call it **Office notes**. Describe a disabled composer at the surface where the restriction is enforced.
+Identify the audience beside a compose control and in the displayed message. Use **Shared Message** with eligibility-aware supporting copy. Use **Internal Message** with a precise explanation of the office and designated technician audience for that message. Use **Landlord Gopher Notes** for the separate office notes field. These three labels use the casing approved in D10. Describe a disabled composer at the surface where the restriction is enforced.
 
 Use **Notifications** for the bell and panel and **Notification preferences** for account settings. Use **In-app notifications**, **Email notifications** and **Device notifications** for channels. Keep browser permission, device registration, account preferences and delivery status independently understandable. Use **Mark all as read** for the bounded bell action. Use **New requests** for office intake and **High-priority and emergency requests** for the owner setting.
 
