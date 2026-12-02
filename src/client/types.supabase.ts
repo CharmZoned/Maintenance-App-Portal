@@ -1439,6 +1439,7 @@ export interface Database {
           p_provider_id: string | null;
           p_type: string;
           p_payload?: Json;
+          p_event_id?: string | null;
         };
         Returns: string;
       };

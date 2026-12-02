@@ -49,15 +49,15 @@ Vault names used by `notification_wake_dispatch()` (hosted only; create in Dashb
 | `notification_functions_url` | `https://<project-ref>.supabase.co` |
 | `notification_worker_secret` | same as `NOTIFICATION_WORKER_SECRET` |
 
-## Database kill switches
+## Kill switches (three gates, all default off / capture)
 
-Table `private.notification_delivery_controls` (singleton `id = true`):
+Live customer email or push requires **all three**. Flipping one switch does nothing.
 
-- `email_live` default **false**
-- `push_live` default **false**
-- optional allowlists
+1. **Env** `NOTIFICATION_EMAIL_MODE` / `NOTIFICATION_PUSH_MODE` — unset defaults to `capture`. `live` or `allowlist` is forced back to `capture` unless the matching DB live flag is true.
+2. **Agent C table** `private.notification_delivery_controls` (singleton `id = true`): `email_live` / `push_live` default **false**, plus optional allowlists.
+3. **Agent A table** `private.notification_channel_config.mode` per channel, default **`off`**. `notification_get_delivery_controls()` reports `email_live`/`push_live` true only when C's flag is true **and** A's mode is `live` or `allowlist`. Recheck suppresses `not_allowlisted` only; `off` and `capture` still enqueue/record without a provider send.
 
-Env `live` or `allowlist` is forced back to `capture` while the matching DB flag is false. Email and push are independent: enabling email does not enable push.
+Email and push are independent. `VITE_APP_ENV` is not a send guard. Unset Resend/VAPID keys also force capture.
 
 ## Agent A RPC contract
 
@@ -101,7 +101,7 @@ Hosted end-to-end 5s is **not** claimed until staging runs with Agent A's wake-o
 ## Rollback
 
 1. Set `NOTIFICATION_EMAIL_MODE=off` and/or `NOTIFICATION_PUSH_MODE=off`
-2. Keep `email_live` / `push_live` false
+2. Keep `email_live` / `push_live` false and A's `notification_channel_config.mode` at `off`
 3. Do not bulk-replay queued rows; expire/reconcile first
 
 ## Local / preview / staging

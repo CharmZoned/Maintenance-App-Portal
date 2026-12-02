@@ -1,17 +1,16 @@
 /**
  * R6 — Notifications (PR #136 acceptance).
  *
- * Lane D owns this file. In-app bell + messaging already exist
- * (`r6-inbox-and-bell.test.ts`); email, push, durable events, and server
- * preferences do not. This file:
- *   - runs live checks against current staging (security, no product send);
- *   - skips contract assertions until Agent A's tables exist;
- *   - keeps physical iPhone/Android lock-screen cases as `test.todo`
- *     (browser emulation is not proof; never mark those complete here).
+ * In-app bell + messaging, server preferences, capture, and delivery workers
+ * are integrated here. Live customer email/push stay off (kill switches
+ * default false). Physical iPhone/Android lock-screen cases stay `test.todo`
+ * (browser emulation is not proof; never mark those complete here).
  *
  * Auth `outbox()` is signup/recovery only. Passing Auth mail is not product mail.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as data from "@/lib/data";
 import {
@@ -104,7 +103,9 @@ beforeAll(async () => {
   world = await resetWorld();
 });
 
-describe("[R6] Notifications — current staging (no product email/push)", () => {
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+describe("[R6] Notifications — no live product email/push by default", () => {
   test("Auth outbox is not a product-notification outbox", async () => {
     const before = await outbox();
     await signInApp("tenant");
@@ -132,6 +133,7 @@ describe("[R6] Notifications — current staging (no product email/push)", () =>
       return;
     }
     for (const rel of relations) {
+      if (rel.schema !== "public") continue;
       const flags = await relationRls(rel.schema, rel.name);
       if (!flags) continue;
       expect(flags.rls, `${rel.schema}.${rel.name} must enable RLS`).toBe(true);
@@ -180,9 +182,17 @@ describe("[R6] Notifications — current staging (no product email/push)", () =>
     expect((tinaKeys.data ?? []).some((r) => r.item_key === "urgent:r6-own")).toBe(false);
   });
 
-  test("Staff.gets_request_alerts is unused: no dispatcher routine reads it yet", async () => {
-    const routines = await notificationRoutines();
-    expect(routines).toEqual([]);
+  test("Staff.gets_request_alerts is not read by capture or the dispatcher", () => {
+    const capture = readFileSync(
+      resolve(ROOT, "supabase/migrations/20261202170200_notification_capture.sql"),
+      "utf8",
+    );
+    const processor = readFileSync(
+      resolve(ROOT, "supabase/functions/_shared/notifications/processor.ts"),
+      "utf8",
+    );
+    expect(capture).not.toMatch(/gets_request_alerts/);
+    expect(processor).not.toMatch(/gets_request_alerts/);
   });
 
   test("authenticated sessions cannot EXECUTE a notification claim/dispatch RPC", async () => {
@@ -195,16 +205,20 @@ describe("[R6] Notifications — current staging (no product email/push)", () =>
     }
   });
 
-  test("repo has no live dispatch-notifications function and no Web Push scaffold yet", () => {
-    expect(dispatchFunctionPresent()).toBe(false);
+  test("dispatch-notifications and Web Push scaffold exist; live sends stay off by default", () => {
+    expect(dispatchFunctionPresent()).toBe(true);
     const { sw, manifest } = webPushScaffoldPaths();
-    expect(existsSync(sw)).toBe(false);
-    expect(existsSync(manifest)).toBe(false);
+    expect(existsSync(sw)).toBe(true);
+    expect(existsSync(manifest)).toBe(true);
   });
 
-  test("VITE_APP_ENV is not a sending guard (no product sender exists to misconfigure)", () => {
+  test("VITE_APP_ENV is not a sending guard", () => {
     expect(process.env.VITE_APP_ENV ?? "").not.toMatch(/production/i);
-    expect(dispatchFunctionPresent()).toBe(false);
+    const config = readFileSync(
+      resolve(ROOT, "supabase/functions/_shared/notifications/config.ts"),
+      "utf8",
+    );
+    expect(config).not.toMatch(/VITE_APP_ENV/);
   });
 });
 

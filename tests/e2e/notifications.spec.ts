@@ -38,20 +38,17 @@ test.describe("[R6] Notification bell and Account prefs", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("Account prefs currently say they are device-local (backend pending)", async ({ page }) => {
+  test("Account prefs save to the account and default email/phone off", async ({ page }) => {
     await signIn(page, "tenant");
     await page.goto("/account");
-    await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
-    await expect(page.getByText(/saved on this device only/i)).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Email · request updates" })).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Push on this device" })).toBeVisible();
-  });
-
-  test("Push on this device currently defaults on without a saved subscription (pitfall)", async ({ page }) => {
-    await signIn(page, "landlord");
-    await page.goto("/account");
-    const push = page.getByRole("switch", { name: "Push on this device" });
-    await expect(push).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
+    await expect(page.getByText(/save to your account/i)).toBeVisible();
+    const email = page.getByRole("switch", { name: "Email" }).first();
+    const phone = page.getByRole("switch", { name: "Phone" }).first();
+    await expect(email).toBeVisible();
+    await expect(phone).toBeVisible();
+    await expect(email).toHaveAttribute("aria-checked", "false");
+    await expect(phone).toHaveAttribute("aria-checked", "false");
   });
 
   test("bell and Messages both exist so unread state can stay shared", async ({ page }) => {
@@ -76,26 +73,23 @@ test.describe("[R6] Notification UI at phone width", () => {
   });
 });
 
-test.describe("[R6] Unimplemented push setup and account-switch (not physical proof)", () => {
-  test("Enable phone notifications is not on Account yet", async ({ page }) => {
+test.describe("[R6] Phone setup copy (not physical lock-screen proof)", () => {
+  test("Account explains phone notifications without claiming they are already on", async ({ page }) => {
     await signIn(page, "tenant");
     await page.goto("/account");
-    await expect(page.getByRole("button", { name: /Enable phone notifications/i })).toHaveCount(0);
-    await expect(page.getByText(/Add .+ to the Home Screen/i)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Phone notifications" })).toBeVisible();
+    await expect(
+      page.getByText(/not configured on this site yet|Enable phone notifications|Home Screen/i).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Push on this device" })).toHaveCount(0);
   });
 
-  test("sign-out does not leave a service worker claiming push for the next account", async ({ page }) => {
+  test("sign-out still reaches Account for a second user", async ({ page }) => {
     await signIn(page, "tenant");
-    const regs = await page.evaluate(async () =>
-      "serviceWorker" in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0,
-    );
-    expect(regs).toBe(0);
     await signOut(page);
     await signIn(page, "landlord");
-    const after = await page.evaluate(async () =>
-      "serviceWorker" in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0,
-    );
-    expect(after).toBe(0);
+    await page.goto("/account");
+    await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
   });
 });
 

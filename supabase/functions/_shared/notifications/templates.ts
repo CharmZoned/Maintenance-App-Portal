@@ -47,6 +47,14 @@ const COPY: Record<string, { subject: string; body: string }> = {
     subject: "New message",
     body: "You have a new message.",
   },
+  "chat.office_message": {
+    subject: "New message",
+    body: "You have a new message.",
+  },
+  "chat.request_comment": {
+    subject: "New message",
+    body: "You have a new message.",
+  },
 };
 
 const ALLOWED_PATH = /^\/(maintenance(?:\/\d+)?|messages|home|dashboard|account)(?:\?[A-Za-z0-9_=&%.:-]{0,200})?$/;
@@ -89,14 +97,19 @@ export function renderPushPayload(item: ClaimedDelivery): {
   title: string;
   body: string;
   tag: string;
-  data: { eventId: string; path: string };
+  dest: string;
+  eventId: string;
+  data: { eventId: string; path: string; dest: string };
 } {
   const copy = eventCopy(item.eventType);
+  const dest = allowlistedPath(item.destinationPath);
   return {
     title: "Landlord Gopher",
     body: copy.body,
     tag: item.eventId,
-    data: { eventId: item.eventId, path: allowlistedPath(item.destinationPath) },
+    dest,
+    eventId: item.eventId,
+    data: { eventId: item.eventId, path: dest, dest },
   };
 }
 
@@ -107,6 +120,8 @@ export function pushTtlSeconds(eventType: string): number {
       return 6 * 60 * 60;
     case "office.message":
     case "request.message":
+    case "chat.office_message":
+    case "chat.request_comment":
       return 60 * 60;
     case "request.urgent":
       return 24 * 60 * 60;
@@ -117,12 +132,24 @@ export function pushTtlSeconds(eventType: string): number {
 
 export function pushUrgency(eventType: string): "very-low" | "low" | "normal" | "high" {
   if (eventType === "request.urgent") return "high";
-  if (eventType === "office.message" || eventType === "request.message") return "normal";
+  if (
+    eventType === "office.message" ||
+    eventType === "request.message" ||
+    eventType === "chat.office_message" ||
+    eventType === "chat.request_comment"
+  ) {
+    return "normal";
+  }
   return "low";
 }
 
 export function isMessageEvent(eventType: string): boolean {
-  return eventType === "office.message" || eventType === "request.message";
+  return (
+    eventType === "office.message" ||
+    eventType === "request.message" ||
+    eventType === "chat.office_message" ||
+    eventType === "chat.request_comment"
+  );
 }
 
 function escapeHtml(value: string): string {

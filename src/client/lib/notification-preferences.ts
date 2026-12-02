@@ -1,5 +1,9 @@
 import type { AppRole } from "@/types.supabase";
-import { notificationBackend } from "./notification-backend";
+import {
+  markNotificationRelationMissing,
+  notificationBackend,
+  notificationRelationUnavailable,
+} from "./notification-backend";
 import {
   ACCOUNT_PREF_CHANNELS,
   CATEGORY_COPY,
@@ -27,18 +31,17 @@ export type PreferenceLoad =
   | { status: "unavailable"; message: string }
   | { status: "error"; message: string };
 
-function asRows(data: unknown): NotificationPreferenceRow[] {
+function asRows(data: unknown, userId: string): NotificationPreferenceRow[] {
   if (!Array.isArray(data)) return [];
   const rows: NotificationPreferenceRow[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== "object") continue;
     const row = raw as Record<string, unknown>;
-    if (typeof row.user_id !== "string") continue;
     if (typeof row.event_type !== "string" || !isNotificationEventType(row.event_type)) continue;
     if (typeof row.channel !== "string" || !isNotificationChannel(row.channel)) continue;
     if (typeof row.enabled !== "boolean") continue;
     rows.push({
-      user_id: row.user_id,
+      user_id: typeof row.user_id === "string" ? row.user_id : userId,
       event_type: row.event_type,
       channel: row.channel,
       enabled: row.enabled,
@@ -48,17 +51,28 @@ function asRows(data: unknown): NotificationPreferenceRow[] {
   return rows;
 }
 
+function channelEnabled(
+  rows: readonly NotificationPreferenceRow[],
+  eventTypes: readonly string[],
+  channel: AccountPrefChannel,
+): boolean {
+  return rows.some((row) => eventTypes.includes(row.event_type) && row.channel === channel && row.enabled);
+}
+
 function categoryEnabled(
   rows: readonly NotificationPreferenceRow[],
   category: NotificationCategory,
   channel: AccountPrefChannel,
   role: AppRole,
 ): boolean {
+  if (category === "new_messages") {
+    const officeOn = channelEnabled(rows, ["office.message", "chat.office_message"], channel);
+    const requestOn = channelEnabled(rows, ["request.message", "chat.request_comment"], channel);
+    return officeOn && requestOn;
+  }
   const types = eventTypesForCategory(category, role);
   if (types.length === 0) return false;
-  return types.every((eventType) =>
-    rows.some((row) => row.event_type === eventType && row.channel === channel && row.enabled),
-  );
+  return types.every((eventType) => channelEnabled(rows, [eventType], channel));
 }
 
 export function categoriesFromRows(
@@ -74,23 +88,24 @@ export function categoriesFromRows(
   }));
 }
 
+const UNAVAILABLE_PREFS =
+  "Notification preferences are not available on this environment yet. In-app alerts still work.";
+
 export async function loadNotificationPreferences(
   userId: string,
   role: AppRole,
 ): Promise<PreferenceLoad> {
-  const { data, error } = await notificationBackend
-    .from(PREFERENCE_TABLE)
-    .select("user_id, event_type, channel, enabled, updated_at");
+  if (notificationRelationUnavailable(PREFERENCE_TABLE)) {
+    return { status: "unavailable", message: UNAVAILABLE_PREFS };
+  }
+  const { data, error } = await notificationBackend.rpc("list_notification_preferences");
   if (error) {
-    if (isMissingBackend(error)) {
-      return {
-        status: "unavailable",
-        message: "Notification preferences are not available on this environment yet. In-app alerts still work.",
-      };
+    if (markNotificationRelationMissing(PREFERENCE_TABLE, error) || isMissingBackend(error)) {
+      return { status: "unavailable", message: UNAVAILABLE_PREFS };
     }
     return { status: "error", message: error.message || "Couldn’t load notification preferences." };
   }
-  const rows = asRows(data).filter((row) => row.user_id === userId);
+  const rows = asRows(data, userId).filter((row) => row.user_id === userId);
   return { status: "ready", rows, categories: categoriesFromRows(rows, role) };
 }
 
@@ -106,17 +121,16 @@ export async function saveCategoryPreference(input: {
   }
   const types = eventTypesForCategory(input.category, input.role);
   if (types.length === 0) return;
-  const rows = types.map((event_type) => ({
-    user_id: input.userId,
-    event_type,
-    channel: input.channel,
-    enabled: input.enabled,
-  }));
-  const { error } = await notificationBackend.from(PREFERENCE_TABLE).upsert(rows, {
-    onConflict: "user_id,event_type,channel",
+  if (notificationRelationUnavailable(PREFERENCE_TABLE)) {
+    throw new Error("Notification preferences are not available on this environment yet.");
+  }
+  const { error } = await notificationBackend.rpc("set_notification_preference_category", {
+    p_category: input.category,
+    p_channel: input.channel,
+    p_enabled: input.enabled,
   });
   if (error) {
-    if (isMissingBackend(error)) {
+    if (markNotificationRelationMissing(PREFERENCE_TABLE, error) || isMissingBackend(error)) {
       throw new Error("Notification preferences are not available on this environment yet.");
     }
     throw new Error(error.message || "Couldn’t save notification preferences.");

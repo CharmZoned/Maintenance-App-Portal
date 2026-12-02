@@ -503,7 +503,12 @@ describe("[C] templates, endpoints, and worker auth", () => {
     expect(email.text).toContain("https://portal.example.test/messages?thread=office:1");
     expect(push.body).toBe(eventCopy("request.message").body);
     expect(push.data.path).toBe("/messages?thread=office:1");
+    expect(push.dest).toBe("/messages?thread=office:1");
+    expect(push.eventId).toBe("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    expect(push.data.dest).toBe(push.dest);
     expect(isMessageEvent("office.message")).toBe(true);
+    expect(isMessageEvent("chat.office_message")).toBe(true);
+    expect(isMessageEvent("chat.request_comment")).toBe(true);
   });
 
   it("rejects private, local, and non-https push endpoints", () => {

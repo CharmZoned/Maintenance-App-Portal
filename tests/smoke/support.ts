@@ -7,6 +7,7 @@
  */
 import { test as base, expect, type Page, type Request } from "@playwright/test";
 import { DEMO_ACCOUNTS, DEMO_ROLE_ORDER, homePathForDemoRole, type DemoRoleKey } from "../../src/client/lib/demo-accounts";
+import { isOptionalNotificationBackendPath } from "../../src/client/lib/notification-contract";
 
 export { expect };
 export type { DemoRoleKey };
@@ -85,6 +86,9 @@ export const test = base.extend<{ problems: Problems }>({
       if (!SUPABASE_API.test(new URL(res.url()).pathname)) return;
       if (res.status() >= 400) {
         const u = new URL(res.url());
+        // Agent A's notification tables/RPCs are not on every environment yet.
+        // The UI degrades; a 404 here is not a broken screen.
+        if (res.status() === 404 && isOptionalNotificationBackendPath(u.pathname)) return;
         problems.list.push(`${res.request().method()} ${u.pathname}${u.search} → ${res.status()}`);
       }
     });

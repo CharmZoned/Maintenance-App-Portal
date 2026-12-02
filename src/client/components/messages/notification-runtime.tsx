@@ -6,6 +6,7 @@ import {
   reconcilePushForUser,
   registerThisDevice,
   thisDeviceIsSubscribed,
+  vapidKeyConfigured,
 } from "@/lib/push-subscriptions";
 import { allowlistedDestination } from "@/lib/notification-navigation";
 import { announceInboxChanged } from "@/lib/inbox";
@@ -34,7 +35,7 @@ export function NotificationRuntime({
       await reconcilePushForUser(userId);
       if (cancelled) return;
       const browser = readBrowserPushState();
-      const subscribed = await thisDeviceIsSubscribed();
+      const subscribed = await thisDeviceIsSubscribed(userId);
       const capability = describePushCapability({
         platform: browser.platform,
         standalone: browser.standalone,
@@ -44,11 +45,15 @@ export function NotificationRuntime({
       });
       let dismissed = false;
       try {
-        dismissed = sessionStorage.getItem(DISMISS_KEY) === "1";
+        dismissed = localStorage.getItem(DISMISS_KEY) === "1";
       } catch {
         dismissed = false;
       }
-      if (!dismissed && (capability === "permission_prompt" || capability === "install_required")) {
+      if (
+        vapidKeyConfigured() &&
+        !dismissed &&
+        (capability === "permission_prompt" || capability === "install_required")
+      ) {
         setPrompt(true);
       }
     })();
@@ -66,7 +71,7 @@ export function NotificationRuntime({
         announceInboxChanged();
       }
       if (data.type === "lg:push-subscription-change") {
-        void reconcilePushForUser(userId);
+        void reconcilePushForUser(userId, { force: true });
       }
     };
     const worker = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
@@ -81,7 +86,7 @@ export function NotificationRuntime({
 
   function dismiss() {
     try {
-      sessionStorage.setItem(DISMISS_KEY, "1");
+      localStorage.setItem(DISMISS_KEY, "1");
     } catch {
       /* ignore */
     }
@@ -115,6 +120,11 @@ export function NotificationRuntime({
               permission: browser.permission,
               subscriptionSaved: false,
             }) === "install_required") {
+              onNavigate("/account");
+              dismiss();
+              return;
+            }
+            if (!vapidKeyConfigured()) {
               onNavigate("/account");
               dismiss();
               return;

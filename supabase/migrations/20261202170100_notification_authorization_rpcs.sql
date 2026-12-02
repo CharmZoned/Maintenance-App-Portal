@@ -261,18 +261,28 @@ SET search_path TO ''
 AS $function$
   SELECT COALESCE(
     (
-      SELECT enabled
-      FROM public."NotificationPreferences"
-      WHERE user_id = p_user_id
-        AND event_type = p_event_type
-        AND channel = p_channel
+      SELECT pref.enabled
+      FROM public."NotificationPreferences" AS pref
+      WHERE pref.user_id = p_user_id
+        AND pref.channel = p_channel
+        AND (
+          pref.event_type = p_event_type
+          OR (p_event_type = 'office.message' AND pref.event_type = 'chat.office_message')
+          OR (p_event_type = 'chat.office_message' AND pref.event_type = 'office.message')
+          OR (p_event_type = 'request.message' AND pref.event_type = 'chat.request_comment')
+          OR (p_event_type = 'chat.request_comment' AND pref.event_type = 'request.message')
+        )
+      ORDER BY
+        CASE WHEN pref.event_type = p_event_type THEN 0 ELSE 1 END,
+        pref.enabled DESC
+      LIMIT 1
     ),
     false
   );
 $function$;
 
 COMMENT ON FUNCTION private.notification_preference_enabled(uuid, text, text) IS
-  'Email/push gate. Missing row is false. Never treats device-local defaults as opt-in.';
+  'Email/push gate. Missing row is false. office.message aliases chat.office_message; request.message aliases chat.request_comment.';
 
 REVOKE ALL ON FUNCTION private.notification_preference_enabled(uuid, text, text)
   FROM public, anon, authenticated;
@@ -967,6 +977,7 @@ DECLARE
   v_email text;
   v_reason text;
   v_sub_json jsonb;
+  v_channel_gate text;
 BEGIN
   PERFORM private.notification_require_service_role();
 
@@ -1027,6 +1038,8 @@ BEGIN
     v_read := private.notification_message_already_read(v_d.recipient_user_id, v_ev);
   END IF;
 
+  v_channel_gate := private.notification_channel_allows_user(v_d.channel, v_d.recipient_user_id);
+
   SELECT usr.email::text INTO v_email
   FROM auth.users AS usr
   WHERE usr.id = v_d.recipient_user_id;
@@ -1040,6 +1053,8 @@ BEGIN
       v_reason := 'preference_disabled';
     ELSIF v_read THEN
       v_reason := 'conversation_read';
+    ELSIF v_channel_gate = 'not_allowlisted' THEN
+      v_reason := v_channel_gate;
     ELSIF v_d.channel = 'push' AND (v_sub.id IS NULL OR v_sub.revoked_at IS NOT NULL OR v_sub.expired_at IS NOT NULL) THEN
       v_reason := 'subscription_missing';
     END IF;
@@ -1320,7 +1335,8 @@ CREATE OR REPLACE FUNCTION public.notification_record_provider_event(
   p_provider text,
   p_provider_id text,
   p_type text,
-  p_payload jsonb DEFAULT '{}'::jsonb
+  p_payload jsonb DEFAULT '{}'::jsonb,
+  p_event_id text DEFAULT NULL
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -1333,13 +1349,21 @@ DECLARE
   v_provider text;
   v_pid text;
   v_type text;
+  v_payload jsonb;
+  v_svix text;
 BEGIN
   PERFORM private.notification_require_service_role();
   v_provider := NULLIF(left(btrim(COALESCE(p_provider, '')), 40), '');
   v_type := NULLIF(left(btrim(COALESCE(p_type, 'unknown')), 80), '');
   v_pid := NULLIF(left(btrim(COALESCE(p_provider_id, '')), 200), '');
+  v_svix := NULLIF(left(btrim(COALESCE(p_event_id, '')), 200), '');
   IF v_provider IS NULL OR v_type IS NULL THEN
     RAISE EXCEPTION 'Provider event is missing identity' USING ERRCODE = '22023';
+  END IF;
+
+  v_payload := COALESCE(p_payload, '{}'::jsonb);
+  IF v_svix IS NOT NULL THEN
+    v_payload := v_payload || jsonb_build_object('svix_id', v_svix);
   END IF;
 
   IF v_pid IS NOT NULL THEN
@@ -1356,7 +1380,7 @@ BEGIN
     v_provider,
     v_pid,
     v_type,
-    COALESCE(p_payload, '{}'::jsonb),
+    v_payload,
     v_delivery
   )
   ON CONFLICT (provider, provider_id, event_type)
@@ -1367,12 +1391,12 @@ BEGIN
 END;
 $function$;
 
-COMMENT ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb) IS
-  'Idempotent Resend webhook record. service_role only. No recipient bodies.';
+COMMENT ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb, text) IS
+  'Idempotent Resend webhook record. p_event_id is the Svix svix-id. service_role only. No recipient bodies.';
 
-REVOKE ALL ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb)
+REVOKE ALL ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb, text)
   FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb)
+GRANT EXECUTE ON FUNCTION public.notification_record_provider_event(text, text, text, jsonb, text)
   TO service_role;
 
 NOTIFY pgrst, 'reload schema';

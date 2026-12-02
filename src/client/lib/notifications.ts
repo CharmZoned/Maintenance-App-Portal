@@ -26,7 +26,11 @@ import {
   type InboxViewer,
 } from "@/lib/inbox";
 import { formatMessageTime, type NotificationItemData } from "@/lib/messages";
-import { notificationBackend } from "@/lib/notification-backend";
+import {
+  markNotificationRelationMissing,
+  notificationBackend,
+  notificationRelationUnavailable,
+} from "@/lib/notification-backend";
 import {
   ACTIVITY_TABLE,
   isNotificationEventType,
@@ -320,6 +324,8 @@ const ACTIVITY_SENTENCE: Record<NotificationEventType, string> = {
   "request.urgent": "A high-priority request was filed",
   "office.message": "You have a new message",
   "request.message": "You have a new message on a request",
+  "chat.office_message": "You have a new message",
+  "chat.request_comment": "You have a new message on a request",
 };
 
 function activityCoveredByExisting(
@@ -358,6 +364,7 @@ function activityItem(
   if (row.event_type === "request.created" && viewer.role !== "admin") return null;
   if (row.event_type === "request.released" && viewer.role !== "admin") return null;
   const request = row.request_id != null ? requests.get(row.request_id) : undefined;
+  if (row.request_id != null && !request) return null;
   const title = request ? quote(request.title) : row.headline?.trim() || null;
   let sentence = ACTIVITY_SENTENCE[row.event_type];
   if (title) {
@@ -370,8 +377,8 @@ function activityItem(
   }
   const href = row.conversation_key
     ? messagesThreadHref(row.conversation_key)
-    : row.request_id != null
-      ? requestHref(row.request_id)
+    : request
+      ? requestHref(request.id)
       : undefined;
   return {
     id: `event:${row.event_id}`,
@@ -464,6 +471,27 @@ function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
 
+function conversationKeyFromHref(href: string): string | null {
+  const match = /(?:\?|&)thread=([^&]+)/.exec(href);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+async function loadActivityRows(): Promise<NotificationActivityRow[]> {
+  if (notificationRelationUnavailable(ACTIVITY_TABLE)) return [];
+  const { data, error } = await notificationBackend
+    .from(ACTIVITY_TABLE)
+    .select("event_id, event_type, created_at, request_id, href")
+    .order("created_at", { ascending: false })
+    .limit(STATUS_SCAN);
+  if (markNotificationRelationMissing(ACTIVITY_TABLE, error) || error) return [];
+  return parseActivityRows(data);
+}
+
 function parseActivityRows(data: unknown): NotificationActivityRow[] {
   if (!Array.isArray(data)) return [];
   const rows: NotificationActivityRow[] = [];
@@ -472,13 +500,26 @@ function parseActivityRows(data: unknown): NotificationActivityRow[] {
     const row = raw as Record<string, unknown>;
     if (typeof row.event_id !== "string") continue;
     if (typeof row.event_type !== "string" || !isNotificationEventType(row.event_type)) continue;
-    if (typeof row.occurred_at !== "string") continue;
+    const occurredAt =
+      typeof row.occurred_at === "string"
+        ? row.occurred_at
+        : typeof row.created_at === "string"
+          ? row.created_at
+          : null;
+    if (!occurredAt) continue;
+    const href = typeof row.href === "string" ? row.href : "";
     rows.push({
       event_id: row.event_id,
       event_type: row.event_type,
-      occurred_at: row.occurred_at,
-      request_id: typeof row.request_id === "number" ? row.request_id : null,
-      conversation_key: typeof row.conversation_key === "string" ? row.conversation_key : null,
+      occurred_at: occurredAt,
+      request_id:
+        typeof row.request_id === "number"
+          ? row.request_id
+          : typeof row.request_id === "string" && /^\d+$/.test(row.request_id)
+            ? Number(row.request_id)
+            : null,
+      conversation_key:
+        typeof row.conversation_key === "string" ? row.conversation_key : conversationKeyFromHref(href),
       headline: typeof row.headline === "string" ? row.headline : null,
     });
   }
@@ -561,7 +602,7 @@ export async function loadNotifications(
   const historySelect =
     "id, created_at, maintenance_request_id, from_status, to_status, changed_by_user_id, changed_by_role";
 
-  const [inbox, history, reopens, urgent, reads, activity] = await Promise.all([
+  const [inbox, history, reopens, urgent, reads, activityRows] = await Promise.all([
     loadInbox(viewer),
     supabase
       .from("MaintenanceRequestStatusHistory")
@@ -588,17 +629,12 @@ export async function loadNotifications(
           .limit(URGENT_SCAN)
       : none,
     supabase.from("NotificationReads").select("item_key, read_at"),
-    notificationBackend
-      .from(ACTIVITY_TABLE)
-      .select("event_id, event_type, occurred_at, request_id, conversation_key, headline")
-      .order("occurred_at", { ascending: false })
-      .limit(STATUS_SCAN),
+    loadActivityRows(),
   ]);
   fail(history.error);
   fail(reopens.error);
   fail(urgent.error);
   fail(reads.error);
-  const activityRows = activity.error ? [] : parseActivityRows(activity.data);
 
   const statusEvents = [
     ...((history.data ?? []) as StatusEventRow[]),

@@ -56,6 +56,21 @@ function payloadOf(event) {
   }
 }
 
+function destAndEvent(data) {
+  const nested =
+    data && typeof data.data === "object" && data.data !== null ? data.data : {};
+  const destCandidate = [data && data.dest, data && data.path, nested.dest, nested.path].find(
+    (value) => typeof value === "string" && value.length > 0,
+  );
+  const eventIdCandidate = [data && data.eventId, nested.eventId].find(
+    (value) => typeof value === "string",
+  );
+  return {
+    dest: allowlistedDestination(destCandidate || "/"),
+    eventId: typeof eventIdCandidate === "string" ? eventIdCandidate : "",
+  };
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
@@ -68,8 +83,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
       const data = payloadOf(event);
-      const dest = allowlistedDestination(typeof data.dest === "string" ? data.dest : "/");
-      const eventId = typeof data.eventId === "string" ? data.eventId : "";
+      const { dest, eventId } = destAndEvent(data);
       const tag = eventId ? `lg:${eventId}` : "lg:update";
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const visible = windows.some((client) => client.visibilityState === "visible" && client.focused);
@@ -120,9 +134,23 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
     (async () => {
+      const previous = event.oldSubscription;
+      let next = event.newSubscription;
+      if (!next) {
+        try {
+          next = await self.registration.pushManager.subscribe(
+            previous?.options ?? { userVisibleOnly: true },
+          );
+        } catch {
+          next = null;
+        }
+      }
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
-        client.postMessage({ type: "lg:push-subscription-change" });
+        client.postMessage({
+          type: "lg:push-subscription-change",
+          endpoint: next && next.endpoint ? next.endpoint : null,
+        });
       }
     })(),
   );

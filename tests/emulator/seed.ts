@@ -166,6 +166,23 @@ const id = (r: { id: string | number }) => Number(r.id);
 export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions = {}): Promise<World> {
   const password = options.password ?? PASSWORD;
 
+  // reset() truncates private config; restore kill-switch defaults so tests
+  // match a freshly migrated database (both flags/modes stay off).
+  try {
+    await db.admin(
+      `insert into private.notification_channel_config (channel, mode)
+       values ('email', 'off'), ('push', 'off')
+       on conflict (channel) do nothing`,
+    );
+    await db.admin(
+      `insert into private.notification_delivery_controls (id, email_live, push_live)
+       values (true, false, false)
+       on conflict (id) do nothing`,
+    );
+  } catch {
+    /* notification schema not applied yet (migration-on-existing-data fixtures) */
+  }
+
   const landlord = id(
     await one(
       db,

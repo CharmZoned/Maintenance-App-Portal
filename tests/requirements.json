@@ -41,7 +41,7 @@
     {
       "id": "WF6",
       "title": "Notification classification",
-      "summary": "Maintenance writers (create, offer/withdraw, accept, release, reopen) produce the PR #136 notification actions — no pool fanout, no duplicate urgent/created mail, reopen is not a booking. Email/push delivery rows skip until the contract schema exists."
+      "summary": "Maintenance writers (create, offer/withdraw, accept, release, reopen) produce the PR #136 notification actions — no pool fanout, no duplicate urgent/created mail, reopen is not a booking. Live email/push stay off until kill switches are enabled."
     }
   ]
 }

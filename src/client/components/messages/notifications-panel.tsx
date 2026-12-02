@@ -240,6 +240,11 @@ export function NotificationsPanel({
             </>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+              {loadFailed ? (
+                <p className="pt-4 text-xs text-muted-foreground" role="status">
+                  Couldn’t refresh. Showing the last loaded alerts.
+                </p>
+              ) : null}
               {groups.map((group) => (
                 <section key={group.day} className="mt-6">
                   <LandlordScopeHeading

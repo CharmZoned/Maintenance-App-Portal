@@ -35,7 +35,7 @@ describe("[R6] notification schema and worker RPCs", () => {
     );
     if (controls.present) {
       const flags = await sql<{ email_live: boolean; push_live: boolean }>(
-        `select email_live, push_live from private.notification_delivery_controls where id`,
+        `select email_live, push_live from private.notification_delivery_controls where id is true`,
       );
       expect(flags).toEqual([{ email_live: false, push_live: false }]);
     }
@@ -58,7 +58,7 @@ describe("[R6] notification schema and worker RPCs", () => {
       "public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer)",
       "public.notification_recover_expired_leases()",
       "public.notification_revoke_push_subscription(uuid, text)",
-      "public.notification_record_provider_event(text, text, text, jsonb)",
+      "public.notification_record_provider_event(text, text, text, jsonb, text)",
     ];
     const privs = await sql<{ name: string; anon: boolean; auth: boolean }>(
       `select t.name,
@@ -301,5 +301,72 @@ describe("[R6] notification schema and worker RPCs", () => {
     const anon = anonClient();
     expectDenied(await anon.from("NotificationPreferences").select("*"));
     expectDenied(await anon.from("NotificationActivity").select("*"));
+  });
+
+  test("work.started fans out to the property landlord when they opted in", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'work.started', 'email', true)`,
+      [world.users.landlord.id],
+    );
+    const [req] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequests"
+         (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority, status)
+       values ($1, $2, $3, 'Work started landlord fanout', 'Fixture.', 'Plumbing', true, 'Normal', 'Open')
+       returning id`,
+      [world.units.a.id, world.property.id, world.tenants.tenant.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`,
+      [req.id, world.staff.worker.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests"
+          set started_at = now(), status = 'In Progress'
+        where id = $1`,
+      [req.id],
+    );
+    const recips = await sql<{ recipient_user_id: string }>(
+      `select d.recipient_user_id::text
+         from private.notification_deliveries d
+         join private.notification_events e on e.id = d.event_id
+        where e.event_type = 'work.started'
+          and e.request_id = $1
+          and d.channel = 'email'`,
+      [req.id],
+    );
+    expect(recips.map((r) => r.recipient_user_id)).toContain(world.users.landlord.id);
+  });
+
+  test("C live flags stay false in get_delivery_controls while A's mode is off", async () => {
+    await sql(
+      `update private.notification_delivery_controls set email_live = true, push_live = true where id is true`,
+    );
+    const [controls] = await sql<{ controls: { email_live: boolean; push_live: boolean } }>(
+      `select public.notification_get_delivery_controls() as controls`,
+    );
+    expect(controls.controls).toMatchObject({ email_live: false, push_live: false });
+    await sql(
+      `update private.notification_delivery_controls set email_live = false, push_live = false where id is true`,
+    );
+  });
+
+  test("capture fanout is allowed to execute notification_wake_dispatch; users are not", async () => {
+    const [src] = await sql<{ src: string }>(
+      `select pg_get_functiondef('private.notification_fanout(uuid)'::regprocedure) as src`,
+    );
+    expect(src.src).toMatch(/notification_wake_dispatch\(\)/);
+
+    const [priv] = await sql<{ anon: boolean; auth: boolean; owner_can: boolean }>(
+      `select
+         has_function_privilege('anon', 'public.notification_wake_dispatch()', 'EXECUTE') as anon,
+         has_function_privilege('authenticated', 'public.notification_wake_dispatch()', 'EXECUTE') as auth,
+         has_function_privilege(
+           current_user,
+           'public.notification_wake_dispatch()',
+           'EXECUTE'
+         ) as owner_can`,
+    );
+    expect(priv).toMatchObject({ anon: false, auth: false, owner_can: true });
   });
 });

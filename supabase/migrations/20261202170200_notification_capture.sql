@@ -313,6 +313,8 @@ BEGIN
       UNION
       SELECT * FROM private.notification_user_ids_for_staff(p_request.assigned_staff_id)
       UNION
+      SELECT * FROM private.notification_user_ids_request_landlords(p_request)
+      UNION
       SELECT * FROM private.notification_user_ids_admins()
     LOOP
       IF v_uid IS DISTINCT FROM v_actor
@@ -394,7 +396,7 @@ BEGIN
       IF v_thread IS DISTINCT FROM v_author THEN
         recipient_user_id := v_thread;
         presentation := 'default';
-        preference_event_type := 'chat.office_message';
+        preference_event_type := 'office.message';
         in_app_mode := 'none';
         RETURN NEXT;
       END IF;
@@ -403,7 +405,7 @@ BEGIN
         IF v_uid IS DISTINCT FROM v_author THEN
           recipient_user_id := v_uid;
           presentation := 'default';
-          preference_event_type := 'chat.office_message';
+          preference_event_type := 'office.message';
           in_app_mode := 'none';
           RETURN NEXT;
         END IF;
@@ -423,7 +425,7 @@ BEGIN
            AND NOT (v_author_role = 'admin'::public.app_role) THEN
           recipient_user_id := v_uid;
           presentation := 'default';
-          preference_event_type := 'chat.request_comment';
+          preference_event_type := 'request.message';
           in_app_mode := 'none';
           RETURN NEXT;
         END IF;
@@ -432,7 +434,7 @@ BEGIN
         IF v_uid IS DISTINCT FROM v_author THEN
           recipient_user_id := v_uid;
           presentation := 'default';
-          preference_event_type := 'chat.request_comment';
+          preference_event_type := 'request.message';
           in_app_mode := 'none';
           RETURN NEXT;
         END IF;
@@ -452,7 +454,7 @@ BEGIN
                     AND private.notification_user_role(v_uid) = 'admin'::public.app_role) THEN
           recipient_user_id := v_uid;
           presentation := 'default';
-          preference_event_type := 'chat.request_comment';
+          preference_event_type := 'request.message';
           in_app_mode := 'none';
           RETURN NEXT;
         END IF;

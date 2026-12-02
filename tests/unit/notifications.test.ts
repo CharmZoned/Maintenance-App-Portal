@@ -275,27 +275,46 @@ describe("buildNotifications — the bell, from real events", () => {
     expect(items[0]!.sentence).toBe("New request “Kitchen tap”");
     expect(build(lena, { activity }).map((i) => i.id)).toEqual([]);
   });
+
+  it("does not use a stored headline when the reader can no longer see the request", () => {
+    const items = build(tina, {
+      requests: [],
+      activity: [
+        {
+          event_id: "evt-gone",
+          event_type: "request.assigned",
+          occurred_at: H(1),
+          request_id: 99,
+          conversation_key: null,
+          headline: "Secret tenant leak at 12 Oak St",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual([]);
+    expect(items.map((i) => i.sentence).join(" ")).not.toContain("Oak");
+  });
 });
 
-describe("buildNotifications — PR #136 classification gaps on current staging", () => {
-  it("drops Closed→Open reopen (to_status Open is not a bell status today)", () => {
+describe("buildNotifications — PR #136 classification", () => {
+  it("treats Closed→Open as reopened, not a dropped no-op", () => {
     const items = build(tina, {
       statusEvents: [{ ...event(9, 5, "Open", 1), from_status: "Closed" }],
     });
-    expect(items).toEqual([]);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.sentence).toBe("Your request “Kitchen tap” was reopened");
   });
 
-  it("presents Closed→Scheduled as a booking, not a reopen", () => {
+  it("does not present Closed→Scheduled as a new booking", () => {
     const items = build(tina, {
       statusEvents: [{ ...event(10, 5, "Scheduled", 1), from_status: "Closed" }],
     });
     expect(items).toHaveLength(1);
     expect(items[0]!.id).toBe("status:10");
-    expect(items[0]!.sentence).toMatch(/is booked/);
-    expect(items[0]!.sentence).not.toMatch(/reopened/i);
+    expect(items[0]!.sentence).toMatch(/reopened/i);
+    expect(items[0]!.sentence).not.toMatch(/is booked/);
   });
 
-  it("drops Open→Open release/offer history rows", () => {
+  it("drops Open→Open offer/withdraw history rows from the status feed", () => {
     const items = build(tina, {
       statusEvents: [{ ...event(11, 5, "Open", 1), from_status: "Open" }],
     });
@@ -317,13 +336,23 @@ describe("buildNotifications — PR #136 classification gaps on current staging"
     expect(items.map((i) => i.id)).toEqual(["status:1"]);
     expect(items.every((i) => !i.id.startsWith("event:"))).toBe(true);
   });
-});
 
-describe("PR #136 classification still to implement", () => {
-  it.todo("Closed→Open and Closed→Scheduled render as reopen, not a new booking");
-  it.todo("Open→Open release is an office-only request.released item, not dropped as a no-op");
-  it.todo("offer/withdraw history never becomes visit.scheduled or visit.rescheduled");
-  it.todo("activity event: keys do not duplicate an existing status:/urgent:/msg: item");
+  it("does not duplicate a booked visit when activity also records visit.scheduled", () => {
+    const items = build(tina, {
+      statusEvents: [event(1, 5, "Scheduled", 2)],
+      activity: [
+        {
+          event_id: "evt-visit",
+          event_type: "visit.scheduled",
+          occurred_at: H(2),
+          request_id: 5,
+          conversation_key: null,
+          headline: "Kitchen tap",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual(["status:1"]);
+  });
 });
 
 describe("conversationsToMarkRead — Mark all read clears the inbox too", () => {

@@ -11,11 +11,12 @@ const CHANNEL_PREFIX = "lg-inbox-rt:";
 const DEBOUNCE_MS = 250;
 const POLL_MS = 60_000;
 
-/** Tables already on supabase_realtime. Extra tables wait for Agent A's publication. */
+/** Tables published on supabase_realtime (including Agent A activity). */
 const REALTIME_TABLES = [
   "OfficeMessages",
   "MaintenanceRequestComments",
   "MaintenanceRequests",
+  "NotificationActivity",
 ] as const;
 
 type RealtimeHandle = {

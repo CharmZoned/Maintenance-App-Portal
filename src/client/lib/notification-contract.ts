@@ -18,6 +18,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   "request.urgent",
   "office.message",
   "request.message",
+  "chat.office_message",
+  "chat.request_comment",
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -42,8 +44,9 @@ export const ACTIVITY_TABLE = "NotificationActivity";
 export const PUSH_RPC = {
   register: "register_push_subscription",
   revoke: "revoke_push_subscription",
-  listDevices: "list_my_push_devices",
-  sendTest: "send_test_push_notification",
+  revokeByEndpoint: "revoke_push_subscription_by_endpoint",
+  listDevices: "list_push_devices",
+  sendTest: "request_test_notification",
 } as const;
 
 export function isNotificationEventType(value: string): value is NotificationEventType {
@@ -72,10 +75,9 @@ export function eventTypesForCategory(
         "work.completed",
         "request.released",
         "request.reopened",
-        ...(role === "landlord" ? (["request.urgent"] as const) : []),
       ];
     case "new_messages":
-      return ["office.message", "request.message"];
+      return ["office.message", "request.message", "chat.office_message", "chat.request_comment"];
     case "new_requests":
       if (role === "admin") return ["request.created"];
       if (role === "landlord") return ["request.urgent"];
@@ -128,6 +130,7 @@ export type PushDeviceRow = {
   created_at: string;
   updated_at: string | null;
   revoked: boolean;
+  endpoint: string | null;
 };
 
 /** Postgres / PostgREST when a table or RPC from this contract is not deployed yet. */
@@ -142,4 +145,28 @@ export function isMissingBackend(error: { code?: string; message?: string } | nu
     code === "PGRST205" ||
     /does not exist|schema cache|could not find the (function|table)/i.test(message)
   );
+}
+
+const OPTIONAL_REST_TABLES = [ACTIVITY_TABLE, PREFERENCE_TABLE] as const;
+const OPTIONAL_REST_RPCS = [
+  ...Object.values(PUSH_RPC),
+  "list_my_push_devices",
+  "send_test_push_notification",
+  "list_notification_preferences",
+  "set_notification_preference_category",
+] as const;
+
+/**
+ * REST paths this lane may 404 while Agent A's schema is not on the environment.
+ * Smoke tests ignore those 404s; any other table or status still fails.
+ */
+export function isOptionalNotificationBackendPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  for (const table of OPTIONAL_REST_TABLES) {
+    if (path === `/rest/v1/${table}`) return true;
+  }
+  for (const rpc of OPTIONAL_REST_RPCS) {
+    if (path === `/rest/v1/rpc/${rpc}`) return true;
+  }
+  return false;
 }

@@ -42,6 +42,7 @@ COMMENT ON FUNCTION private.notification_event_types() IS
   'Allowed notification event types (preference keys and captured actions). request.urgent is a preference/presentation key for High/Urgent owner delivery of request.created.';
 
 REVOKE ALL ON FUNCTION private.notification_event_types() FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.notification_event_types() TO authenticated;
 
 CREATE OR REPLACE FUNCTION private.notification_captured_event_types()
 RETURNS text[]
@@ -67,6 +68,7 @@ AS $function$
 $function$;
 
 REVOKE ALL ON FUNCTION private.notification_captured_event_types() FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.notification_captured_event_types() TO authenticated;
 
 CREATE OR REPLACE FUNCTION private.notification_channels()
 RETURNS text[]
@@ -78,6 +80,7 @@ AS $function$
 $function$;
 
 REVOKE ALL ON FUNCTION private.notification_channels() FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.notification_channels() TO authenticated;
 
 -- ── Private immutable events ────────────────────────────────────────
 
@@ -234,7 +237,7 @@ CREATE TABLE IF NOT EXISTS private.notification_channel_config (
 );
 
 COMMENT ON TABLE private.notification_channel_config IS
-  'Per-channel mode (off/capture/allowlist/live), default off. Agent C owns private.notification_delivery_controls.email_live/push_live (also default false). Do not enable live customer sends from this table.';
+  'Capture-pipeline policy per channel (off/capture/allowlist/live), default off. Live send also requires C private.notification_delivery_controls.email_live/push_live (default false) AND env NOTIFICATION_*_MODE. All three default off/capture; flipping one switch is not enough.';
 
 INSERT INTO private.notification_channel_config (channel, mode)
 VALUES ('email', 'off'), ('push', 'off')

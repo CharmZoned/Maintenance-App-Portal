@@ -130,6 +130,7 @@ describe("landlord notifications panel chrome", () => {
     const html = markup({ chrome: "landlord", items: [yesterday], loadFailed: true });
     expect(html).toContain("Yesterday · 1 update");
     expect(html).toContain("A tenant has an open request · Gate.");
+    expect(html).toContain("Couldn’t refresh. Showing the last loaded alerts.");
     expect(html).not.toContain("You&#x27;re all caught up.");
     expect(html).not.toContain("Retry");
   });

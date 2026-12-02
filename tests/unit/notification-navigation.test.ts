@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { allowlistedDestination, allowlistedSearch } from "@/lib/notification-navigation";
-import { PUSH_LOCK_SCREEN_BODY, PUSH_LOCK_SCREEN_TITLE } from "@/lib/notification-contract";
+import {
+  eventTypesForCategory,
+  isOptionalNotificationBackendPath,
+  PUSH_LOCK_SCREEN_BODY,
+  PUSH_LOCK_SCREEN_TITLE,
+} from "@/lib/notification-contract";
+import {
+  markNotificationRelationMissing,
+  notificationRelationUnavailable,
+  resetNotificationBackendAvailability,
+} from "@/lib/notification-backend";
 import { categoriesFromRows } from "@/lib/notification-preferences";
 import { describePushCapability, detectPushPlatform, installGuidance } from "@/lib/push-platform";
 
@@ -70,11 +80,58 @@ describe("push platform", () => {
   });
 });
 
+describe("optional notification backend paths", () => {
+  test("matches Agent A tables and RPCs only", () => {
+    expect(isOptionalNotificationBackendPath("/rest/v1/NotificationActivity")).toBe(true);
+    expect(isOptionalNotificationBackendPath("/rest/v1/NotificationPreferences")).toBe(true);
+    expect(isOptionalNotificationBackendPath("/rest/v1/rpc/list_my_push_devices")).toBe(true);
+    expect(isOptionalNotificationBackendPath("/rest/v1/rpc/list_push_devices")).toBe(true);
+    expect(isOptionalNotificationBackendPath("/rest/v1/rpc/register_push_subscription")).toBe(true);
+    expect(isOptionalNotificationBackendPath("/rest/v1/MaintenanceRequests")).toBe(false);
+    expect(isOptionalNotificationBackendPath("/rest/v1/NotificationReads")).toBe(false);
+    expect(isOptionalNotificationBackendPath("/rest/v1/rpc/record_payment")).toBe(false);
+  });
+
+  test("caches a missing-schema error so the next load does not 404 again", () => {
+    resetNotificationBackendAvailability();
+    expect(notificationRelationUnavailable("NotificationActivity")).toBe(false);
+    expect(
+      markNotificationRelationMissing("NotificationActivity", {
+        code: "PGRST205",
+        message: "Could not find the table 'public.NotificationActivity' in the schema cache",
+      }),
+    ).toBe(true);
+    expect(notificationRelationUnavailable("NotificationActivity")).toBe(true);
+    expect(markNotificationRelationMissing("NotificationActivity", { code: "42501", message: "permission denied" })).toBe(
+      false,
+    );
+    resetNotificationBackendAvailability();
+    expect(notificationRelationUnavailable("NotificationActivity")).toBe(false);
+  });
+});
+
 describe("preference defaults", () => {
+  test("landlord request updates do not share rows with new requests", () => {
+    const updates = eventTypesForCategory("request_updates", "landlord");
+    const created = eventTypesForCategory("new_requests", "landlord");
+    expect(updates).not.toContain("request.urgent");
+    expect(created).toEqual(["request.urgent"]);
+    expect(updates.some((type) => created.includes(type))).toBe(false);
+  });
+
   test("missing server rows are off, never locally defaulted on", () => {
     const rows = categoriesFromRows([], "tenant");
     expect(rows.every((row) => !row.email && !row.push)).toBe(true);
     expect(rows.map((row) => row.category)).toEqual(["request_updates", "new_messages"]);
+  });
+});
+
+describe("account phone copy", () => {
+  test("does not use ‘not configured’, which smoke treats as a missing-env notice", () => {
+    const setup = readFileSync(resolve("src/client/components/account/phone-notifications-setup.tsx"), "utf8");
+    const push = readFileSync(resolve("src/client/lib/push-subscriptions.ts"), "utf8");
+    expect(setup).not.toMatch(/not configured/i);
+    expect(push).not.toMatch(/not configured on this site/i);
   });
 });
 
@@ -85,5 +142,14 @@ describe("service worker lock-screen copy", () => {
     expect(source).toContain(PUSH_LOCK_SCREEN_BODY);
     expect(source).not.toMatch(/data\.(title|body|message|address|price)/);
     expect(source).toContain("showNotification(TITLE");
+    expect(source).toContain("pushManager.subscribe");
+  });
+
+  test("reads dest and eventId from top-level or nested data so taps are not stuck on /", () => {
+    const source = readFileSync(resolve("public/sw.js"), "utf8");
+    expect(source).toContain("function destAndEvent");
+    expect(source).toContain("nested.dest");
+    expect(source).toContain("nested.path");
+    expect(source).toContain("nested.eventId");
   });
 });
