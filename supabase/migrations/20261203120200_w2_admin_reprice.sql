@@ -78,6 +78,12 @@ BEGIN
   IF p_markup_flat_cents IS NOT NULL AND (p_markup_flat_cents < 0 OR p_markup_flat_cents > 100000000000) THEN
     PERFORM private.v2_bad_input('p_markup_flat_cents', 'Amount out of range');
   END IF;
+  IF p_markup_bps IS NOT NULL AND p_markup_flat_cents IS NOT NULL THEN
+    PERFORM private.v2_bad_input('p_markup_bps', 'Give a markup percentage or a flat markup, not both');
+  END IF;
+  IF p_markup_bps IS NOT NULL AND (p_markup_bps < 0 OR p_markup_bps > 10000) THEN
+    PERFORM private.v2_bad_input('p_markup_bps', 'The markup is between 0% and 100%');
+  END IF;
 
   SELECT * INTO v_current FROM public."MaintenancePriceVersions" WHERE id = w.current_price_version_id;
   SELECT * INTO v_offer FROM public."MaintenanceJobOffers"

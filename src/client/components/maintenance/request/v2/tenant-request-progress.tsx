@@ -105,7 +105,7 @@ export function TenantRequestProgress({
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-[15px] font-semibold leading-[22px] text-foreground">
+      <h2 id={headingId} className="lg-subsection text-foreground">
         What's happening
       </h2>
       <ul aria-label="What's happening" className="overflow-hidden rounded-md border border-border bg-card">

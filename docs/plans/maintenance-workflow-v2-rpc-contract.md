@@ -223,3 +223,37 @@ These are binding for both WS-2 and WS-3.
 5. **`mr_decide_change_order` result.** `{change_order_id, version_id?, material?}`. `version_id` and `material` are present only on `accept`.
 6. **Empty lists.** List RPCs return `[]`, never NULL. Every mutation envelope's `result` is an object; when there is nothing to return it is `{}`.
 7. **`22023` HINT.** Carries the offending parameter name, including its `p_` prefix (e.g. `p_counter_cents`). The client strips the prefix.
+
+## 7. Amendment 2 (2026-12-02): independent review, round 2
+
+These are binding for both the database RPCs and the client. Migrations `20261203120000`–`20261203120200`.
+
+1. **New RPC: `mr_admin_reprice(p_request_id, p_markup_bps, p_markup_flat_cents, p_override_cents, p_reason, p_expected_version, p_idempotency_key)`.** Admin only. It re-prices the landlord side without a worker step (plan §4 and §14, "absorb").
+   - **When it is allowed.** The request is in `reviewing`, and the worker has accepted the current version. The owner's latest approval of that version must also be in one of these states:
+     - `rejected`, `info_requested`, `reconsideration_requested` or `expired`;
+     - `pending` but past `expires_at`;
+     - `pending` but addressed to a landlord who no longer owns the property.
+   - **What it writes.**
+     - A `reconsideration` version with the same lines, so the same worker comp. Its markup is `p_markup_bps` or `p_markup_flat_cents`, not both. When both are NULL, it reuses the current version's markup mode. `p_override_cents` is an optional landlord-price override.
+     - The worker's accepted offer row is superseded. A new `accepted` row is written for the same worker and amount, with no offer event. No new offer is made.
+     - A new approval is requested from the current owner, and any open approval is superseded.
+   - **Result:** `{version_id, approval_id}`.
+   - **Errors:** `INVALID_TRANSITION`, `22023` (HINT = the `p_` parameter), plus the usual `42501`, `P0002`, `FEATURE_OFF`, `NOT_V2` and `SUPERSEDED`.
+   - **Client.** The wrapper is `mrAdminReprice`. The UI is the "Absorb" action in `LandlordResponseReview`.
+2. **Worker view key `my_comp_cents`.** `get_request_workflow` for a worker adds this key: the worker's own comp on the price the job runs on (the approved version, else the emergency version). It is set only when the job is assigned to the calling worker and not cancelled, and is `null` otherwise. "You'll earn" reads it, so it follows every approved change, including a worker-proposed change order that writes no offer row. It is the worker's own amount, so §5 still holds.
+3. **Materiality is measured against the owner** (plan §5.2). Change orders, the final cost and `mr_verify_and_close` compare the new landlord price with the last version the owner approved (a verbal approval counts) or ratified. A non-material change order approved by the office alone does not move that baseline. When the baseline is an emergency version, any landlord price above `maintenance_emergency_cap_cents` is material.
+4. **`mr_verify_and_close`.** It returns `NEEDS_APPROVAL` in two cases:
+   - a material final cost whose latest approval is not `approved` (for example expired, withdrawn or superseded);
+   - an emergency ratification that is still pending.
+5. **Offers and questions.**
+   - An `open` offer past `expires_at` no longer grants the offer preview. A worker who only holds such an offer gets `P0002` from `get_request_workflow`.
+   - When the office answers a worker's question (`mr_provide_info`), the answered offer is superseded and a new `open` offer row is written with a fresh TTL. The result is `{offer_id}`.
+   - When the office answers an owner's question, the approval returns to `pending` with a fresh TTL.
+6. **Who acts next.**
+   - In `reviewing`, a live open offer is the worker's `respond_offer`, even while a question to the tenant or owner is unanswered. The asked party still gets `answer_info`.
+   - A pending approval addressed to a former owner, after a sale, is treated like an expired one: the admin gets `review_landlord_response`.
+7. **A sale moves the property to a new owner.**
+   - The former owner gets `P0002` from `mr_landlord_decide` and `mr_ratify_emergency`, and their `list_my_pending_approvals` no longer lists the approval.
+   - The new owner does not inherit the old approval: their `my_approval` stays `null` until the office re-requests it with `mr_admin_reprice`.
+   - Known limit: there is no RPC to re-address an emergency ratification after a sale. The office handles that case outside the workflow.
+8. **Workers who can be offered work.** `p_staff_id` on `mr_create_offer` and `mr_declare_emergency` must be an active `Staff` row with an approved maintenance login. A trade mismatch is allowed; the client lists matching trades first and hides staff with no login.

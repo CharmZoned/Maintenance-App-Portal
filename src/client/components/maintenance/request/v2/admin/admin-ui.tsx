@@ -52,7 +52,7 @@ export function PanelSection({
     <section aria-labelledby={headingId} className={cn("flex flex-col gap-3 rounded-md bg-card p-4 shadow-edge", className)}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <Heading id={headingId} className="text-[15px] font-semibold leading-tight">
+          <Heading id={headingId} className="lg-subsection">
             {title}
           </Heading>
           {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
@@ -224,7 +224,7 @@ export function SelectField({
         aria-describedby={note ? describedBy : undefined}
         aria-required={required || undefined}
         className={cn(
-          "w-full rounded-sm bg-card px-3 text-[0.9375rem] text-foreground shadow-edge outline-none focus:shadow-[inset_0_0_0_2px_var(--ring),0_0_0_3px_var(--brand-tint)] disabled:opacity-50",
+          "w-full rounded-sm bg-card px-3 text-sm text-foreground shadow-edge outline-none focus:shadow-[inset_0_0_0_2px_var(--ring),0_0_0_3px_var(--brand-tint)] disabled:opacity-50",
           FIELD_CLASS,
           error && "shadow-[inset_0_0_0_1px_var(--destructive)]",
         )}

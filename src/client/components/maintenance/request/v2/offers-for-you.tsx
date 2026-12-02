@@ -89,7 +89,7 @@ export function OffersForYou({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="flex items-center gap-2 text-[15px] font-semibold leading-[22px] text-foreground">
+      <h2 id={headingId} className="flex items-center gap-2 lg-subsection text-foreground">
         Offers for you
         {openCount > 0 ? (
           <span

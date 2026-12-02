@@ -154,7 +154,7 @@ export function NextActionBanner({
           {actor ?? DEFAULT_ACTOR[tone]}
         </span>
         <div className="min-w-0 flex-1">
-          <p id={titleId} className="text-[15px] font-semibold leading-[22px] text-foreground">
+          <p id={titleId} className="lg-subsection text-foreground">
             {title}
           </p>
           {detail ? <p className="text-sm leading-5 text-muted-foreground">{detail}</p> : null}

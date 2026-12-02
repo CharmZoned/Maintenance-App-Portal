@@ -37,9 +37,14 @@ async function setSwitch(on: boolean): Promise<void> {
   );
 }
 
+/** Every successful response each persona received (reads and mutation envelopes), for the leak scan. */
+const RESPONSES: Array<{ p: Persona; fn: string; data: unknown }> = [];
+
 async function rpc(p: Persona | "anon", fn: string, args: Record<string, unknown> = {}): Promise<RpcResult> {
   const c = p === "anon" ? anonClient() : clients[p];
-  return (await c.rpc(fn, args)) as RpcResult;
+  const res = (await c.rpc(fn, args)) as RpcResult;
+  if (p !== "anon" && !res.error) RESPONSES.push({ p, fn, data: res.data });
+  return res;
 }
 
 async function rowVersion(id: number): Promise<number> {
@@ -166,6 +171,8 @@ describe("[W2] authorization: every other role is refused (42501 / P0002) and no
   });
 
   const others = (allowed: Persona[]) => ALL.filter((p) => !allowed.includes(p));
+  // Only request ids: fx also holds offer, approval and change-order ids.
+  const requestIds = () => [fx.sub, fx.off, fx.appr, fx.prog, fx.emerg, fx.done];
 
   type Case = { fn: string; req: () => number; args: () => Record<string, unknown>; denied: Persona[] };
   const cases: Case[] = [
@@ -185,6 +192,11 @@ describe("[W2] authorization: every other role is refused (42501 / P0002) and no
       denied: others(["admin"]),
     },
     { fn: "mr_withdraw_offer", req: () => fx.off, args: () => ({ p_request_id: fx.off, p_reason: "x" }), denied: others(["admin"]) },
+    {
+      fn: "mr_admin_reprice", req: () => fx.appr,
+      args: () => ({ p_request_id: fx.appr, p_markup_bps: 1000, p_markup_flat_cents: null, p_override_cents: null, p_reason: null }),
+      denied: others(["admin"]),
+    },
     { fn: "mr_landlord_decide", req: () => fx.appr, args: () => ({ p_approval_id: fx.approval, p_decision: "approve", p_note: null, p_target_cents: null }), denied: others(["landlord"]) },
     { fn: "mr_record_verbal_approval", req: () => fx.appr, args: () => ({ p_approval_id: fx.approval, p_note: "phone" }), denied: others(["admin"]) },
     { fn: "mr_reassign", req: () => fx.prog, args: () => ({ p_request_id: fx.prog, p_reason: "x" }), denied: others(["admin"]) },
@@ -230,7 +242,7 @@ describe("[W2] authorization: every other role is refused (42501 / P0002) and no
          (select count(*)::int from public."MaintenancePriceVersions" where request_id = any($1::bigint[])) as versions,
          (select count(*)::int from public."OfficeMessages" where maintenance_request_id = any($1::bigint[])) as messages,
          (select count(*)::int from public."MaintenanceRequestComments" where maintenance_request_id = any($1::bigint[])) as comments`,
-      [`{${Object.values(fx).filter((_, i) => true).join(",")}}`],
+      [`{${requestIds().join(",")}}`],
     );
 
   test("[W2] each mutation refuses every role that may not call it, and anon", async () => {
@@ -508,5 +520,99 @@ describe("[W2] the approval backstop holds on every path", () => {
     );
     expect(asWorkerDirect?.code).toBe("42501");
     expect(asWorkerDirect?.message ?? "").toMatch(/not offered to you/);
+  });
+});
+
+// ── Leak scan over every response (review r2) ──────────────────────
+describe("[W2] leaks: every read and every mutation envelope, as each role", () => {
+  type Pair = { key: string; value: unknown };
+  function pairs(value: unknown, out: Pair[] = []): Pair[] {
+    if (Array.isArray(value)) for (const v of value) pairs(v, out);
+    else if (value && typeof value === "object") {
+      for (const [key, v] of Object.entries(value)) {
+        out.push({ key, value: v });
+        pairs(v, out);
+      }
+    }
+    return out;
+  }
+  const nums = async (query: string, params: unknown[]) =>
+    new Set((await sql<{ n: string | number | null }>(query, params)).map((r) => Number(r.n)));
+
+  test("[W2] tenants get no amounts at all; workers only their own; owners only the landlord price", async () => {
+    // An emergency the owner ratifies, so the ratify envelope is scanned too.
+    const em = await newRequest("Leak emergency");
+    await ok("admin", "mr_declare_emergency", em, {
+      p_request_id: em, p_reason: "Flooding", p_staff_id: world.staff.worker2.id, p_lines: LABOR(30000), p_until: null,
+    });
+    await ok("landlord", "mr_ratify_emergency", em, { p_approval_id: await latestApproval(em), p_decision: "ratify", p_note: null });
+    // Read everything once more, as every party, so every read RPC is covered.
+    const ids = (await sql<{ id: number }>(`select id::int from public."MaintenanceRequests" where workflow_version = 2 order by id`)).map((r) => r.id);
+    expect(ids.length).toBeGreaterThan(10);
+    const parties: Persona[] = ["worker", "worker2", "worker3", "tenant", "tenant2", "landlord", "landlord2"];
+    for (const p of parties) {
+      for (const id of ids) await rpc(p, "get_request_workflow", { p_request_id: id });
+      if (p.startsWith("worker")) await rpc(p, "list_my_offers");
+      if (p.startsWith("landlord")) await rpc(p, "list_my_pending_approvals");
+    }
+    const seen = new Set(RESPONSES.map((r) => `${r.p}:${r.fn}`));
+    for (const fn of ["mr_worker_respond", "mr_propose_change_order", "mr_start_work", "mr_mark_work_complete"]) expect(seen.has(`worker:${fn}`), fn).toBe(true);
+    for (const fn of ["mr_landlord_decide", "mr_ratify_emergency"]) expect(seen.has(`landlord:${fn}`), fn).toBe(true);
+    expect(seen.has("tenant:mr_provide_info")).toBe(true);
+
+    const staffOf: Record<string, number> = { worker: world.staff.worker.id, worker2: world.staff.worker2.id, worker3: world.staff.worker3.id };
+    const landlordOf: Record<string, number> = { landlord: world.landlord.id, landlord2: world.otherLandlord.id };
+    const workerAllowed: Record<string, Set<number>> = {};
+    for (const [p, staff] of Object.entries(staffOf)) {
+      const own = await nums(
+        `select worker_amount_cents n from public."MaintenanceJobOffers" where staff_id = $1
+         union select e.worker_amount_cents from public."MaintenanceOfferEvents" e
+           join public."MaintenanceJobOffers" o on o.id = e.offer_id where o.staff_id = $1
+         union select worker_delta_cents from public."MaintenanceChangeOrders" where staff_id = $1
+         union select materials_delta_cents from public."MaintenanceChangeOrders" where staff_id = $1
+         union select v.worker_comp_cents from public."MaintenancePriceVersions" v
+           where v.approved_at is not null and v.request_id in (
+             select request_id from public."MaintenanceJobOffers" where staff_id = $1
+             union select request_id from public."MaintenanceChangeOrders" where staff_id = $1)`,
+        [staff],
+      );
+      workerAllowed[p] = own;
+    }
+    const landlordAllowed: Record<string, Set<number>> = {};
+    for (const [p, landlord] of Object.entries(landlordOf)) {
+      landlordAllowed[p] = await nums(
+        `select landlord_price_cents n from public."LandlordApprovals" where landlord_id = $1
+         union select v.landlord_price_cents from public."MaintenancePriceVersions" v
+           join public."MaintenanceRequests" r on r.id = v.request_id
+           left join public."Units" u on u.id = r.unit_id
+           join public."Properties" pr on pr.id = coalesce(r.property_id, u.property_id)
+          where v.approved_at is not null and pr.landlord_id = $1`,
+        [landlord],
+      );
+    }
+
+    const problems: string[] = [];
+    for (const { p, fn, data } of RESPONSES) {
+      for (const { key, value } of pairs(data)) {
+        const where = `${p} ${fn} ${key}=${JSON.stringify(value)}`;
+        if (p.startsWith("tenant")) {
+          if (/cents|price|amount|markup|margin|profit|bps|cost|comp|landlord|approval/i.test(key)) problems.push(where);
+        } else if (p.startsWith("worker")) {
+          if (/markup|margin|profit|landlord|price|bps|cost/i.test(key)) problems.push(where);
+          if (/cents/.test(key)) {
+            if (!["worker_amount_cents", "worker_delta_cents", "materials_delta_cents", "my_comp_cents"].includes(key)) problems.push(where);
+            else if (value !== null && !workerAllowed[p].has(Number(value))) problems.push(`${where} (not their own)`);
+          }
+        } else if (p.startsWith("landlord")) {
+          if (/worker|markup|margin|profit|cost|comp|bps/i.test(key)) problems.push(where);
+          if (/cents/.test(key)) {
+            if (!["landlord_price_cents", "previous_approved_cents", "approved_price_cents"].includes(key)) problems.push(where);
+            else if (value !== null && !landlordAllowed[p].has(Number(value))) problems.push(`${where} (not their price)`);
+          }
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+    expect(RESPONSES.filter((r) => r.p.startsWith("worker")).length).toBeGreaterThan(30);
   });
 });
