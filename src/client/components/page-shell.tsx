@@ -3,6 +3,7 @@ import { NotificationBell } from "@/components/chrome/notification-bell";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import { AdminPageShell } from "@/components/chrome/admin-page-shell";
+import { PortalNavMenu } from "@/components/chrome/portal-nav-menu";
 
 /**
  * Page toolbar + scroll pane (Figma Page header / PageShell).
@@ -55,7 +56,8 @@ export function PageShell({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className={cn("flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6", compactMobile && "max-md:px-4")}>
+      <header className={cn("flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6", compactMobile && "max-md:px-4", chrome?.portalMenu && "max-md:pl-2")}>
+        {chrome?.portalMenu ? <PortalNavMenu {...chrome.portalMenu} className="md:hidden" /> : null}
         <div className="min-w-0 flex-1 leading-none">
           {titleIsPageHeading ? (
             <h1 className="truncate text-[1.375rem] font-semibold tracking-[-0.01em]">{title}</h1>

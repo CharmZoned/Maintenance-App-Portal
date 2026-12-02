@@ -43,8 +43,7 @@ import { AccountPage } from "./components/account/account-page";
 import { PageShell } from "./components/page-shell";
 import {
   AdminWorkspace,
-  MobileTabBar,
-  PortalNav,
+  PortalWorkspace,
   ShellChromeProvider,
   StagingChromeGate,
   useAdminNavCounts,
@@ -641,14 +640,6 @@ export function App() {
           navigate(to);
         }}
       />
-      {/* Phone request page (Header / Phone, Type = Back): no tab bar; its sticky action bar sits at the bottom. */}
-      {isStaffShell || route.name === "request" ? null : (
-        <MobileTabBar
-          items={navItems}
-          active={activeFor(route, isStaffShell)}
-          onNavigate={(href) => navigate(href)}
-        />
-      )}
     </main>
   );
 
@@ -687,17 +678,15 @@ export function App() {
               {main}
             </AdminWorkspace>
           ) : (
-            <>
-              <div className="hidden shrink-0 md:flex">
-                <PortalNav
-                  items={navItems}
-                  active={activeFor(route, isStaffShell)}
-                  homeHref={homePath}
-                  onNavigate={(href) => navigate(href)}
-                />
-              </div>
+            <PortalWorkspace
+              items={navItems}
+              active={activeFor(route, isStaffShell)}
+              homeHref={homePath}
+              onNavigate={(href) => navigate(href)}
+              menuCount={portalUnread}
+            >
               {main}
-            </>
+            </PortalWorkspace>
           )}
           <ErrorBanner />
           <NoticeBanner />
