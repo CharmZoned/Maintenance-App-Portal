@@ -245,7 +245,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Card className="overflow-hidden p-2 sm:p-4">
             <div
-              className="lg-micro grid grid-cols-7 gap-1 text-center uppercase text-muted-foreground"
+              className="lg-micro grid grid-cols-7 gap-1 text-center uppercase tracking-wide text-muted-foreground"
               aria-hidden
             >
               {WEEKDAYS.map((d) => (
@@ -328,7 +328,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
           </Card>
 
           <Card className="flex min-h-[16rem] flex-col p-4">
-            <h2 className="text-sm font-semibold">
+            <h2 className="lg-section">
               {selectedDay
                 ? selectedDay === today
                   ? `Today · ${formatRequestDay(new Date(`${selectedDay}T00:00:00`))}`

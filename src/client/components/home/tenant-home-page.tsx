@@ -224,7 +224,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Your space, at a glance
             </p>
-            <h2 className="lg-section text-foreground">
+            <h2 className="lg-title text-foreground">
               Welcome home.
             </h2>
             <p className="text-sm leading-[1.375rem] text-muted-foreground">
@@ -321,7 +321,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
   }).slice(0, 2);
   return <div className="space-y-4">
     <header className="space-y-1">
-      <h2 className="lg-section">Welcome home.</h2>
+      <h2 className="lg-title">Welcome home.</h2>
       <UpdatedAgo updatedAt={updatedAt} />
     </header>
     <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
@@ -405,7 +405,7 @@ function PropertyCard({
           Your home
         </p>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="lg-section text-foreground">{propertyName}</h3>
+          <h3 className="lg-title text-foreground">{propertyName}</h3>
           {unitLabel ? (
             <span className="inline-flex h-7 items-center rounded-sm bg-muted px-2.5 text-xs text-foreground">
               {unitLabel.startsWith("Unit") ? unitLabel : `Unit ${unitLabel}`}

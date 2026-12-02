@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Every screen uses the one type scale in src/client/styles.css (lg-title,
- * lg-section, lg-subsection, lg-body, lg-caption, lg-stat, lg-micro, plus
+ * lg-section, lg-subsection, lg-body, lg-body-medium, lg-label, lg-caption,
+ * lg-stat, lg-micro, plus
  * Tailwind's text-sm / text-xs, which match lg-body / lg-caption). A one-off
  * size, or a raw Tailwind size outside the scale, fails here.
  */
@@ -39,7 +40,10 @@ describe("type scale", () => {
           for (const match of line.matchAll(OFF_SCALE)) offenders.push(`${rel}:${i + 1} ${match[1]}`);
         });
     }
-    expect(offenders, "use lg-title / lg-section / lg-subsection / text-sm / text-xs / lg-stat / lg-micro").toEqual([]);
+    expect(
+      offenders,
+      "use a scale level: lg-title, lg-section, lg-subsection, lg-body (text-sm), lg-body-medium, lg-label, lg-caption (text-xs), lg-stat, lg-micro",
+    ).toEqual([]);
   });
 
   it("defines each level once in styles.css", () => {

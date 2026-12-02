@@ -1059,7 +1059,7 @@ function RentCard({
         </div>
       ) : (
         <div className="mt-3 flex flex-col gap-3">
-          <p className="lg-section text-foreground">
+          <p className="lg-stat text-foreground">
             {rent.headline}
           </p>
           <div className="flex flex-col gap-2">
@@ -1130,7 +1130,7 @@ function MaintenanceCard({
         </div>
       ) : (
         <div className="mt-2">
-          <p className="lg-section text-foreground">
+          <p className="lg-stat text-foreground">
             {maintenance.countLine}
           </p>
           {maintenance.billedLine ? (

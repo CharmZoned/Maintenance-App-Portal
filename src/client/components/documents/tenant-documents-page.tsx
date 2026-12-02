@@ -265,7 +265,7 @@ export function TenantDocumentsPage() {
             Important papers, easy to find
           </p>
           {/* Display title only (not a heading) — PageShell owns the Documents heading */}
-          <p className="lg-stat text-foreground">
+          <p className="lg-title text-foreground">
             Documents
           </p>
           <p className="text-sm leading-[22px] text-muted-foreground md:hidden">
@@ -518,7 +518,7 @@ function DocumentPreviewPanel({
 
       {/* TODO(data-gap): no in-browser document preview / e-sign integration */}
       <div className="flex min-h-[220px] flex-col items-start justify-center gap-2 rounded-lg bg-muted px-6 py-10 sm:min-h-[250px] lg:min-h-[280px]">
-        <p className="lg-stat text-brand-text">{kind}</p>
+        <p className="lg-title text-brand-text">{kind}</p>
         <p className="lg-section text-foreground">
           Preview unavailable
         </p>

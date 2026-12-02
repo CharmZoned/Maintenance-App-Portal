@@ -35,7 +35,7 @@ export function AchOverlay({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[390px] gap-5 sm:max-w-[420px]">
         <DialogHeader className="space-y-2 text-left">
-          <p className="lg-micro uppercase text-muted-foreground">
+          <p className="lg-micro uppercase tracking-wide text-muted-foreground">
             Payments / Method details
           </p>
           <DialogTitle className="lg-section">ACH bank transfer</DialogTitle>

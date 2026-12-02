@@ -335,10 +335,10 @@
   /* Numbers are instrumentation: tabular figures so digits and totals stack. */
   .data { font-variant-numeric: tabular-nums; }
 
-  /* 13px sentence case, muted. NOT uppercase: the 11px tracked micro style
+  /* 12px (caption size) sentence case, muted. NOT uppercase: the 11px tracked micro style
      exists for exactly one job, the label above a KPI number, and an interface
      covered in small caps reads as a control panel rather than a product. */
-  .section-label { @apply text-[0.8125rem] font-medium leading-tight text-muted-foreground; }
+  .section-label { @apply text-xs font-medium leading-tight text-muted-foreground; }
 
   /* The one sanctioned uppercase: the label above a KPI value. */
   .stat-label {
