@@ -173,12 +173,20 @@ describe("[R6] Notifications — no live product email/push by default", () => {
   });
 
   test("pending and unrelated tenant cannot inspect office NotificationReads", async () => {
+    const admin = await clientFor("admin");
+    expect(
+      (await admin.from("NotificationReads").upsert({ item_key: "urgent:r6-admin" }, { onConflict: "user_id,item_key" }))
+        .error,
+    ).toBeNull();
+
     const pending = await clientFor("pending");
     const rows = await pending.from("NotificationReads").select("item_key, user_id");
-    expect((rows.data ?? []).every((r) => r.user_id !== world.users.admin.id)).toBe(true);
+    expect(rows.error).toBeNull();
+    expect((rows.data ?? []).some((r) => r.item_key === "urgent:r6-admin")).toBe(false);
 
     const other = await clientFor("tenant2");
     const tinaKeys = await other.from("NotificationReads").select("item_key");
+    expect(tinaKeys.error).toBeNull();
     expect((tinaKeys.data ?? []).some((r) => r.item_key === "urgent:r6-own")).toBe(false);
   });
 

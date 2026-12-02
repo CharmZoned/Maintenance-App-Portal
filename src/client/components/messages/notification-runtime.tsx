@@ -71,6 +71,7 @@ export function NotificationRuntime({
         announceInboxChanged();
       }
       if (data.type === "lg:push-subscription-change") {
+        // force only refreshes an already-bound user; unbound/other-user drops.
         void reconcilePushForUser(userId, { force: true });
       }
     };

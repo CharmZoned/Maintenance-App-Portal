@@ -213,7 +213,7 @@ export async function registerThisDevice(userId: string): Promise<void> {
     applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
   });
   const keys = subscriptionKeys(sub);
-  const { error } = await pushRpc(PUSH_RPC.register, {
+  const { data, error } = await pushRpc(PUSH_RPC.register, {
     p_endpoint: keys.endpoint,
     p_p256dh: keys.p256dh,
     p_auth: keys.auth,
@@ -228,7 +228,7 @@ export async function registerThisDevice(userId: string): Promise<void> {
     }
     throw new Error(error.message || "Couldn’t save this device.");
   }
-  await rememberBinding(userId, keys.endpoint);
+  writeBinding({ userId, endpoint: keys.endpoint, deviceId: registeredDeviceId(data) });
 }
 
 async function subscribeThisBrowser(): Promise<PushSubscription | null> {
@@ -242,12 +242,8 @@ async function subscribeThisBrowser(): Promise<PushSubscription | null> {
   });
 }
 
-async function rememberBinding(userId: string, endpoint: string): Promise<void> {
-  const devices = await listPushDevices();
-  const match =
-    devices.find((device) => device.endpoint === endpoint) ??
-    [...devices].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  writeBinding({ userId, endpoint, deviceId: match?.id ?? null });
+function registeredDeviceId(data: unknown): string | null {
+  return typeof data === "string" && data.length > 0 ? data : null;
 }
 
 function deviceLabel(): string {
@@ -276,22 +272,17 @@ export async function disableThisDevice(): Promise<void> {
   writeBinding(null);
 }
 
-export async function revokeDevice(id: string, rowEndpoint?: string | null): Promise<void> {
+export async function revokeDevice(id: string): Promise<void> {
   const binding = readBinding();
-  const sub = await currentSubscription();
   const { error } = await pushRpc(PUSH_RPC.revoke, { p_subscription_id: id });
   if (error) {
     if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
   }
-  const thisDevice =
-    binding?.deviceId === id ||
-    Boolean(rowEndpoint && sub?.endpoint && rowEndpoint === sub.endpoint) ||
-    Boolean(binding?.endpoint && sub?.endpoint && binding.endpoint === sub.endpoint);
-  if (thisDevice) {
-    if (sub) await sub.unsubscribe().catch(() => undefined);
-    writeBinding(null);
-  }
+  if (binding?.deviceId !== id) return;
+  const sub = await currentSubscription();
+  if (sub) await sub.unsubscribe().catch(() => undefined);
+  writeBinding(null);
 }
 
 export async function cleanupPushOnLogout(): Promise<void> {
@@ -307,55 +298,50 @@ export async function cleanupPushOnLogout(): Promise<void> {
   writeBinding(null);
 }
 
+async function dropBrowserSubscription(endpoint?: string | null): Promise<void> {
+  if (endpoint) {
+    try {
+      await revokeEndpoint(endpoint);
+    } catch {
+      enqueueRevoke(endpoint);
+    }
+  }
+  const sub = await currentSubscription();
+  if (sub) await sub.unsubscribe().catch(() => undefined);
+  writeBinding(null);
+}
+
+/**
+ * Restore or refresh this account's saved browser subscription.
+ * `force` only refreshes when `lg-push-binding` is already this userId.
+ * Missing or other-user binding: revoke, unsubscribe, clear — never register.
+ */
 export async function reconcilePushForUser(userId: string, opts?: { force?: boolean }): Promise<void> {
   await flushRevokeQueue();
   const binding = readBinding();
   const permission = typeof Notification === "undefined" ? "default" : Notification.permission;
   let sub = await currentSubscription();
 
-  if (binding && binding.userId !== userId) {
-    if (sub?.endpoint) {
-      try {
-        await revokeEndpoint(sub.endpoint);
-      } catch {
-        enqueueRevoke(sub.endpoint);
-      }
-      await sub.unsubscribe().catch(() => undefined);
-    }
-    writeBinding(null);
+  if (!binding || binding.userId !== userId) {
+    await dropBrowserSubscription(sub?.endpoint ?? binding?.endpoint ?? null);
     return;
   }
 
   if (permission === "denied") {
-    if (binding?.endpoint) {
-      try {
-        await revokeEndpoint(binding.endpoint);
-      } catch {
-        enqueueRevoke(binding.endpoint);
-      }
-    }
-    if (sub) await sub.unsubscribe().catch(() => undefined);
-    writeBinding(null);
+    await dropBrowserSubscription(binding.endpoint || sub?.endpoint);
     return;
   }
 
   if (permission !== "granted") return;
 
-  if (!sub && (opts?.force || binding?.userId === userId)) {
-    sub = await subscribeThisBrowser();
-  }
+  if (!sub) sub = await subscribeThisBrowser();
   if (!sub) return;
 
-  if (!opts?.force && binding?.userId === userId && binding.endpoint === sub.endpoint) return;
-
-  if (!binding && !opts?.force) {
-    await sub.unsubscribe().catch(() => undefined);
-    return;
-  }
+  if (!opts?.force && binding.endpoint === sub.endpoint) return;
 
   try {
     const keys = subscriptionKeys(sub);
-    const { error } = await pushRpc(PUSH_RPC.register, {
+    const { data, error } = await pushRpc(PUSH_RPC.register, {
       p_endpoint: keys.endpoint,
       p_p256dh: keys.p256dh,
       p_auth: keys.auth,
@@ -367,7 +353,7 @@ export async function reconcilePushForUser(userId: string, opts?: { force?: bool
       if (!isMissingBackend(error)) throw new Error(error.message);
       return;
     }
-    await rememberBinding(userId, keys.endpoint);
+    writeBinding({ userId, endpoint: keys.endpoint, deviceId: registeredDeviceId(data) });
   } catch {
     /* keep local subscription; Account repair state will show */
   }

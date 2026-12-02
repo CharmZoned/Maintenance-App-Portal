@@ -135,6 +135,26 @@ describe("account phone copy", () => {
   });
 });
 
+describe("push binding isolation", () => {
+  test("force refresh registers only when lg-push-binding is this userId", () => {
+    const push = readFileSync(resolve("src/client/lib/push-subscriptions.ts"), "utf8");
+    const runtime = readFileSync(resolve("src/client/components/messages/notification-runtime.tsx"), "utf8");
+    expect(push).toContain("if (!binding || binding.userId !== userId)");
+    expect(push).toContain("dropBrowserSubscription");
+    expect(push).not.toMatch(/if \(!binding && !opts\?\.force\)/);
+    expect(runtime).toContain('data.type === "lg:push-subscription-change"');
+    expect(runtime).toContain("reconcilePushForUser(userId, { force: true })");
+  });
+
+  test("register stores the returned uuid and Remove only unsubscribes that deviceId", () => {
+    const push = readFileSync(resolve("src/client/lib/push-subscriptions.ts"), "utf8");
+    expect(push).toContain("registeredDeviceId(data)");
+    expect(push).toContain("if (binding?.deviceId !== id) return");
+    expect(push).not.toMatch(/newest device|created_at\.localeCompare/);
+    expect(push).not.toMatch(/rowEndpoint && sub\?\.endpoint/);
+  });
+});
+
 describe("service worker lock-screen copy", () => {
   test("keeps generic title and body and never interpolates payload fields into them", () => {
     const source = readFileSync(resolve("public/sw.js"), "utf8");
