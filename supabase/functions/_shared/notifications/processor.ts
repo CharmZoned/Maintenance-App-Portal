@@ -70,7 +70,7 @@ export function effectiveLeaseSeconds(leaseSeconds: number): number {
 
 type SummaryCountKey = Exclude<
   keyof DispatchSummary,
-  "startedAt" | "finishedAt" | "workerId" | "claimed" | "elapsedMs" | "error" | "queueUnavailable"
+  "startedAt" | "finishedAt" | "workerId" | "claimed" | "elapsedMs" | "error" | "queueUnavailable" | "invalidClaimRows"
 >;
 
 type ItemOutcome = {
@@ -109,6 +109,7 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     elapsedMs: 0,
     error: null,
     queueUnavailable: false,
+    invalidClaimRows: 0,
   };
 
   let controls = deps.controls ?? EMPTY_CONTROLS;
@@ -134,7 +135,10 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
       deps.config.maxAttempts,
     );
     for (const item of batch) item.claimedBy = runWorkerId;
-    summary.claimed = batch.length;
+    const rejected = batch.rejected ?? [];
+    summary.claimed = batch.length + rejected.length;
+    summary.invalidClaimRows = rejected.length;
+    summary.permanentFailed += rejected.filter((row) => row.deadLettered).length;
     await waitForMessageEmailDelay(batch, deps.config.messageEmailDelayMs, clock);
     for (let i = 0; i < batch.length; i += 1) {
       if (clock.now() >= stopAt) break;
@@ -173,7 +177,14 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     }
   }
 
+  if (summary.invalidClaimRows > 0 && summary.error == null) {
+    summary.error = invalidClaimRowsError(summary.invalidClaimRows);
+  }
   return finish(summary, clock, started, deps);
+}
+
+export function invalidClaimRowsError(count: number): string {
+  return `invalid_claim_rows:${count}`;
 }
 
 async function finish(

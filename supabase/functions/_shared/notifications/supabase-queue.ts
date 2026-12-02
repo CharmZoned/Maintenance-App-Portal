@@ -1,6 +1,8 @@
 import { sanitizeError } from "./retry.ts";
 import type {
+  ClaimedBatch,
   ClaimedDelivery,
+  ClaimRejection,
   DeliveryControls,
   DispatchRunRecord,
   NotificationEventType,
@@ -32,27 +34,24 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (data == null) return [];
       if (!Array.isArray(data)) throw new Error("invalid_claim_payload");
       const { valid, invalid } = partitionClaimedBatch(data);
+      // Each malformed row is isolated and dead-lettered by its own delivery_id.
+      // A failed or throwing dead-letter is reported, never propagated, so the
+      // valid siblings in the same lease are still processed and acked.
+      const rejected: ClaimRejection[] = [];
       for (const bad of invalid) {
-        if (!bad.deliveryId) continue;
-        try {
-          await client.rpc("notification_ack_delivery", {
-            p_delivery_id: bad.deliveryId,
-            p_target_id: bad.targetId,
-            p_worker_id: workerId,
-            p_outcome: "permanent_failed",
-            p_provider_id: null,
-            p_error: sanitizeError(bad.error) ?? "invalid_claim_row",
-            p_mode: "capture",
-            p_attempts: bad.attemptCount,
-          });
-        } catch {
-          // One unackable row must not abandon the rest of the batch.
-        }
+        rejected.push({
+          deliveryId: bad.deliveryId,
+          targetId: bad.targetId,
+          error: bad.error,
+          deadLettered: await deadLetterInvalidRow(client, workerId, bad),
+        });
       }
-      return valid.map((item) => {
+      const batch: ClaimedBatch = valid.map((item) => {
         item.claimedBy = workerId;
         return item;
       });
+      if (rejected.length > 0) batch.rejected = rejected;
+      return batch;
     },
     async recheck(item) {
       const { data, error } = await client.rpc("notification_recheck_delivery", {
@@ -130,6 +129,30 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (error) throw new Error(error.message);
     },
   };
+}
+
+/**
+ * Ack one malformed claimed row permanent_failed by its id, under this
+ * worker's claim. Never throws: an id-less row, an RPC error, or a thrown
+ * call only reports false, so siblings still process.
+ */
+async function deadLetterInvalidRow(client: RpcClient, workerId: string, bad: InvalidClaimedRow): Promise<boolean> {
+  if (!bad.deliveryId) return false;
+  try {
+    const { error } = await client.rpc("notification_ack_delivery", {
+      p_delivery_id: bad.deliveryId,
+      p_target_id: bad.targetId,
+      p_worker_id: workerId,
+      p_outcome: "permanent_failed",
+      p_provider_id: null,
+      p_error: sanitizeError(bad.error) ?? "invalid_claim_row",
+      p_mode: "capture",
+      p_attempts: bad.attemptCount,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export type InvalidClaimedRow = {
