@@ -31,9 +31,11 @@ const COMMON = [
 ];
 const KEYS = {
   admin: [...COMMON, "current_version_id", "approved_version_id", "info_requested_from", "emergency",
-    "versions", "offers", "approvals", "change_orders", "events", "markup_rule"].sort(),
-  worker: [...COMMON, "my_offer", "my_change_orders", "authorized", "my_comp_cents"].sort(),
-  landlord: [...COMMON, "my_approval", "approved_price_cents"].sort(),
+    "versions", "offers", "approvals", "change_orders", "events", "markup_rule",
+    // W3 (wave 3 contract §1.3): role-shaped finance keys.
+    "finance"].sort(),
+  worker: [...COMMON, "my_offer", "my_change_orders", "authorized", "my_comp_cents", "my_payout"].sort(),
+  landlord: [...COMMON, "my_approval", "approved_price_cents", "my_invoice"].sort(),
   tenant: [...COMMON].sort(),
 };
 
