@@ -24,13 +24,13 @@ Use **Requested access**, **Portal role** and **Link profile** in account review
 
 ## Business entities and scoped views
 
-- **Maintenance request** is the record across creation, assignment, visits, work, completion and reopening. Use **job** when the technician acts on their assigned work, such as **My jobs** or **Accept job** in the enabled workflow. Use the same request number and canonical status when referring to the record across roles.
+- **Maintenance request** is the record across creation, assignment, visits, work, completion and reopening. **My jobs** is the technician’s view of assigned work. Use the same request number and canonical status when referring to the record across roles.
 - **Visit** is the scheduled attendance on a request. **Arrival window** gives the start and end. **Follow-up date** is the checkpoint for a held request. Lead with **Assigned** for the person and **Visit scheduled** for the appointment event.
 - **Property** is the managed asset. **Unit** is the rentable space. **Home** may describe a specific rental unit to its tenant or a public visitor. **Common area** identifies a property-level request location. **Rental listing** is the public publication of an eligible unit. **Sample listing** labels a preview.
-- **Lease** is the tenancy agreement. **Rental application** is a prospective renter's screening record. **Management inquiry** and **Listing inquiry** are public contact submissions with different subjects. **Account approval** grants portal access when the other access requirements are satisfied.
-- **Rent charge** is a billed ledger obligation. **Payment attempt** tracks payment initiation. **Payment** is a recorded transaction. **Payment receipt** documents a recorded payment. **Rent roll** is the owner's period view, **Rent ledger** the office's posting view, **Payment ledger** the tenant's transaction view and **Payment history** the owner's tenant or unit history.
-- **Maintenance pricing** is the office surface for **Worker pay** and **Property owner price**. Use **Your pay** for the technician's value. Use **Maintenance amount** for a completed request's displayed owner amount and **Completed maintenance total** for the sum of those amounts.
-- **Document type** describes purpose, such as lease or addendum. **File format** describes the file, such as PDF. **Whole property** describes scope and **Document access** names the authorized audience. Labels identify the parties with access.
+- **Lease** is the tenancy agreement. **Rental application** is a prospective renter's screening record. **Management inquiry** and **Listing inquiry** are public contact submissions with different subjects. Use **Ask about this home** to open the listing inquiry form and **Send inquiry** to submit it. **Account approval** grants portal access when the other access requirements are satisfied.
+- **Rent charge** is a billed ledger obligation. **Payment attempt** tracks initiation. **Awaiting payment verification** describes a reported Zelle transfer. Use **Confirm payment received** for the confirmation action and **Recorded payment** for a posted transaction. A **Payment receipt** documents that transaction. Use **Preview rent payment** to enter the tenant preview and **Payment ledger** for the tenant's recorded transactions. **Rent roll** is the landlord's period view, **Rent ledger** the office's posting view and **Payment history** the landlord's tenant or unit history.
+- **Maintenance amounts** names the administrator panel. Use **Technician pay** and **Landlord price** for the respective amounts. Use **Completed maintenance amount** for the landlord amount shown on a completed request and **Completed maintenance total** for the sum of those amounts.
+- **Document type** describes purpose, such as lease or addendum. **File format** describes the file, such as PDF. Use **Shared with** for the audience, **Entire property** for the property-wide scope and **Office administrators** for the administrator-only option.
 - **Messages** is the destination. **Inbox** is the list. One **conversation** groups messages. An **office conversation** is between a portal user and the office. A **request conversation** follows a maintenance request. The **Request timeline** also shows status history. **Unread conversations** counts groups with new qualifying messages.
 
 ## Navigation and labels
@@ -43,8 +43,8 @@ Use visible text as the basis for the accessible name. Include the action and ob
 
 | UI pattern | Proposed usage |
 | --- | --- |
-| Open intake | **Request maintenance** for tenant and property owner entry points. **New request** opens office intake. |
-| Commit intake | **Submit request** for tenant and property owner, **Create request** for the administrative form. |
+| Open intake | **Request Maintenance** for tenant and landlord entry points. **New request** is proposed for administrator intake pending D18. |
+| Commit intake | **Submit request** and **Create request** are proposed pending D18. |
 | Assign and schedule | **Assign technician**, **Schedule visit** and **Reschedule visit** for individual steps. **Assign and schedule** for a combined submission. |
 | Management action | **Add property** for a new property, **Select vendor** for a request association, **Create vendor** for a vendor record, **Save changes** for editing. |
 | Close or cancel | **Close** dismisses a surface, including a submitted request that is still processing. **Cancel** abandons the current draft when that is the actual consequence. |
@@ -64,7 +64,7 @@ Use visible text as the basis for the accessible name. Include the action and ob
 | Request list buckets | All non-completed requests, or open requests with no assignee | **Open requests** for the inclusive list and **Needs assignment** for open requests with no assignee. Identify the scope of narrower counts. |
 | Visit | Scoped date or time window with scheduling criteria | Visit scheduled / Visit rescheduled / Missed visit |
 | Follow-up | Date attached to hold or follow-up event | Follow-up date |
-| Tenant result | `tenant_fix_response` after completion | Tenant confirmation / Yes, it’s fixed / Still a problem |
+| Tenant result | `tenant_fix_response` after completion | **Tenant Feedback** / Yes, it’s fixed / Still a problem |
 | Priority | `Low`, `Normal`, `High`, `Urgent` | Low, Normal, **High priority**, **Emergency** |
 | Urgent repair guidance | Support contact instructions and immediate-danger guidance | **Urgent maintenance help** |
 | Portal access | `pending`, `approved`, `rejected`, `suspended` | Pending approval, Approved, Rejected, Suspended |
@@ -73,11 +73,11 @@ Use visible text as the basis for the accessible name. Include the action and ob
 | Team availability | `Staff.active` | Taking new work |
 | Workflow v2 | `workflow_version`, `work_stage` and separate offer, approval and visit state | Apply its own approved labels after the feature gate and rollout have been validated. |
 
-Use business terms for actions and state transitions. Use **Start work** for the action and **In progress** for the resulting state. Use **Work completed** for the event and **Completed** for the state. A legacy history row containing only `Open` requires context before a display label implies assignment. Use **Reopened** when the recorded event establishes reopening. Render role-specific pronouns and context without changing the underlying transition meaning. Keep captioned category mappings aligned with request intake and the technician's trade selection.
+Use business terms for actions and state transitions. Use **Start work** for the action and **In progress** for the resulting state. Use **Completed** on the completion action with supporting dialog context. Use **Work Summary** and **Completion Photo** for the completion evidence fields. Use **Work completed** for the event and **Completed** for the state badge. A legacy history row containing only `Open` requires context before a display label implies assignment. Use **Reopened** when the recorded event establishes reopening. Render role-specific pronouns and context without changing the underlying transition meaning. Keep captioned category mappings aligned with request intake and the technician's trade selection.
 
 ## Messages and notifications
 
-Identify the audience beside a compose control and in the displayed message. Use **Shared Message** with eligibility-aware supporting copy. Use **Internal Message** with a precise explanation of the office and designated technician audience for that message. Use **Landlord Gopher Notes** for the separate office notes field. These three labels use the casing approved in D10. Describe a disabled composer at the surface where the restriction is enforced.
+Identify the audience beside a compose control and in the displayed message. Use **Shared Message** with eligibility-aware supporting copy. Use **Internal Message** with a precise explanation of the office and designated technician audience for that message. Use **Landlord Gopher Notes** for the separate office notes field. These three labels use the casing approved in D10. Use **Messaging unavailable in this timeline** when the completed-request detail composer is disabled.
 
 Use **Notifications** for the bell and panel and **Notification preferences** for account settings. Use **In-app notifications**, **Email notifications** and **Device notifications** for channels. Keep browser permission, device registration, account preferences and delivery status independently understandable. Use **Mark all as read** for the bounded bell action. Use **New requests** for office intake and **High-priority and emergency requests** for the owner setting.
 
