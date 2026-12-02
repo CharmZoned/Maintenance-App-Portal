@@ -416,6 +416,36 @@ describe("buildReadyHome", () => {
   });
 });
 
+describe("landlord home rent card adds up in cents (D8)", () => {
+  it("sums many small charges and pending payments exactly", () => {
+    const charges = Array.from({ length: 1000 }, (_, i) =>
+      charge({ id: 100 + i, status: "paid", amount: 0.1, amount_paid: 0.1, due_date: "2026-11-01" }),
+    );
+    charges.push(charge({ id: 2, status: "partial", amount: 0.3, amount_paid: 0.1, due_date: "2026-11-20", unit_id: 2 }));
+    const model = buildReadyHome({
+      now,
+      name: "Lena",
+      properties: [property({ id: 1, name: "Maple Court", unit_count: 2, occupied_count: 2 })],
+      orders: [],
+      charges,
+      leases: [],
+      units: [
+        unit({ id: 1, property_id: 1, name: "1A", status: "occupied" }),
+        unit({ id: 2, property_id: 1, name: "1B", status: "occupied" }),
+      ],
+      documents: [],
+      pending: [
+        { amount: 0.1, method: "zelle", propertyId: 1 },
+        { amount: 0.2, method: "zelle", propertyId: 1 },
+      ],
+      marketed: new Map(),
+    });
+    expect(model.rent.headline).toBe("$100.10 of $100.30 collected");
+    expect(model.rent.caption).toBe("$0.20 outstanding");
+    expect(model.rent.pendingLine).toBe("Awaiting verification $0.30 · Zelle");
+  });
+});
+
 describe("LandlordHomePage states", () => {
   it.each([
     { loading: true, error: null, properties: [] },

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Receipt, Sparkles } from "lucide-react";
 import { useApp } from "@/context";
 import { queryId, queryPeriod, type DeepLinkProps } from "@/lib/deep-link";
 import { feedbackForGenerateCharges } from "@/lib/generate-charges-feedback";
+import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { addMonths, cn, currentPeriod, formatDate, formatMoney, formatPeriod } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -144,15 +145,7 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
     app.setNotice(verifiedNotice(payment, app.settings.currency));
   }
 
-  const totals = useMemo(() => {
-    const charged = charges.reduce((s, c) => s + (c.amount ?? 0), 0);
-    const collected = charges.reduce((s, c) => s + (c.amount_paid ?? 0), 0);
-    const outstanding = Math.max(0, charged - collected);
-    const overdue = charges
-      .filter((c) => c.status === "overdue" || (c.status !== "paid" && c.status !== "waived" && c.due_date < new Date().toISOString().slice(0, 10) && c.amount_paid < c.amount))
-      .reduce((s, c) => s + ((c.amount ?? 0) - (c.amount_paid ?? 0)), 0);
-    return { charged, collected, outstanding, overdue };
-  }, [charges]);
+  const totals = useMemo(() => rentLedgerTotals(charges, new Date().toISOString().slice(0, 10)), [charges]);
 
   return (
     <PageShell
@@ -336,4 +329,34 @@ function Stat({
       </div>
     </Card>
   );
+}
+
+export type RentLedgerTotals = { charged: number; collected: number; outstanding: number; overdue: number };
+
+/**
+ * The ledger's four totals, in dollars. Summed in integer cents (D8) so many
+ * charges never drift (0.1 + 0.2 is 0.3). `today` is "YYYY-MM-DD".
+ */
+export function rentLedgerTotals(
+  charges: readonly Pick<RentCharge, "amount" | "amount_paid" | "status" | "due_date">[],
+  today: string,
+): RentLedgerTotals {
+  const cents = (n: number | null | undefined) => toCents(n) ?? 0;
+  const charged = sumCents(charges.map((c) => cents(c.amount)));
+  const collected = sumCents(charges.map((c) => cents(c.amount_paid)));
+  const overdue = sumCents(
+    charges
+      .filter(
+        (c) =>
+          c.status === "overdue" ||
+          (c.status !== "paid" && c.status !== "waived" && c.due_date < today && c.amount_paid < c.amount),
+      )
+      .map((c) => cents(c.amount) - cents(c.amount_paid)),
+  );
+  return {
+    charged: centsToDollars(charged),
+    collected: centsToDollars(collected),
+    outstanding: centsToDollars(Math.max(0, charged - collected)),
+    overdue: centsToDollars(overdue),
+  };
 }

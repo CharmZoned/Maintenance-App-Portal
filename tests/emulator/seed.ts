@@ -29,6 +29,7 @@ export const PERSONAS = {
   tenant: { email: "tenant@test.local", label: "Tenant (Tina, Unit 1A)" },
   tenant2: { email: "tenant2@test.local", label: "Tenant (Tom, Unit 2B)" },
   landlord: { email: "landlord@test.local", label: "Landlord (Lena Owner)" },
+  landlord2: { email: "landlord2@test.local", label: "Landlord (Oscar Elsewhere, Birch House)" },
   pending: { email: "pending@test.local", label: "Pending worker (Pat New)" },
 } as const;
 
@@ -149,7 +150,8 @@ export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions
     await one(
       db,
       `insert into public."Landlords" (first_name, last_name, email)
-       values ('Oscar', 'Elsewhere', 'oscar@elsewhere.test') returning id`,
+       values ('Oscar', 'Elsewhere', $1) returning id`,
+      [PERSONAS.landlord2.email],
     ),
   );
 
@@ -229,7 +231,14 @@ export async function seedWorld(db: SeedDb, auth: SeedAuth, options: SeedOptions
   await db.admin(`select private.assign_admin($1)`, [PERSONAS.admin.email]);
   await db.admin(
     `update public.user_roles set account_status = 'approved' where user_id = any($1::uuid[])`,
-    [`{${[users.worker.id, users.worker2.id, users.tenant.id, users.tenant2.id, users.landlord.id].join(",")}}`],
+    [`{${[
+      users.worker.id,
+      users.worker2.id,
+      users.tenant.id,
+      users.tenant2.id,
+      users.landlord.id,
+      users.landlord2.id,
+    ].join(",")}}`],
   );
 
   const world: World = {

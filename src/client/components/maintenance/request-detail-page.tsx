@@ -44,7 +44,7 @@ import {
 } from "@/lib/request-status";
 import { VisitWindowFields, visitPatchFor } from "./visit-window-fields";
 import { buildTimeline, type RequestViewerRole } from "@/lib/request-timeline";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 import {
   MAINTENANCE_CATEGORIES,
   type MaintenanceComment,
@@ -199,20 +199,18 @@ export function staffIdForAccount(
   return staff.find((s) => s.email?.trim().toLowerCase() === email)?.id ?? null;
 }
 
-/** "$42.00". */
+/**
+ * "$42" / "$42.50": the app's one money rule (formatMoney), so a price reads
+ * the same here as in the landlord queue and on the dashboard (D8).
+ */
 export function formatPrice(amount: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return formatMoney(amount);
 }
 
 /**
  * Cost value for the viewer (mirrors the price-table RLS):
- * admin "Worker $42.00 · Landlord $55.00" (only parts that are set);
- * worker "$42.00"; landlord "$55.00"; null when nothing is recorded.
+ * admin "Worker $42 · Landlord $55.50" (only parts that are set);
+ * worker "$42"; landlord "$55.50"; null when nothing is recorded.
  * The landlord's value is shown only once it is a real bill (landlordBilledLabel).
  */
 export function costLabelFor(
@@ -253,7 +251,7 @@ const STATUS_ERROR = "Couldn't change the status. Try again.";
 const SAVE_ERROR = "Couldn't save. Try again.";
 
 /**
- * Landlord "Billed $55.00": the landlord price is what Landlord Gopher bills,
+ * Landlord "Billed $55": the landlord price is what Landlord Gopher bills,
  * but until the job is completed it is only the office's estimate (set when
  * the job is offered or assigned), so a New or in-progress request shows no
  * cost at all rather than a number that may change.

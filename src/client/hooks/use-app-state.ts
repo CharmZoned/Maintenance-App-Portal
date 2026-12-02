@@ -244,6 +244,7 @@ export function useAppState(
     reference?: string | null;
     notes?: string | null;
     paid_at?: string;
+    idempotency_key?: string | null;
   }) => {
     requireAdmin();
     return data.recordPayment(input);

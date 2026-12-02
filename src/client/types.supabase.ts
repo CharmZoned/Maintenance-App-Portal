@@ -297,6 +297,9 @@ export interface Database {
           reference: string | null;
           notes: string | null;
           is_test_data: boolean;
+          idempotency_key: string | null;
+          /** md5 of the payment the key recorded; set by record_payment. */
+          idempotency_hash: string | null;
         };
         Insert: {
           id?: number;
@@ -308,6 +311,8 @@ export interface Database {
           reference?: string | null;
           notes?: string | null;
           is_test_data?: boolean;
+          idempotency_key?: string | null;
+          idempotency_hash?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["Payments"]["Insert"]>;
         Relationships: [];
@@ -593,6 +598,8 @@ export interface Database {
           author_tenant_id: number | null;
           body: string;
           visibility: string;
+          /** Internal comments: the one worker who may read it (set by trigger). NULL = office only. */
+          audience_staff_id: number | null;
         };
         Insert: {
           id?: number;
@@ -604,6 +611,8 @@ export interface Database {
           author_tenant_id?: number | null;
           body: string;
           visibility?: string;
+          /** Ignored: the BEFORE INSERT trigger sets it. */
+          audience_staff_id?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["MaintenanceRequestComments"]["Insert"]>;
         Relationships: [];
@@ -843,6 +852,7 @@ export interface Database {
           p_last_name?: string | null;
           p_company_name?: string | null;
           p_phone?: string | null;
+          /** Office-set: a non-admin passing a different list gets 42501 "Trades are set by the office". */
           p_services?: string[] | null;
         };
         Returns: Database["public"]["Tables"]["Staff"]["Row"];
@@ -855,6 +865,7 @@ export interface Database {
           p_reference?: string | null;
           p_notes?: string | null;
           p_paid_at?: string;
+          p_idempotency_key?: string | null;
         };
         Returns: Database["public"]["Tables"]["RentCharges"]["Row"];
       };

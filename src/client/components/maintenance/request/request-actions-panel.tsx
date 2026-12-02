@@ -86,7 +86,7 @@ export interface RequestActionsPanelProps {
   busy?: boolean;
   /** Admin: vendor name, or null for "None" / "Add vendor". Shown only when visibility.vendor. */
   vendorLabel?: string | null;
-  /** Price text for this viewer ("Worker $42.00 · Landlord $55.00" / "$42.00"), or null. */
+  /** Price text for this viewer ("Worker $42 · Landlord $55.50" / "$42"), or null. See formatMoney. */
   costLabel?: string | null;
   /** Admin: open Assign and schedule (person + date). */
   onAssign?: () => void;

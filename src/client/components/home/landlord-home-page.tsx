@@ -45,6 +45,7 @@ import { countUnreadConversations, loadInbox, type InboxConversation } from "@/l
 import { formatMessageTime, officeMessageHref, portalInboxThreads } from "@/lib/messages";
 import { supabase } from "@/lib/supabase";
 import { isOpenRequest, requestNextStep, toRequestStatus } from "@/lib/request-status";
+import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { daysBetween, formatMoney, toIsoDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import {
@@ -1653,9 +1654,12 @@ function rentCard(input: {
     };
   }
   const active = input.charges.filter((charge) => charge.status !== "waived");
-  const expected = active.reduce((sum, charge) => sum + Number(charge.amount), 0);
-  const collected = active.reduce((sum, charge) => sum + Number(charge.amount_paid), 0);
-  const outstanding = Math.max(0, expected - collected);
+  // Summed in integer cents (D8); dollars again only for display.
+  const expectedCents = sumCents(active.map((charge) => toCents(charge.amount) ?? 0));
+  const collectedCents = sumCents(active.map((charge) => toCents(charge.amount_paid) ?? 0));
+  const expected = centsToDollars(expectedCents);
+  const collected = centsToDollars(collectedCents);
+  const outstanding = centsToDollars(Math.max(0, expectedCents - collectedCents));
   const percent = expected <= 0 ? 0 : Math.min(100, Math.round((collected / expected) * 100));
   const lateCharges = active.filter((charge) => {
     if (charge.status === "paid") return false;
@@ -1693,7 +1697,7 @@ function rentCard(input: {
 function pendingLine(pending: PendingPayment[] | null): string | null {
   if (pending == null) return null;
   if (pending.length === 0) return "No payments awaiting verification";
-  const total = pending.reduce((sum, row) => sum + row.amount, 0);
+  const total = centsToDollars(sumCents(pending.map((row) => toCents(row.amount) ?? 0)));
   const methods = new Set(pending.map((row) => paymentMethodLabel(row.method)));
   const method = methods.size === 1 ? [...methods][0] : "";
   return method

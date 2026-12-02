@@ -347,6 +347,7 @@ describe("helpers", () => {
     expect(money(10575)).toBe("$10,575");
     expect(money(0)).toBe("$0");
     expect(money(725.5)).toBe("$725.50");
+    expect(money(240.499)).toBe("$240.50");
   });
 
   test("request references reuse the database number", () => {
@@ -884,6 +885,46 @@ describe("rent this month", () => {
       lines: [],
       href: "/rent",
     });
+  });
+});
+
+describe("money totals add up in cents (D8)", () => {
+  test("rent: ten-cent charges total exactly, and cents are shown, not rounded away", () => {
+    const charges = [
+      ...Array.from({ length: 1000 }, (_, i) => charge({ id: 5000 + i, lease_id: 5000 + i, amount: 0.1, amount_paid: 0.1 })),
+      charge({ id: 1, lease_id: 1, amount: 0.2, amount_paid: 0.1 }),
+    ];
+    const reported = (id: number, amount: number): PaymentAwaitingVerification => ({
+      id,
+      charge_id: 1,
+      tenant_id: 5,
+      amount,
+      method: "zelle",
+      reported_at: at(2026, 11, 10, 12),
+      charge: { period: "2026-11" } as PaymentAwaitingVerification["charge"],
+    });
+    const { rent, calendar } = buildAdminDashboardModel(
+      world({ charges, paymentsAwaitingVerification: [reported(1, 0.1), reported(2, 0.2)] }),
+      NOW,
+    );
+    expect(rent.headline).toBe("$100.10 of $100.20 collected");
+    expect(rent.lines.some((line) => line.startsWith("Outstanding $0.10"))).toBe(true);
+    expect(rent.lines.some((line) => line.startsWith("Awaiting verification $0.30"))).toBe(true);
+    expect(calendar.events.find((e) => e.id === "rent-2026-11-2026-11-01")?.record).toBe(
+      "November rent · $100.20 expected",
+    );
+  });
+
+  test("maintenance spend sums billed prices exactly", () => {
+    const thisMonth = at(2026, 11, 12, 10);
+    const workOrders = [
+      wo({ id: 1, title: "A", status: "closed", completed_at: thisMonth, landlord_price: 0.1 }),
+      wo({ id: 2, title: "B", status: "closed", completed_at: thisMonth, landlord_price: 0.2 }),
+      wo({ id: 3, title: "C", status: "closed", completed_at: at(2026, 2, 3, 10), landlord_price: 9_999_999.99 }),
+      wo({ id: 4, title: "D", status: "closed", completed_at: at(2026, 2, 4, 10), landlord_price: 240.5 }),
+    ];
+    const { maintenance } = buildAdminDashboardModel(world({ workOrders }), NOW);
+    expect(maintenance.spendLine).toBe("Spend · $0.30 this month · $10,000,240.79 this year");
   });
 });
 

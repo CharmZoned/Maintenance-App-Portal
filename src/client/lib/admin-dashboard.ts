@@ -67,6 +67,7 @@ import { countUnreadConversations, officeKey, type InboxConversation } from "@/l
 import { displayNameFromEmail } from "@/lib/portal-nav";
 import { liveUnits, vacantUnlistedUnits } from "@/lib/listings-overview";
 import { formatVisit, hasScheduledVisit, isOpenRequest, toRequestStatus, visitInfo } from "@/lib/request-status";
+import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
 import {
   UNIT_READINESS_LABELS,
@@ -166,15 +167,19 @@ const ROUTES = {
 
 // ── Small wording helpers ──────────────────────────────────────────
 
-/** "$10,575" — whole dollars without cents; cents only when there are some. */
+/** "$10,575" — whole dollars without cents; cents only when there are some (formatMoney's rule). */
 export function money(amount: number): string {
-  if (Number.isInteger(amount)) return formatMoney(amount);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return formatMoney(amount);
+}
+
+/** A stored dollar amount as integer cents (D8); a missing or unreadable amount counts as 0. */
+function cents(amount: number | string | null | undefined): number {
+  return toCents(amount) ?? 0;
+}
+
+/** Sum dollar amounts exactly, via integer cents, and return dollars. */
+function sumDollars(amounts: readonly (number | string | null | undefined)[]): number {
+  return centsToDollars(sumCents(amounts.map(cents)));
 }
 
 /**
@@ -569,15 +574,21 @@ function summariseRent(charges: RentCharge[], period: string, today: string): Re
     maxDaysLate: 0,
   };
   const late = new Set<string>();
+  // Totals accumulate in integer cents (D8) and become dollars once, below.
+  let expected = 0;
+  let collected = 0;
+  let outstanding = 0;
   for (const charge of charges) {
     if (charge.period !== period) continue;
     stats.chargeCount += 1;
     const waived = charge.status === "waived";
+    const amount = cents(charge.amount);
+    const paid = cents(charge.amount_paid);
     // A waived charge is no longer expected beyond what was already paid on it.
-    stats.expected += waived ? charge.amount_paid : charge.amount;
-    stats.collected += charge.amount_paid;
-    const balance = waived || charge.status === "paid" ? 0 : Math.max(0, charge.amount - charge.amount_paid);
-    stats.outstanding += balance;
+    expected = sumCents([expected, waived ? paid : amount]);
+    collected = sumCents([collected, paid]);
+    const balance = waived || charge.status === "paid" ? 0 : Math.max(0, amount - paid);
+    outstanding = sumCents([outstanding, balance]);
     const dueDay = toCalendarDay(charge.due_date);
     if (balance > 0 && dueDay && dueDay < today) {
       late.add(charge.tenant_id != null ? `t${charge.tenant_id}` : `l${charge.lease_id}`);
@@ -585,6 +596,9 @@ function summariseRent(charges: RentCharge[], period: string, today: string): Re
     }
   }
   stats.lateCount = late.size;
+  stats.expected = centsToDollars(expected);
+  stats.collected = centsToDollars(collected);
+  stats.outstanding = centsToDollars(outstanding);
   return stats;
 }
 
@@ -1213,6 +1227,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
   // Rent due: one event per due date, not one per tenant.
   // TODO(data-gap): rent due comes from generated charges only, so a month whose
   // charges have not been generated yet (usually next month) shows no rent due.
+  // `expected` is integer cents (D8), formatted once per group below.
   const rentGroups = new Map<string, { period: string; day: string; count: number; expected: number; properties: Set<number> }>();
   for (const charge of sources.charges ?? []) {
     const day = toCalendarDay(charge.due_date);
@@ -1220,7 +1235,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
     const key = `${charge.period}|${day}`;
     const group = rentGroups.get(key) ?? { period: charge.period, day, count: 0, expected: 0, properties: new Set<number>() };
     group.count += 1;
-    group.expected += charge.amount;
+    group.expected = sumCents([group.expected, cents(charge.amount)]);
     if (charge.property_id != null) group.properties.add(charge.property_id);
     rentGroups.set(key, group);
   }
@@ -1241,7 +1256,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
       kind: "rent_due",
       day: group.day,
       title: `Rent due · ${plural(group.count, "unit")}`,
-      record: `${monthName((month ?? 1) - 1)} rent · ${money(group.expected)} expected`,
+      record: `${monthName((month ?? 1) - 1)} rent · ${money(centsToDollars(group.expected))} expected`,
       details: [scope].filter(Boolean),
       actionLabel: "Open rent",
       href: ROUTES.rentPeriod(group.period),
@@ -1573,7 +1588,7 @@ function buildRent(ctx: Ctx): RentModel {
 
   // Only this month's charges, so "awaiting verification" adds up with the rest.
   const reported = ctx.awaiting?.filter((intent) => intent.charge?.period === ctx.period) ?? null;
-  const awaitingTotal = reported?.reduce((sum, intent) => sum + intent.amount, 0) ?? null;
+  const awaitingTotal = reported ? sumDollars(reported.map((intent) => intent.amount)) : null;
   const headline = `${money(rent.collected)} of ${money(rent.expected)} collected`;
 
   if (rent.outstanding <= 0) {
@@ -1641,6 +1656,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
 
   const year = today.slice(0, 4);
   let completedThisMonth = 0;
+  // Integer cents (D8); dollars only for the spend line.
   let spendMonth = 0;
   let spendYear = 0;
   let pricedThisYear = 0;
@@ -1649,11 +1665,11 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     const day = momentOf(wo.completed_at)?.day;
     if (!day || day > today) continue;
     if (periodOf(day) === ctx.period) completedThisMonth += 1;
-    const cost = requestCost(wo);
+    const cost = toCents(requestCost(wo));
     if (day.slice(0, 4) !== year || cost == null) continue;
     pricedThisYear += 1;
-    spendYear += cost;
-    if (periodOf(day) === ctx.period) spendMonth += cost;
+    spendYear = sumCents([spendYear, cost]);
+    if (periodOf(day) === ctx.period) spendMonth = sumCents([spendMonth, cost]);
   }
 
   const requests: RequestSummary[] = open
@@ -1695,7 +1711,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     // recorded landlord price
     // adds nothing, so with no priced request this year the line is left out
     // rather than shown as $0.
-    spendLine: pricedThisYear > 0 ? `Spend · ${money(spendMonth)} this month · ${money(spendYear)} this year` : null,
+    spendLine: pricedThisYear > 0 ? `Spend · ${money(centsToDollars(spendMonth))} this month · ${money(centsToDollars(spendYear))} this year` : null,
     requests,
     href: ROUTES.maintenance,
   };

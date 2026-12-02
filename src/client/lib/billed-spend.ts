@@ -1,3 +1,4 @@
+import { centsToDollars, sumCents, toCents } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
 import type { WorkOrder } from "@/types";
 
@@ -22,26 +23,31 @@ type BilledOrder = Pick<WorkOrder, "status" | "landlord_price" | "completed_at" 
 /** What a billed-spend read returns: just enough to sum and to scope by property. */
 export type BilledRow = BilledOrder & Pick<WorkOrder, "id" | "property_id">;
 
-export function billedAmount(order: BilledOrder): number | null {
+/** The billed amount in integer cents, or null when the order is not a bill. */
+function billedCents(order: BilledOrder): number | null {
   if (order.status !== "closed") return null;
-  const price = order.landlord_price;
-  if (price == null) return null;
-  const amount = Number(price);
-  return Number.isFinite(amount) ? amount : null;
+  // PostgREST may hand `numeric` back as a string; toCents reads either exactly.
+  return toCents(order.landlord_price as number | string | null);
 }
 
+export function billedAmount(order: BilledOrder): number | null {
+  const cents = billedCents(order);
+  return cents == null ? null : centsToDollars(cents);
+}
+
+/** Sums in integer cents (D8), so 0.1 + 0.2 is 0.3 and many small bills never drift. */
 export function billedSpend(orders: readonly BilledOrder[], now: Date): BilledSpend {
   let month = 0;
   let year = 0;
   for (const order of orders) {
-    const amount = billedAmount(order);
-    if (amount == null) continue;
+    const cents = billedCents(order);
+    if (cents == null) continue;
     const when = parseWhen(order.completed_at || order.created_at);
     if (!when || when.getFullYear() !== now.getFullYear()) continue;
-    year += amount;
-    if (when.getMonth() === now.getMonth()) month += amount;
+    year = sumCents([year, cents]);
+    if (when.getMonth() === now.getMonth()) month = sumCents([month, cents]);
   }
-  return { month, year };
+  return { month: centsToDollars(month), year: centsToDollars(year) };
 }
 
 function parseWhen(iso: string | null | undefined): Date | null {
