@@ -118,7 +118,7 @@ const REST_PAGE_SIZE = 1000;
 /** Chunk size for PostgREST `.in()` filters (URL length / practical batching). */
 const IN_FILTER_CHUNK = 200;
 
-async function selectAllPages<T>(
+export async function selectAllPages<T>(
   fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
@@ -1510,6 +1510,8 @@ async function setRequestPrice(table: RequestPriceTable, requestId: number, amou
 export async function listWorkOrders(params?: {
   status?: string;
   property_id?: number;
+  /** One unit's requests (unit page). */
+  unit_id?: number;
   /** Home widgets: non-closed statuses only (accurate open counts without Closed rows). */
   open_only?: boolean;
   limit?: number;
@@ -1520,6 +1522,7 @@ export async function listWorkOrders(params?: {
 }): Promise<WorkOrder[]> {
   let q = supabase.from("MaintenanceRequests").select("*").order("created_at", { ascending: false });
   if (params?.property_id) q = q.eq("property_id", params.property_id);
+  if (params?.unit_id) q = q.eq("unit_id", params.unit_id);
   if (params?.status) q = q.eq("status", workOrderStatusToDb(params.status as WorkOrderStatus));
   else if (params?.open_only) q = q.in("status", [...WORK_ORDER_OPEN_STATUSES_DB]);
   if (params?.closed_since) q = q.gte("closed_at", params.closed_since);
@@ -1764,6 +1767,7 @@ export async function submitLandlordMaintenanceRequest(
       status: "Open",
       property_id: propertyId,
       unit_id: unitId,
+      submitted_by_landlord_id: role.landlord_id,
       submitted_by_tenant_id: null,
       permission_to_enter: input.permission_to_enter ?? false,
       assigned_staff_id: null,
@@ -3083,6 +3087,8 @@ function mapPropertyDocument(
 
 export async function listPropertyDocuments(params?: {
   property_id?: number;
+  /** One unit's documents (unit page). */
+  unit_id?: number;
   /** Cap rows (Home uses 3; default DOC_LIST_LIMIT). */
   limit?: number;
 }): Promise<PropertyDocument[]> {
@@ -3096,6 +3102,7 @@ export async function listPropertyDocuments(params?: {
     .order("created_at", { ascending: false })
     .limit(limit);
   if (params?.property_id != null) q = q.eq("property_id", params.property_id);
+  if (params?.unit_id != null) q = q.eq("unit_id", params.unit_id);
   const { data, error } = await q;
   if (error) throwSb(error);
   const rows = data ?? [];
@@ -3563,6 +3570,8 @@ export interface OfficeMessage {
   author_user_id: string | null;
   author_role: AppRole;
   body: string;
+  /** The maintenance request this message is about ("Regarding #MR-…"), if any. */
+  request_id?: number | null;
 }
 
 const OFFICE_THREAD_SCAN_LIMIT = 300;
@@ -3673,7 +3682,7 @@ export async function listOfficeMessages(
 ): Promise<OfficeMessage[]> {
   const { data, error } = await supabase
     .from("OfficeMessages")
-    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body, request_id")
     .eq("thread_user_id", threadUserId)
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -3686,15 +3695,21 @@ export async function listOfficeMessages(
     author_user_id: row.author_user_id,
     author_role: row.author_role,
     body: row.body,
+    request_id: row.request_id ?? null,
   }));
 }
 
 /**
  * Send a direct office message. Non-admins may only write to their own thread
  * (`thread_user_id` must be their user id). Admins may write to any office
- * thread user (RLS enforces `is_office_thread_user`).
+ * thread user (RLS enforces `is_office_thread_user`). `requestId` links the
+ * message to a request the sender can see ("Regarding #MR-…"); RLS checks it.
  */
-export async function sendOfficeMessage(threadUserId: string, body: string): Promise<OfficeMessage> {
+export async function sendOfficeMessage(
+  threadUserId: string,
+  body: string,
+  opts?: { requestId?: number | null },
+): Promise<OfficeMessage> {
   const trimmed = body.trim();
   if (!trimmed) throw new Error("Message cannot be empty.");
   if (trimmed.length > 5000) throw new Error("Message is too long (max 5000 characters).");
@@ -3719,8 +3734,9 @@ export async function sendOfficeMessage(threadUserId: string, body: string): Pro
       author_user_id: user.id,
       author_role: roleRow.role,
       body: trimmed,
+      request_id: opts?.requestId ?? null,
     })
-    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body, request_id")
     .single();
   if (error) throwSb(error);
   return {
@@ -3730,7 +3746,27 @@ export async function sendOfficeMessage(threadUserId: string, body: string): Pro
     author_user_id: data!.author_user_id,
     author_role: data!.author_role,
     body: data!.body,
+    request_id: data!.request_id ?? null,
   };
+}
+
+/**
+ * Request numbers ("MR-001000") for the given ids, for the "Regarding" line on
+ * office messages. Only requests the caller can see come back (RLS).
+ */
+export async function listRequestNumbers(ids: number[]): Promise<Map<number, string>> {
+  const unique = [...new Set(ids.filter((id) => Number.isFinite(id)))];
+  const numbers = new Map<number, string>();
+  if (unique.length === 0) return numbers;
+  const { data, error } = await supabase
+    .from("MaintenanceRequests")
+    .select("id, request_number")
+    .in("id", unique);
+  if (error) throwSb(error);
+  for (const row of data ?? []) {
+    if (row.request_number) numbers.set(Number(row.id), row.request_number);
+  }
+  return numbers;
 }
 
 /** Upsert the caller's last-read marker for an office thread. */

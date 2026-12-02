@@ -416,6 +416,7 @@ export function mapWorkOrder(
     property_id: row.property_id,
     unit_id: row.unit_id,
     tenant_id: row.submitted_by_tenant_id,
+    submitted_by_landlord_id: row.submitted_by_landlord_id ?? null,
     vendor_id: row.vendor_id,
     title: row.title,
     description: row.description,

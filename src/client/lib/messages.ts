@@ -330,14 +330,37 @@ export type MessagesDeepLink =
  *   navigate(officeMessageHref({ about: ["Maple Court", "Unit 1A"] }))
  *   → /messages?office=me&about=Maple%20Court%20%C2%B7%20Unit%201A
  */
-export function officeMessageHref(context?: { about?: Array<string | null | undefined> }): string {
+export function officeMessageHref(context?: {
+  about?: Array<string | null | undefined>;
+  /** Link the first message sent from this link to this request ("Regarding #MR-…"). */
+  requestId?: number | null;
+}): string {
   const about = (context?.about ?? [])
     .map((part) => part?.trim())
     .filter((part): part is string => Boolean(part))
     .join(" · ");
   const params = new URLSearchParams({ office: "me" });
   if (about) params.set("about", about.slice(0, OFFICE_ABOUT_MAX));
+  const requestId = context?.requestId;
+  if (requestId != null && Number.isInteger(requestId) && requestId > 0) params.set("regarding", String(requestId));
   return `/messages?${params.toString()}`;
+}
+
+/** The request an `officeMessageHref` link is about (`regarding=<id>`), or null. */
+export function officeRegardingFromSearch(search: string): number | null {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (params.get("office") !== "me") return null;
+  const raw = params.get("regarding");
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** "Regarding #MR-001000", or "Regarding a request" when the number is unknown. */
+export function officeRegardingLabel(requestNumber: string | null | undefined): string {
+  const raw = requestNumber?.trim();
+  if (!raw) return "Regarding a request";
+  return `Regarding ${raw.startsWith("#") ? raw : `#${raw}`}`;
 }
 
 export const OFFICE_ABOUT_MAX = 160;
@@ -412,7 +435,7 @@ export function resolveStaffMessagesDeepLink(
  *   - none        — no conversation named
  */
 export type PortalMessagesLink =
-  | { kind: "open"; threadId: string; draft: string | null }
+  | { kind: "open"; threadId: string; draft: string | null; regardingRequestId?: number | null }
   | { kind: "redirect"; to: string }
   | { kind: "unavailable" }
   | { kind: "none" };
@@ -430,7 +453,15 @@ export function resolvePortalMessagesLink(
     case "thread": {
       const officeUser = parseOfficeThreadId(link.threadId);
       // Office threads: only the viewer's own (resolveStaffMessagesDeepLink checked it).
-      if (officeUser) return { kind: "open", threadId: link.threadId, draft: officeDraftFromSearch(search) };
+      if (officeUser) {
+        const regardingRequestId = officeRegardingFromSearch(search);
+        return {
+          kind: "open",
+          threadId: link.threadId,
+          draft: officeDraftFromSearch(search),
+          ...(regardingRequestId != null ? { regardingRequestId } : {}),
+        };
+      }
       if (!hasRequestConversations(viewer.role)) {
         const requestId = parseWorkOrderThreadId(link.threadId);
         return requestId != null ? { kind: "redirect", to: `/maintenance/${requestId}` } : { kind: "unavailable" };

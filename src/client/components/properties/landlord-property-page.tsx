@@ -39,6 +39,7 @@ import {
   type UnitCardModel,
 } from "@/lib/landlord-properties";
 import { officeMessageHref } from "@/lib/messages";
+import { unitPagePath } from "./property-requests";
 import { addMonths, cn, currentPeriod } from "@/lib/utils";
 import { LandlordShareDocumentDialog } from "@/components/documents/landlord-share-document-dialog";
 import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
@@ -315,6 +316,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           }
           onRentRoll={() => navigate(rentRollHref({ propertyId: id, period: rentPeriod }))}
           onHistory={(tenantId) => navigate(rentHistoryHref(tenantId))}
+          onOpenUnit={(unitId) => navigate(unitPagePath(id, unitId))}
         />
       )}
     </PageShell>
@@ -343,6 +345,7 @@ function PropertyBody({
   onMaintenance,
   onRequest,
   onReport,
+  onOpenUnit,
   onRentRoll,
   onHistory,
 }: {
@@ -365,6 +368,8 @@ function PropertyBody({
   onMaintenance: () => void;
   onRequest: (id: number) => void;
   onReport?: () => void;
+  /** Open the unit page. */
+  onOpenUnit?: (unitId: number) => void;
   onRentRoll: () => void;
   onHistory: (tenantId: number) => void;
 }) {
@@ -414,7 +419,7 @@ function PropertyBody({
           />
         </PropertyTabPanel>
         <PropertyTabPanel value="units">
-          <UnitsPanel model={model} onMessage={onMessage} onShareDocument={openShare} />
+          <UnitsPanel model={model} onMessage={onMessage} onShareDocument={openShare} onOpenUnit={onOpenUnit} />
         </PropertyTabPanel>
         <PropertyTabPanel value="rent">
           <RentPanel
@@ -684,10 +689,12 @@ function UnitsPanel({
   model,
   onMessage,
   onShareDocument,
+  onOpenUnit,
 }: {
   model: PropertyDetailModel;
   onMessage: MessageOffice;
   onShareDocument: (unitId: number) => void;
+  onOpenUnit?: (unitId: number) => void;
 }) {
   return (
     <section className="space-y-4">
@@ -705,6 +712,7 @@ function UnitsPanel({
               unit={unit}
               onMessage={() => onMessage([unit.name])}
               onShareDocument={() => onShareDocument(unit.id)}
+              onOpen={onOpenUnit ? () => onOpenUnit(unit.id) : undefined}
             />
           ))}
         </div>
@@ -717,15 +725,30 @@ function UnitCard({
   unit,
   onMessage,
   onShareDocument,
+  onOpen,
 }: {
   unit: UnitCardModel;
   onMessage: () => void;
   onShareDocument: () => void;
+  /** Open the unit page from the unit's name. */
+  onOpen?: () => void;
 }) {
   return (
     <article className={sectionCardClass("gap-4")}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="lg-section text-foreground">{unit.name}</h3>
+        <h3 className="lg-section text-foreground">
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              className="rounded-xs text-left underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            >
+              {unit.name}
+            </button>
+          ) : (
+            unit.name
+          )}
+        </h3>
         {unit.badge ? <ToneBadge chip={unit.badge} /> : null}
       </div>
       <div className="flex items-center gap-3">
