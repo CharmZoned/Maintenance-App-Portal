@@ -41,7 +41,7 @@ export const PORTAL_BRAND = "Landlord Gopher";
  */
 export function navItemsForAudience(
   audience: PortalAudience,
-  opts?: { isAdmin?: boolean },
+  opts?: { isAdmin?: boolean; mobile?: boolean },
 ): PortalNavItem[] {
   switch (audience) {
     case "tenant":
@@ -54,6 +54,10 @@ export function navItemsForAudience(
     case "landlord":
       return [
         { id: "home", label: "Home", href: "/home" },
+        ...(opts?.mobile ? [
+          { id: "rent", label: "Rent", href: "/rent" },
+          { id: "activity", label: "Recent activity", href: "/home?section=activity" },
+        ] : []),
         { id: "properties", label: "Properties", href: "/properties" },
         { id: "maintenance", label: "Maintenance", href: "/maintenance" },
         { id: "messages", label: "Messages", href: "/messages" },
@@ -119,6 +123,17 @@ export function withNavCounts(
       ? { ...item, count }
       : item;
   });
+}
+
+/** Shared by the landlord's mobile body and its menu highlight. */
+export function isLandlordActivityView(search: string): boolean {
+  return new URLSearchParams(search).get("section") === "activity";
+}
+
+export function landlordMobileActiveItem(active: string, path: string, search: string): string {
+  if (/^\/rent(?:\/|$)/.test(path)) return "rent";
+  if (path === "/home" && isLandlordActivityView(search)) return "activity";
+  return active;
 }
 
 export function roleLabel(role: string): string {

@@ -25,6 +25,7 @@ export function LandlordDocumentRow({
   downloading = false,
   menu,
   className,
+  compact = false,
 }: {
   model: LandlordDocumentRowModel;
   showScope?: boolean;
@@ -32,11 +33,22 @@ export function LandlordDocumentRow({
   downloading?: boolean;
   menu?: ReactNode;
   className?: string;
+  /** A single-line action beside truncated text in mobile attention cards. */
+  compact?: boolean;
 }) {
   const audienceLine = documentAudienceLine(model.scopeLabel, model.audienceLabel, showScope);
   return (
     <div className={cn("rounded-sm border border-border bg-card p-4", className)}>
-      <div className="md:hidden">
+      {compact ? <div className="flex min-w-0 items-center gap-2 md:hidden">
+        <div className="min-w-0 flex-1">
+          <Title title={model.title} />
+          <p title={audienceLine} className="truncate lg-caption text-muted-foreground">{audienceLine}</p>
+          <UploadedLine line={model.uploadedLine} />
+        </div>
+        <div className="shrink-0">
+          <RowActions title={model.title} onDownload={onDownload} downloading={downloading} menu={menu} compact />
+        </div>
+      </div> : <div className="md:hidden">
         <div className="flex items-start gap-4">
           <FileKindMark kind={model.fileKind} />
           <div className="min-w-0 flex-1">
@@ -54,7 +66,7 @@ export function LandlordDocumentRow({
             menu={menu}
           />
         </div>
-      </div>
+      </div>}
 
       <div className="hidden md:grid md:grid-cols-[2.5rem_minmax(0,23rem)_12.5rem_minmax(0,1fr)] md:items-start md:gap-x-4">
         <FileKindMark kind={model.fileKind} />
@@ -116,7 +128,7 @@ function FileKindMark({ kind }: { kind: string }) {
 }
 
 function Title({ title }: { title: string }) {
-  return <p className="truncate lg-body-medium text-foreground">{title}</p>;
+  return <p title={title} className="truncate lg-body-medium text-foreground">{title}</p>;
 }
 
 function KindBadge({ badge }: { badge: string }) {
@@ -137,11 +149,13 @@ function RowActions({
   onDownload,
   downloading,
   menu,
+  compact = false,
 }: {
   title: string;
   onDownload: () => void;
   downloading: boolean;
   menu?: ReactNode;
+  compact?: boolean;
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -149,7 +163,7 @@ function RowActions({
         type="button"
         variant="secondary"
         size="touch"
-        className="w-[120px] md:w-[108px]"
+        className={compact ? "shrink-0 whitespace-nowrap px-3" : "w-[120px] md:w-[108px]"}
         onClick={onDownload}
         disabled={downloading}
         aria-busy={downloading || undefined}

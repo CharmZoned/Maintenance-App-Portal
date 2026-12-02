@@ -80,7 +80,7 @@ export function AttentionAction({
   const contextId = React.useId();
 
   return (
-    <li className={cn("flex min-w-0 gap-2 py-1", mobile ? "flex-col items-stretch" : "items-center")}>
+    <li className="flex min-w-0 items-center gap-2 py-1">
       <a
         {...navProps(item.href, onNavigate)}
         aria-labelledby={titleId}
@@ -88,6 +88,7 @@ export function AttentionAction({
         className={cn(
           "flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-sm px-2 py-2",
           "transition-colors duration-150 hover:bg-muted active:bg-muted",
+          mobile && "gap-2 px-0",
         )}
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-warning-tint text-foreground">
@@ -95,15 +96,15 @@ export function AttentionAction({
           <AdminIcon name={item.icon} size={16} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span id={titleId} className="lg-body-medium break-words text-foreground">
+          <span id={titleId} title={mobile ? item.title : undefined} className={cn("lg-body-medium text-foreground", mobile ? "truncate" : "break-words")}>
             {item.title}
           </span>
-          <span id={contextId} className="lg-caption break-words text-muted-foreground">
+          <span id={contextId} title={mobile ? item.context : undefined} className={cn("lg-caption text-muted-foreground", mobile ? "truncate" : "break-words")}>
             {item.context}
           </span>
         </span>
       </a>
-      <AdminButton asChild className={cn("shrink-0 px-3", mobile ? "h-11 self-end" : "h-9")}>
+      <AdminButton asChild className={cn("shrink-0 whitespace-nowrap px-3", mobile ? "h-11" : "h-9")}>
         <a
           {...navProps(item.actionHref ?? item.href, onNavigate)}
           aria-label={`${item.actionLabel} — ${item.title}`}

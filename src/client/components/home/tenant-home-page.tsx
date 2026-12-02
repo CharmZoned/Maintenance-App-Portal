@@ -324,6 +324,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
       <h2 className="lg-title">Welcome home.</h2>
       <UpdatedAgo updatedAt={updatedAt} />
     </header>
+    <PropertyCard propertyName={propertyName} unitLabel={unitLabel} addressLabel={addressLabel} propertyManagerLabel={propertyManagerLabel} />
     <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
       { id: "balance", label: "Balance due", value: rentLoading ? "…" : summary.hasCharges ? summary.balanceLabel : "Unavailable",
         detail: rentLoading ? "Loading rent" : summary.hasCharges ? `${summary.statusLabel} · Due ${summary.dueLabel}` : "Rent not connected",
@@ -356,12 +357,13 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
       </ul> : <p className="py-3 text-sm text-muted-foreground">No open requests. We’re here when you need a repair.</p>}
       {openCount > 2 ? <ShowAllLink total={openCount} href="/maintenance" onNavigate={navigate} /> : null}
     </section>
-    <CollapsibleSection sectionId="tenant-home" title="Your home" summary={[propertyName, unitLabel].filter(Boolean).join(" · ")}>
-      <PropertyCard propertyName={propertyName} unitLabel={unitLabel} addressLabel={addressLabel} propertyManagerLabel={propertyManagerLabel} />
-    </CollapsibleSection>
-    <CollapsibleSection sectionId="tenant-updates" title="Updates & documents" summary={`${messagesSummary} · ${docCount} shared document${docCount === 1 ? "" : "s"}`}
+    <CollapsibleSection sectionId="tenant-messages" title="Messages" summary={messagesSummary}
       status={unreadMessages ? <SectionStatusChip>{unreadMessages} unread</SectionStatusChip> : undefined}>
-      <UpdatesCard messagesSummary={messagesSummary} documentsSummary={documentsSummary} onMessages={() => navigate("/messages")} onDocuments={() => navigate("/documents")} />
+      <Button variant="secondary" className="min-h-11 w-full" onClick={() => navigate("/messages")}>Open messages</Button>
+    </CollapsibleSection>
+    <CollapsibleSection sectionId="tenant-documents" title="Documents" summary={`${docCount} shared document${docCount === 1 ? "" : "s"}`}>
+      <p className="mb-3 text-sm text-muted-foreground">{documentsSummary}</p>
+      <Button variant="secondary" className="min-h-11 w-full" onClick={() => navigate("/documents")}>Open documents</Button>
     </CollapsibleSection>
     <CollapsibleSection sectionId="tenant-support" title="Support"
       summary="Urgent repair? Call the office, don't wait for a portal reply. Immediate danger? Call emergency services first."

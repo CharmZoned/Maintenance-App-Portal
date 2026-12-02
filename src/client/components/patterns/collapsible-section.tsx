@@ -13,9 +13,9 @@ export function SectionStatusChip({ children, tone = "neutral" }: {
 }
 
 export function ShowAllLink({ total, href, onNavigate, onClick, label, className }: {
-  total: number; href?: string; onNavigate?: (href: string) => void;
-  onClick?: () => void; label?: string; className?: string;
-}) {
+  href?: string; onNavigate?: (href: string) => void;
+  onClick?: () => void; className?: string;
+} & ({ total: number; label?: string } | { total?: never; label: string })) {
   const classes = cn("inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className);
   const text = label ?? `Show all ${total}`;
   return href ? <a href={href} className={classes} onClick={e => {
