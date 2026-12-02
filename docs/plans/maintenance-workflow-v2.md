@@ -1053,6 +1053,11 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 | `…130300_w0_archive_more_children` | Review M4: the archive also keeps prices, staff notes and thread reads |
 | `…130400_w0_block_worker_reopen_to_open` | A worker can't move a job back to Open, except through the release flow |
 
+**Reconciled with staging PR #111 (landlord report-an-issue, LP-B1).** `20261130140000_landlord_create_maintenance_request` sorts before every W0 file and re-creates objects W0 also re-creates. The W0 files were edited in place (they have never been applied anywhere) so the final state is the union of both:
+- D5 (`…120400`): `landlord_owns_request_location` calls #111's `landlord_owns_property` for property-level requests; `landlord_owns_request`, `can_select_maintenance_request` and the request select policy keep #111's meaning and column predicates (landlord `INSERT … RETURNING` still works). #111's `maintenance_requests_insert_landlord` policy and `can_upload_maintenance_photo` are not re-created by W0 and stay as #111 wrote them.
+- D1 (`…120000`) and C1 (`…130000`): storage INSERT and DELETE stay bound to the uploader for every role, so a landlord uploads, retries and removes their own photo on their own Open, unassigned, landlord-created draft (LP-B1). Storage UPDATE is admin, or the uploading worker **or landlord** while `can_upload_maintenance_photo` holds and the request is not Closed. Tenants still never replace a file.
+- Proven by the `[W0] landlord report-an-issue (#111, LP-B1) survives the W0 policies` tests.
+
 **Client**
 - `src/client/lib/money.ts`: integer-cents helpers.
 - `formatMoney` now shows cents when the amount isn't a whole dollar.

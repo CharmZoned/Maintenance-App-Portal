@@ -390,6 +390,118 @@ describe("[R7] Permissions", () => {
       expect(row.property_name).toBe("Maple Court");
     });
 
+    test("can create an Open request on their property (LP-B1), including common area", async () => {
+      const client = await clientFor("landlord");
+      const unitScoped = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Owner-reported leak",
+          description: "Sink dripping in unit A",
+          category: "Plumbing",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          submitted_by_tenant_id: null,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, property_id, unit_id, status")
+        .single();
+      expect(unitScoped.error, unitScoped.error?.message).toBeNull();
+      expect(unitScoped.data).toMatchObject({
+        property_id: world.property.id,
+        unit_id: world.units.a.id,
+        status: "Open",
+      });
+
+      const common = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Hall light out",
+          description: "Common hallway",
+          category: "Electrical",
+          property_id: world.property.id,
+          unit_id: null,
+          submitted_by_tenant_id: null,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, unit_id")
+        .single();
+      expect(common.error, common.error?.message).toBeNull();
+      expect(common.data?.unit_id).toBeNull();
+
+      // Still cannot forge a tenant-submitted row or assign staff on create.
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Forged",
+            description: "x",
+            category: "Other",
+            property_id: world.property.id,
+            unit_id: world.units.a.id,
+            submitted_by_tenant_id: world.tenants.tenant.id,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+
+      // Another landlord's property (and its unit) is denied.
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Not my building",
+            description: "x",
+            category: "Other",
+            property_id: world.otherProperty.id,
+            unit_id: null,
+            submitted_by_tenant_id: null,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Their unit on my property id",
+            description: "x",
+            category: "Other",
+            property_id: world.property.id,
+            unit_id: world.units.other.id,
+            submitted_by_tenant_id: null,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+
+      // Only Open: a landlord cannot create a request already on hold. The row
+      // satisfies requests_hold_details, so only RLS can refuse it.
+      const onHold = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Pre-held",
+          description: "x",
+          category: "Other",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          submitted_by_tenant_id: null,
+          status: "On Hold",
+          hold_reason: "Waiting for part",
+          next_follow_up_date: "2027-01-15",
+          is_test_data: false,
+        })
+        .select();
+      expectDenied(onHold);
+      expect(onHold.error?.code).toBe("42501");
+    });
+
     test("cannot read internal staff notes on work orders via PostgREST", async () => {
       await sql(
         `insert into public."MaintenanceRequestStaffNotes" (maintenance_request_id, notes)

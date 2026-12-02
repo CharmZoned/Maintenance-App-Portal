@@ -3,13 +3,20 @@ import { useApp } from "@/context";
 import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/page-shell";
 import { ErrorRetry, SkeletonRow, SupportContactNotice } from "@/components/patterns";
+import { CollapsibleSection, SectionStatusChip, ShowAllLink } from "@/components/patterns/collapsible-section";
+import { CompactKpiGrid } from "@/components/patterns/compact-kpi-grid";
+import { UpdatedAgo } from "@/components/patterns/updated-ago";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useViewerScope } from "@/hooks/use-viewer-scope";
 import { EMERGENCY_LINE } from "@/components/patterns/support-contact-notice";
 import { TenantSubmitDialog } from "@/components/maintenance/tenant-submit-dialog";
+import { withFrom } from "@/lib/back-link";
 import {
   countPropertyDocuments,
   listChargesForTenantLeases,
 } from "@/lib/data";
-import { isOpenRequest, unitPropertyLabel } from "@/lib/request-status";
+import { isOpenRequest, unitPropertyLabel, toRequestStatus, requestNextStep } from "@/lib/request-status";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn, formatDate, formatMoney, toIsoDate } from "@/lib/utils";
 import type { RentCharge, TenantHomeContext, WorkOrder } from "@/types";
 import illustrativePhoto from "@/assets/tenant-home-illustrative.jpg";
@@ -70,6 +77,8 @@ function summarizeRent(charges: RentCharge[]): RentSummary {
  * Mocked with TODO(data-gap): messages inbox, support contact, property manager, pay processors.
  */
 export function TenantHomePage({ navigate }: { navigate: (to: string) => void }) {
+  const isPhone = useMediaQuery("(max-width: 767px)");
+  const { unreadMessages } = useViewerScope();
   const { getTenantHomeContext, listWorkOrders, setError } = useApp();
   const [home, setHome] = useState<TenantHomeContext | null>(null);
   const [orders, setOrders] = useState<WorkOrder[]>([]);
@@ -80,6 +89,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,14 +113,21 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
           const count = await countPropertyDocuments(ctx.property_id);
           if (!cancelled) setDocCount(count);
         }
+        if (cancelled) return;
 
+        // "Updated" covers the whole Home, rent included: stamp only once the
+        // ledger has loaded (or when there is no lease to load). After a
+        // ledger failure the last full load's time stays.
         // Rent is loaded separately so a ledger failure does not blank Home.
         if (ctx?.tenant_id != null) {
           if (!cancelled) setRentLoading(true);
           void (async () => {
             try {
               const charges = await listChargesForTenantLeases(ctx.tenant_id);
-              if (!cancelled) setRent(summarizeRent(charges));
+              if (!cancelled) {
+                setRent(summarizeRent(charges));
+                setUpdatedAt(Date.now());
+              }
             } catch {
               if (!cancelled) setRent(RENT_UNAVAILABLE);
             } finally {
@@ -120,6 +137,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         } else if (!cancelled) {
           setRent(RENT_UNAVAILABLE);
           setRentLoading(false);
+          setUpdatedAt(Date.now());
         }
       } catch (err) {
         if (!cancelled) {
@@ -146,13 +164,9 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
   const openCount = useMemo(() => orders.filter(isOpenRequest).length, [orders]);
   const hasUnit = home?.unit_id != null;
 
-  // TODO(data-gap): No messages tables — preview via open request threads only.
-  const messagesSummary =
-    openCount === 0
-      ? "Request conversations preview · no open requests yet."
-      : openCount === 1
-        ? "Request conversations preview · 1 open request thread."
-        : `Request conversations preview · ${openCount} open request threads.`;
+  // The same live source as the shell's Messages badge. Never infer unread from requests.
+  const messagesSummary = unreadMessages === undefined ? "Message count unavailable"
+    : unreadMessages === 0 ? "No unread conversations" : `${unreadMessages} unread conversation${unreadMessages === 1 ? "" : "s"}`;
 
   // TODO(data-gap): No dedicated support-contact field — mock until Settings/staff proposal.
   // TODO(data-gap): Property manager not in home context join — unwired, not blank contact fields.
@@ -180,7 +194,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         : `${docCount} documents shared for this property.`;
 
   return (
-    <PageShell title="Home" meta={hasUnit ? placeLabel : "No unit linked"} width="max-w-6xl">
+    <PageShell title="Home" meta={hasUnit ? placeLabel : "No unit linked"} width="max-w-6xl" compactMobile>
       {loading ? (
         <div className="space-y-3" aria-busy="true" aria-label="Loading home">
           <SkeletonRow />
@@ -198,6 +212,12 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
             Documents once a property is available.
           </p>
         </div>
+      ) : isPhone ? (
+        <TenantMobileHome propertyName={propertyName} unitLabel={unitLabel} addressLabel={addressLabel}
+          propertyManagerLabel={propertyManagerLabel} rent={rent} rentLoading={rentLoading}
+          orders={orders} openCount={openCount} docCount={docCount} updatedAt={updatedAt}
+          unreadMessages={unreadMessages} messagesSummary={messagesSummary} documentsSummary={documentsSummary}
+          onRequest={() => setSubmitOpen(true)} navigate={navigate} />
       ) : (
         <div className="space-y-6">
           <header className="space-y-1">
@@ -285,6 +305,80 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
   );
 }
 
+function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManagerLabel,
+  rent, rentLoading, orders, openCount, docCount, updatedAt, unreadMessages,
+  messagesSummary, documentsSummary, onRequest, navigate }: {
+  propertyName: string; unitLabel: string | null; addressLabel: string; propertyManagerLabel: string;
+  rent: RentSummary | null; rentLoading: boolean; orders: WorkOrder[]; openCount: number;
+  docCount: number; updatedAt: number | null; unreadMessages: number | undefined;
+  messagesSummary: string; documentsSummary: string; onRequest: () => void; navigate: (href: string) => void;
+}) {
+  const officePhone = SUPPORT_CONTACT.officePhone;
+  const summary = rent ?? RENT_UNAVAILABLE;
+  const active = [...orders].filter(isOpenRequest).sort((a, b) => {
+    const priority = { urgent: 4, high: 3, normal: 2, low: 1 };
+    return (priority[b.priority] ?? 0) - (priority[a.priority] ?? 0) || b.created_at.localeCompare(a.created_at);
+  }).slice(0, 2);
+  return <div className="space-y-4">
+    <header className="space-y-1">
+      <h2 className="text-lg font-semibold">Welcome home.</h2>
+      <UpdatedAgo updatedAt={updatedAt} />
+    </header>
+    <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
+      { id: "balance", label: "Balance due", value: rentLoading ? "…" : summary.hasCharges ? summary.balanceLabel : "Unavailable",
+        detail: rentLoading ? "Loading rent" : summary.hasCharges ? `${summary.statusLabel} · Due ${summary.dueLabel}` : "Rent not connected",
+        href: "/payments/ledger", tone: summary.statusLabel === "Past due" ? "danger" : "default" },
+      { id: "requests", label: "Open requests", value: openCount, detail: openCount ? "Track your repairs" : "All caught up", href: "/maintenance" },
+    ]} />
+    <div className="grid grid-cols-[1.25fr_1fr] gap-2">
+      <Button variant="brand" className="min-h-11 whitespace-normal px-2" onClick={onRequest}>Request maintenance</Button>
+      <Button variant="secondary" className="min-h-11 whitespace-normal px-2" onClick={() => navigate("/payments/ledger")}>View ledger</Button>
+    </div>
+    <RentCard rent={rent} loading={rentLoading} onPay={() => navigate("/payments")} onLedger={() => navigate("/payments/ledger")} compact />
+    <section aria-labelledby="tenant-maintenance-heading" className="rounded-lg border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="tenant-maintenance-heading" className="text-base font-semibold">Maintenance</h2>
+        <span className="text-xs text-muted-foreground">{openCount} open</span>
+      </div>
+      {active.length ? <ul className="divide-y divide-border">
+        {active.map(order => {
+          const href = withFrom(`/maintenance/${order.id}`);
+          return <li key={order.id}>
+            <a href={href} onClick={e => {
+              if (e.defaultPrevented || e.button !== 0) return;
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigate(href); }
+            }} className="flex min-h-11 flex-col gap-1 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="break-words text-sm font-medium">{order.title}</span>
+              <span className="text-xs text-muted-foreground">{[toRequestStatus(order), requestNextStep(order)].filter(Boolean).join(" · ")}</span>
+            </a>
+          </li>;
+        })}
+      </ul> : <p className="py-3 text-sm text-muted-foreground">No open requests. We’re here when you need a repair.</p>}
+      {openCount > 2 ? <ShowAllLink total={openCount} href="/maintenance" onNavigate={navigate} /> : null}
+    </section>
+    <CollapsibleSection sectionId="tenant-home" title="Your home" summary={[propertyName, unitLabel].filter(Boolean).join(" · ")}>
+      <PropertyCard propertyName={propertyName} unitLabel={unitLabel} addressLabel={addressLabel} propertyManagerLabel={propertyManagerLabel} />
+    </CollapsibleSection>
+    <CollapsibleSection sectionId="tenant-updates" title="Updates & documents" summary={`${messagesSummary} · ${docCount} shared document${docCount === 1 ? "" : "s"}`}
+      status={unreadMessages ? <SectionStatusChip>{unreadMessages} unread</SectionStatusChip> : undefined}>
+      <UpdatesCard messagesSummary={messagesSummary} documentsSummary={documentsSummary} onMessages={() => navigate("/messages")} onDocuments={() => navigate("/documents")} />
+    </CollapsibleSection>
+    <CollapsibleSection sectionId="tenant-support" title="Support"
+      summary="Urgent repair? Call the office, don't wait for a portal reply. Immediate danger? Call emergency services first."
+      actions={officePhone.configured && officePhone.href ? (
+        <a
+          href={officePhone.href}
+          className="inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-brand-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Call office
+        </a>
+      ) : null}>
+      <SupportContactNotice variant="list" />
+      <p className="mt-3 text-xs text-muted-foreground">{EMERGENCY_LINE} For an urgent repair, call rather than waiting for a portal reply.</p>
+    </CollapsibleSection>
+  </div>;
+}
+
 function PropertyCard({
   propertyName,
   unitLabel,
@@ -339,16 +433,18 @@ function RentCard({
   loading,
   onPay,
   onLedger,
+  compact = false,
 }: {
   rent: RentSummary | null;
   loading: boolean;
   onPay: () => void;
   onLedger: () => void;
+  compact?: boolean;
 }) {
   const summary = rent ?? RENT_UNAVAILABLE;
   return (
     <section
-      className="flex flex-col rounded-lg border border-border bg-card px-5 py-5"
+      className={cn("flex flex-col rounded-lg border border-border bg-card", compact ? "p-3" : "px-5 py-5")}
       aria-busy={loading || undefined}
       aria-label={loading ? "Loading rent summary" : undefined}
     >
@@ -381,10 +477,10 @@ function RentCard({
         </>
       )}
       <div className="mt-4 flex gap-2">
-        <Button variant="brand" className="h-11 min-h-11 flex-1" onClick={onPay}>
+        <Button variant="brand" className={cn("h-11 min-h-11 flex-1", compact && "h-auto min-w-0 whitespace-normal px-2 py-2")} onClick={onPay}>
           Pay rent · preview
         </Button>
-        <Button variant="secondary" className="h-11 min-h-11 flex-1" onClick={onLedger}>
+        <Button variant="secondary" className={cn("h-11 min-h-11 flex-1", compact && "h-auto min-w-0 whitespace-normal px-2 py-2")} onClick={onLedger}>
           View ledger
         </Button>
       </div>

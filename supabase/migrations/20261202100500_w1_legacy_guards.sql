@@ -33,7 +33,11 @@
 --    client_submission_id, the pool columns and the tenant fix columns — those
 --    change only inside SECURITY DEFINER RPCs, which are unaffected).
 --    INSERT stays table-level: the BEFORE INSERT trigger (20261202100000)
---    overwrites every v2 column.
+--    overwrites every v2 column. That covers every creation path: the admin,
+--    the tenant, and the landlord report-an-issue insert from staging PR #111
+--    (20261130140000, maintenance_requests_insert_landlord), which therefore
+--    needs no column grant. Landlords get no UPDATE column: they are not in
+--    any legacy update path and the UPDATE policy has no landlord branch.
 
 -- ── 1. protect_maintenance_request ─────────────────────────────────
 

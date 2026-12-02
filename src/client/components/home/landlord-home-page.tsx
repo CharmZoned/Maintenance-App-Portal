@@ -13,6 +13,11 @@ import {
   Wrench,
 } from "lucide-react";
 import { useApp } from "@/context";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useViewerScope } from "@/hooks/use-viewer-scope";
+import { CollapsibleSection, SectionStatusChip, ShowAllLink } from "@/components/patterns/collapsible-section";
+import { CompactKpiGrid } from "@/components/patterns/compact-kpi-grid";
+import { UpdatedAgo } from "@/components/patterns/updated-ago";
 import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import {
   LandlordDocumentRow,
@@ -58,8 +63,9 @@ import {
 /**
  * Landlord home (Figma "001 - Landlord Pages", LH — Landlord Home).
  *
- * Read-only. Portfolio edits stay on the staff shell. Shared patterns are
- * imported, not restyled: intro, property heading, day labels, document rows.
+ * Portfolio edits stay on the staff shell. D1/LP-B1 adds "Report an issue"
+ * (navigates to `/maintenance/new`). Shared patterns: intro, property heading,
+ * day labels, document rows.
  *
  * TODO(data-gap): no support-contact record and no property photo column.
  * TODO(data-gap): no document-share event for this read-only role, so the
@@ -152,6 +158,8 @@ export type ReadyHomeModel = {
   subtitle: string;
   kpis: { id: string; label: string; value: string; detail: string; href: string }[];
   attention: AttentionItem[];
+  attentionAll: AttentionItem[];
+  attentionUrgent: number;
   attentionPartial: boolean;
   properties: PropertyCardModel[];
   rent: RentCardModel;
@@ -261,6 +269,10 @@ export function buildReadyHome(input: {
     }
   }
 
+  const attentionAll = rankAttention({
+    now: input.now, properties: input.properties, orders, charges, leases, units,
+    documents, marketed: input.marketed, approvals: input.approvals ?? null,
+  });
   return {
     greeting: greetingTitle(input.now, input.name),
     subtitle: portfolioSubtitle("ready", { properties: input.properties.length, units: unitCount }, input.now),
@@ -294,17 +306,9 @@ export function buildReadyHome(input: {
         href: "/maintenance",
       },
     ],
-    attention: rankAttention({
-      now: input.now,
-      properties: input.properties,
-      orders,
-      charges,
-      leases,
-      units,
-      documents,
-      marketed: input.marketed,
-      approvals: input.approvals ?? null,
-    }),
+    attention: attentionAll.slice(0, ATTENTION_CAP),
+    attentionAll,
+    attentionUrgent: openOrders.filter((order) => order.priority === "urgent").length,
     attentionPartial: orders == null || charges == null || leases == null || documents == null,
     properties: input.properties.map((property) =>
       propertyCard(property, {
@@ -345,10 +349,12 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
     getPropertyDocumentDownloadUrl,
     setError,
     refreshLookups,
+    canCreateWorkOrders,
   } = useApp();
   const chrome = useShellChrome();
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [bundleLoading, setBundleLoading] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
@@ -426,6 +432,15 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         marketed: null,
         approvals,
       });
+      // "Updated" means the numbers on screen are fresh. Only stamp a load in
+      // which every read succeeded; after a partial failure the last full
+      // load's time stays (or nothing shows), and each card says what failed.
+      // The v2 approvals read only runs with the v2 switch on.
+      const reads: unknown[] = [openOrders, recentClosed, billed, charges, leases, documents, pending, inbox];
+      if (FEATURES.maintenanceV2) reads.push(approvals);
+      if (reads.every((read) => read != null)) {
+        setUpdatedAt(Date.now());
+      }
       setBundleLoading(false);
     })();
     return () => {
@@ -463,6 +478,8 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
 
   const greeting = greetingTitle(now, name);
   const onMessage = () => navigate(officeMessageHref());
+  const canReport = canCreateWorkOrders && properties.length > 0;
+  const onReport = canReport ? () => navigate("/maintenance/new") : undefined;
   const unitCount = properties.reduce((sum, property) => sum + (property.unit_count ?? 0), 0);
 
   let body: ReactNode;
@@ -491,6 +508,7 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
         greeting={greeting}
         subtitle={portfolioSubtitle("ready", { properties: properties.length, units: unitCount }, now)}
         onMessage={onMessage}
+        onReport={onReport}
       />
     );
   } else {
@@ -513,10 +531,13 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
     body = (
       <ReadyHome
         model={model}
+        updatedAt={updatedAt}
         navigate={navigate}
         onDownload={(id) => void download(id)}
         downloadingId={downloadingId}
         onRetry={retry}
+        onReport={onReport}
+        onMessage={onMessage}
       />
     );
   }
@@ -526,9 +547,9 @@ export function LandlordHomePage({ navigate }: { navigate: (to: string) => void 
       title={<LandlordPortalTitle crumb="Landlord portal / Home" />}
       width="max-w-none"
       titleIsPageHeading={false}
+      compactMobile
     >
-      <div className="pb-24 md:pb-0">{body}</div>
-      <PhoneActions onMessage={onMessage} />
+      {body}
     </PageShell>
   );
 }
@@ -537,16 +558,18 @@ function LoadingHome({
   greeting,
   subtitle,
   onMessage,
+  onReport,
 }: {
   greeting: string;
   subtitle?: string;
   onMessage: () => void;
+  onReport?: () => void;
 }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading home" className="flex flex-col gap-6">
       <span className="sr-only">Loading home</span>
       <div>
-        <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} />
+        <HomeIntro greeting={greeting} subtitle={subtitle} onMessage={onMessage} onReport={onReport} />
         {subtitle ? null : <Bone className="mt-2 h-3.5 w-60" />}
       </div>
       <div aria-hidden className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -623,20 +646,31 @@ function EmptyHome({
 
 export function ReadyHome({
   model,
+  updatedAt = null,
   navigate,
   onDownload,
   downloadingId,
   onRetry,
+  onReport,
+  onMessage,
 }: {
   model: ReadyHomeModel;
+  updatedAt?: number | null;
   navigate: (to: string) => void;
   onDownload: (documentId: number) => void;
   downloadingId: number | null;
   onRetry: () => void;
+  onReport?: () => void;
+  onMessage?: () => void;
 }) {
+  const message = onMessage ?? (() => navigate(officeMessageHref()));
+  const isPhone = useMediaQuery("(max-width: 767px)");
+  if (isPhone) return <MobileReadyHome model={model} updatedAt={updatedAt} navigate={navigate}
+    onDownload={onDownload} downloadingId={downloadingId} onRetry={onRetry}
+    onReport={onReport} onMessage={message} />;
   return (
     <div className="flex flex-col gap-6">
-      <HomeIntro greeting={model.greeting} subtitle={model.subtitle} onMessage={() => navigate(officeMessageHref())} />
+      <HomeIntro greeting={model.greeting} subtitle={model.subtitle} onMessage={message} onReport={onReport} />
       <ul aria-label="Portfolio" className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {model.kpis.map((tile) => (
           <li key={tile.id} className="min-w-0">
@@ -657,6 +691,7 @@ export function ReadyHome({
           <AttentionCard
             className="order-1 md:col-span-2 xl:order-none"
             items={model.attention}
+            total={model.attentionAll.length}
             partial={model.attentionPartial}
             navigate={navigate}
             onDownload={onDownload}
@@ -695,43 +730,168 @@ export function ReadyHome({
   );
 }
 
+/** Phone composition keeps the owner's first decision above the fold. */
+export function MobileReadyHome({ model, updatedAt, navigate, onDownload, downloadingId,
+  onRetry, onReport, onMessage }: {
+  model: ReadyHomeModel; updatedAt: number | null; navigate: (to: string) => void;
+  onDownload: (id: number) => void; downloadingId: number | null; onRetry: () => void;
+  onReport?: () => void; onMessage: () => void;
+}) {
+  const { unreadMessages } = useViewerScope();
+  const [showAllAttention, setShowAllAttention] = useState(false);
+  const attention = showAllAttention ? model.attentionAll : model.attentionAll.slice(0, 3);
+  const occupancy = model.kpis.find((tile) => tile.id === "occupancy")!;
+  const requests = model.kpis.find((tile) => tile.id === "requests")!;
+  const retry = <Button type="button" variant="secondary" size="touch" onClick={onRetry}>Retry</Button>;
+  const unavailable = (name: string) => <div className="space-y-2"><p className="text-sm text-muted-foreground">{name} couldn&apos;t be loaded.</p>{retry}</div>;
+  const activity = model.activity.days.flatMap((day) => day.items);
+  return <div className="space-y-3">
+    <header className="space-y-1">
+      <h1 className="text-xl font-semibold leading-7">{model.greeting}</h1>
+      <p className="text-xs text-muted-foreground">{model.subtitle}</p>
+      <UpdatedAgo updatedAt={updatedAt} />
+    </header>
+    <CompactKpiGrid label="Portfolio" onNavigate={navigate} tiles={[
+      { id: "rent", label: "Rent collected", value: model.rent.unavailable ? "—" : `${model.rent.percent}%`, detail: model.rent.unavailable ? "Unavailable" : "This month", href: "/rent" },
+      { ...occupancy, detail: occupancy.detail },
+      { ...requests, detail: model.maintenance.unavailable ? "Unavailable" : model.maintenance.countLine },
+      { id: "messages", label: "Unread messages", value: unreadMessages ?? "—", detail: unreadMessages === undefined ? "Unavailable" : "From your inbox", href: "/messages" },
+    ]} />
+    <PhoneActions onMessage={onMessage} onReport={onReport} />
+
+    <CollapsibleSection sectionId="owner-attention" title="Needs your attention"
+      count={model.attentionPartial ? undefined : model.attentionAll.length}
+      defaultOpen={model.attentionAll.length > 0}
+      status={model.attentionUrgent > 0 ? <SectionStatusChip tone="danger">{model.attentionUrgent} urgent</SectionStatusChip> : model.attentionPartial ? <SectionStatusChip tone="warning">Partial data</SectionStatusChip> : undefined}
+      summary={model.attentionPartial ? `${model.attentionAll.length} known items · Some information couldn't be loaded` : model.attentionAll.length ? "Ranked by urgency" : "Nothing needs you right now"}>
+      <ul className="divide-y divide-border">
+        {attention.map(item => <li key={item.id}>
+          {item.kind === "document" ? <LandlordDocumentRow className="border-0 bg-transparent px-0 py-3 shadow-none" model={item.model}
+            onDownload={() => onDownload(item.documentId)} downloading={downloadingId === item.documentId} /> :
+            <a {...go(navigate, item.href)} className="flex min-h-11 items-start gap-2 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.context}</span></span>
+              <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0" />
+            </a>}
+        </li>)}
+      </ul>
+      {model.attentionAll.length > 3 ? <ShowAllLink total={model.attentionAll.length} onClick={() => setShowAllAttention(value => !value)} label={showAllAttention ? "Show fewer" : undefined} /> : null}
+      {model.attentionPartial ? retry : null}
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-rent" title={model.rent.title}
+      summary={model.rent.unavailable ? "Rent totals unavailable" : `${model.rent.percent}% collected · ${model.rent.caption}`}
+      status={model.rent.unavailable ? <SectionStatusChip tone="warning">Unavailable</SectionStatusChip> : undefined}>
+      {model.rent.unavailable ? unavailable("Rent totals") : <div className="space-y-3">
+        <p className="text-sm font-medium">{model.rent.headline}</p>
+        <div role="progressbar" aria-label="Rent collected" aria-valuenow={model.rent.percent} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-xs bg-muted"><div className="h-full bg-success-solid" style={{ width: `${model.rent.percent}%` }} /></div>
+        <div className="flex flex-wrap gap-2">{model.rent.badges.map(badge => <Badge key={badge.label} variant={badge.tone === "neutral" ? "neutral" : badge.tone}>{badge.label}</Badge>)}</div>
+        {model.rent.pendingLine ? <p className="text-xs text-muted-foreground">{model.rent.pendingLine}</p> : null}
+        <ShowAllLink total={0} label="View rent roll" href="/rent" onNavigate={navigate} />
+      </div>}
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-maintenance" title="Maintenance"
+      summary={model.maintenance.unavailable ? "Requests unavailable" : model.maintenance.countLine}
+      status={model.maintenance.unavailable ? <SectionStatusChip tone="warning">Unavailable</SectionStatusChip> : undefined}>
+      {model.maintenance.unavailable ? unavailable("Maintenance") : <>
+        <p className="text-xs text-muted-foreground">{model.maintenance.billedLine ?? "Billed amounts couldn't be loaded."}</p>
+        {model.maintenance.rows.length ? <ul className="divide-y divide-border">{model.maintenance.rows.map(row => <li key={row.id}>
+          <a {...go(navigate, row.href)} className="block min-h-11 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="block break-words text-sm font-medium">{row.title}</span><StatusChip className="mt-1" status={row.status} nextStep={row.nextStep} /></a>
+        </li>)}</ul> : <p className="py-2 text-sm">No open requests.</p>}
+        <ShowAllLink total={Number(requests.value)} href="/maintenance" onNavigate={navigate} />
+      </>}
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-messages" title="Messages"
+      summary={unreadMessages === undefined ? "Unread count unavailable" : unreadMessages ? `${unreadMessages} unread conversations` : "No unread conversations"}
+      status={unreadMessages === undefined || model.messages.unavailable ? <SectionStatusChip tone="warning">Unavailable</SectionStatusChip> : unreadMessages > 0 ? <SectionStatusChip>{unreadMessages} unread</SectionStatusChip> : undefined}>
+      {model.messages.unavailable ? unavailable("Messages") : model.messages.threads.length ? <ul className="divide-y divide-border">{model.messages.threads.map(thread => <li key={thread.id}>
+        <a {...go(navigate, thread.href)} className="block min-h-11 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className={cn("block break-words text-sm", thread.unread && "font-semibold")}>{thread.name}</span><span className="mt-1 block break-words text-xs text-muted-foreground">{thread.preview}</span><span className="block text-xs text-muted-foreground">{thread.time}{thread.unread ? " · Unread" : ""}</span></a>
+      </li>)}</ul> : <p className="text-sm">No conversations yet.</p>}
+      <ShowAllLink total={0} label="Open messages" href="/messages" onNavigate={navigate} />
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-properties" title="Your properties" count={model.properties.length}
+      summary={model.subtitle.split(" · ").slice(0, 2).join(" · ")}>
+      <ul className="divide-y divide-border">{model.properties.slice(0, 3).map(property => <li key={property.id}><a {...go(navigate, property.href)} className="block min-h-11 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="block text-sm font-medium">{property.name}</span><span className="block text-xs text-muted-foreground">{property.phoneMeta}</span></a></li>)}</ul>
+      <ShowAllLink total={model.properties.length} label={`View all ${model.properties.length}`} href="/properties" onNavigate={navigate} />
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-activity" title="Recent activity"
+      summary={model.activity.unavailable ? "Activity unavailable" : activity[0]?.event ?? "Nothing new across your properties"}>
+      {model.activity.unavailable ? unavailable("Recent activity") : <ul className="divide-y divide-border">{activity.map(item => <li key={item.id} className="py-2">
+        {item.href ? <a {...go(navigate, item.href)} className="block min-h-11 rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="block text-sm">{item.event}</span><span className="block text-xs text-muted-foreground">{item.meta}</span></a> : <><p className="text-sm">{item.event}</p><p className="text-xs text-muted-foreground">{item.meta}</p></>}
+      </li>)}</ul>}
+    </CollapsibleSection>
+
+    <CollapsibleSection sectionId="owner-support" title="Support" summary="Contact Landlord Gopher">
+      <SupportContactNotice variant="list" />
+      <Button type="button" variant="secondary" size="touch" className="mt-3 w-full" onClick={onMessage}>Message office</Button>
+    </CollapsibleSection>
+  </div>;
+}
+
 function HomeIntro({
   greeting,
   subtitle,
   onMessage,
+  onReport,
 }: {
   greeting: string;
   subtitle?: string;
   onMessage: () => void;
+  onReport?: () => void;
 }) {
   return (
+    <>
     <LandlordPageIntro
       eyebrow="Your portfolio, at a glance"
       title={greeting}
       description={subtitle}
       action={
-        <div className="hidden md:block">
-          <Button type="button" variant="brand" size="touch" onClick={onMessage}>
+        <div className="hidden gap-2 md:flex">
+          {onReport ? (
+            <Button type="button" variant="brand" size="touch" onClick={onReport}>
+              Report an issue
+            </Button>
+          ) : null}
+          <Button type="button" variant={onReport ? "secondary" : "brand"} size="touch" onClick={onMessage}>
             Message Landlord Gopher
           </Button>
         </div>
       }
     />
+    <div className="mt-3 md:hidden"><PhoneActions onMessage={onMessage} onReport={onReport} /></div>
+    </>
   );
 }
 
-function PhoneActions({ onMessage }: { onMessage: () => void }) {
+function PhoneActions({ onMessage, onReport }: { onMessage: () => void; onReport?: () => void }) {
   return (
-    <div className="fixed inset-x-0 bottom-[3.25rem] z-30 border-t border-border bg-background px-4 py-3 md:hidden">
-      <Button type="button" variant="brand" size="touch" className="w-full" onClick={onMessage}>
-        Message Landlord Gopher
-      </Button>
+    <div className="md:hidden">
+      <div className={cn("flex gap-2", !onReport && "block")}>
+        {onReport ? (
+          <Button type="button" variant="brand" size="touch" className="min-w-0 flex-1" onClick={onReport}>
+            Report issue
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant={onReport ? "secondary" : "brand"}
+          size="touch"
+          className={onReport ? "min-w-0 flex-1" : "w-full"}
+          onClick={onMessage}
+        >
+          Message office
+        </Button>
+      </div>
     </div>
   );
 }
 
 function AttentionCard({
   items,
+  total,
   partial,
   navigate,
   onDownload,
@@ -739,6 +899,7 @@ function AttentionCard({
   className,
 }: {
   items: AttentionItem[];
+  total: number;
   partial: boolean;
   navigate: (to: string) => void;
   onDownload: (documentId: number) => void;
@@ -757,7 +918,7 @@ function AttentionCard({
         ) : (
           <Badge variant="warning">
             <span className="md:hidden">{count}</span>
-            <span className="hidden md:inline">{plural(count, "item", "items")}</span>
+            <span className="hidden md:inline">{total > count ? `Top ${count} of ${total}` : plural(count, "item", "items")}</span>
           </Badge>
         )}
       </div>
@@ -1385,7 +1546,7 @@ function rankAttention(input: {
     });
   }
 
-  return items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, ATTENTION_CAP);
+  return items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
 /**

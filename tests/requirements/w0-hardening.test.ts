@@ -12,6 +12,9 @@
  *   D5  20261201120400_w0_landlord_owns_property_level
  *   D6  20261201120500_w0_internal_comment_audience_staff
  *   D9  20261201120600_w0_payments_idempotency
+ *
+ * The last describe checks that PR #111 (landlord report-an-issue, LP-B1,
+ * 20261130140000) still works on top of the W0 policies.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -154,7 +157,7 @@ describe("[W0] D1 photo files are bound to their uploader", () => {
     expect(await objectExists(tenantPath)).toBe(false);
   });
 
-  test("[W0] regression: the landlord still cannot write photo files", async () => {
+  test("[W0] regression: the landlord still cannot write photo files on a tenant's request", async () => {
     await signInApp("tenant");
     const p = await data.uploadMaintenancePhoto(id, pngFile("again.png"));
     expect((await landlord.storage.from(BUCKET).remove([p.storage_path])).data ?? []).toEqual([]);
@@ -979,5 +982,158 @@ describe("[W0] D3 a worker cannot move a job back to New by editing it", () => {
       status: "Open",
       assigned_staff_id: null,
     });
+  });
+});
+
+// ── #111 (LP-B1) after W0 ──────────────────────────────────────────
+// 20261130140000_landlord_create_maintenance_request (PR #111) sorts before
+// every W0 file, and W0 re-creates the ownership helpers, the request select
+// policy and the photo storage policies. These checks prove the W0 versions
+// keep #111: a landlord reports an issue on their own unit or common area,
+// attaches, retries, replaces and removes their own photos on that draft, and
+// cannot reach another landlord's request or anyone else's photo.
+describe("[W0] landlord report-an-issue (#111, LP-B1) survives the W0 policies", () => {
+  const draft = (title: string, unitId: number | null, propertyId = world.property.id) => ({
+    title,
+    description: "Reported by the owner.",
+    category: "General repair",
+    property_id: propertyId,
+    unit_id: unitId,
+    permission_to_enter: true,
+  });
+
+  /** A photo row written by the landlord whose file never arrived. */
+  const landlordRowWithoutFile = async (requestId: number): Promise<string> => {
+    const path = `${requestId}/${randomUUID()}.png`;
+    expectOk(
+      await landlord
+        .from("MaintenanceRequestPhotos")
+        .insert({
+          maintenance_request_id: requestId,
+          storage_path: path,
+          uploaded_by_user_id: world.users.landlord.id,
+          uploaded_by_role: "landlord",
+        })
+        .select("id"),
+    );
+    return path;
+  };
+
+  test("[W0] a landlord creates a request on their own unit and on their own property, and sees both", async () => {
+    await signInApp("landlord");
+    const onUnit = await data.submitLandlordMaintenanceRequest(draft("Owner: unit 1A tap", world.units.a.id));
+    const onProperty = await data.submitLandlordMaintenanceRequest(draft("Owner: hallway light", null));
+    expect(onUnit).toMatchObject({ unit_id: world.units.a.id, property_id: world.property.id });
+    expect(onProperty).toMatchObject({ unit_id: null, property_id: world.property.id });
+
+    const [r] = await sql<{ status: string; submitted_by_tenant_id: string | null; assigned_staff_id: string | null }>(
+      `select status, submitted_by_tenant_id, assigned_staff_id from public."MaintenanceRequests" where id = $1`,
+      [onProperty.id],
+    );
+    expect(r).toEqual({ status: "Open", submitted_by_tenant_id: null, assigned_staff_id: null });
+
+    const lena = ((await landlord.from("MaintenanceRequests").select("id")).data ?? []).map((x) => Number(x.id));
+    expect(lena).toEqual(expect.arrayContaining([onUnit.id, onProperty.id]));
+    const oscar = ((await landlord2.from("MaintenanceRequests").select("id")).data ?? []).map((x) => Number(x.id));
+    expect(oscar).not.toContain(onUnit.id);
+    expect(oscar).not.toContain(onProperty.id);
+    // The reporting landlord reads (and writes in) the thread on it, through can_select_maintenance_request.
+    expect((await data.addMaintenanceComment(onProperty.id, "Gate code 1234", "tenant_visible")).body).toBe(
+      "Gate code 1234",
+    );
+  });
+
+  test("[W0] a landlord cannot create a request on another landlord's property or unit, nor when not approved", async () => {
+    const insert = (row: Record<string, unknown>) =>
+      landlord
+        .from("MaintenanceRequests")
+        .insert({ title: "x", description: "x", category: "Other", status: "Open", is_test_data: false, ...row })
+        .select("id");
+    expectDenied(await insert({ property_id: world.otherProperty.id, unit_id: null }));
+    expectDenied(await insert({ property_id: world.otherProperty.id, unit_id: world.units.other.id }));
+    expectDenied(await insert({ property_id: world.property.id, unit_id: world.units.other.id }));
+
+    await sql(`update public.user_roles set account_status = 'suspended' where user_id = $1`, [world.users.landlord.id]);
+    try {
+      expectDenied(await insert({ property_id: world.property.id, unit_id: null }));
+    } finally {
+      await sql(`update public.user_roles set account_status = 'approved' where user_id = $1`, [world.users.landlord.id]);
+    }
+  });
+
+  test("[W0] a landlord uploads, retries, replaces and removes their own photo on their own draft", async () => {
+    await signInApp("landlord");
+    const wo = await data.submitLandlordMaintenanceRequest(draft("Owner: cracked tile", null));
+    const photo = await data.uploadMaintenancePhoto(wo.id, pngFile("tile.png"));
+    expect(await objectExists(photo.storage_path)).toBe(true);
+
+    // "Try again": the row was saved, the file did not arrive; the landlord finishes it.
+    const missing = await landlordRowWithoutFile(wo.id);
+    await data.retryMissingMaintenancePhoto({ storage_path: missing }, pngFile("tile-retry.png"));
+    expect(await objectExists(missing)).toBe(true);
+
+    // Replace in place (#111 storage UPDATE, kept by C1 for the uploading landlord while Open).
+    expect((await landlord.storage.from(BUCKET).update(photo.storage_path, pngFile("tile-2.png"))).error).toBeNull();
+    expect((await landlord.storage.from(BUCKET).remove([photo.storage_path])).data).toHaveLength(1);
+    expect(await objectExists(photo.storage_path)).toBe(false);
+  });
+
+  test("[W0] once the office takes the landlord's request, the landlord's photo rights end", async () => {
+    await signInApp("landlord");
+    const wo = await data.submitLandlordMaintenanceRequest(draft("Owner: gutter", world.units.a.id));
+    const photo = await data.uploadMaintenancePhoto(wo.id, pngFile("gutter.png"));
+    const missing = await landlordRowWithoutFile(wo.id);
+    await assign(wo.id, world.staff.worker.id);
+
+    await expect(data.uploadMaintenancePhoto(wo.id, pngFile("late.png"))).rejects.toThrow();
+    expect((await landlord.storage.from(BUCKET).upload(missing, pngFile("late-retry.png"))).error).not.toBeNull();
+    expect((await landlord.storage.from(BUCKET).update(photo.storage_path, pngFile("late-2.png"))).error).not.toBeNull();
+    expect((await landlord.storage.from(BUCKET).remove([photo.storage_path])).data ?? []).toEqual([]);
+    expect(await objectExists(photo.storage_path)).toBe(true);
+    // Still readable.
+    expect((await landlord.storage.from(BUCKET).createSignedUrl(photo.storage_path, 60)).error).toBeNull();
+  });
+
+  test("[W0] another landlord cannot touch the draft or its photos; the landlord cannot touch the office's photo on it", async () => {
+    await signInApp("landlord");
+    const wo = await data.submitLandlordMaintenanceRequest(draft("Owner: porch rail", null));
+    const photo = await data.uploadMaintenancePhoto(wo.id, pngFile("rail.png"));
+
+    // Oscar (landlord2) owns Birch House, not Maple Court.
+    expectDenied(
+      await landlord2
+        .from("MaintenanceRequestPhotos")
+        .insert({
+          maintenance_request_id: wo.id,
+          storage_path: `${wo.id}/${randomUUID()}.png`,
+          uploaded_by_user_id: world.users.landlord2.id,
+          uploaded_by_role: "landlord",
+        })
+        .select("id"),
+    );
+    expect((await landlord2.storage.from(BUCKET).update(photo.storage_path, pngFile("x.png"))).error).not.toBeNull();
+    expect((await landlord2.storage.from(BUCKET).remove([photo.storage_path])).data ?? []).toEqual([]);
+    expect((await landlord2.storage.from(BUCKET).createSignedUrl(photo.storage_path, 60)).error).not.toBeNull();
+    expect((await landlord2.from("MaintenanceRequestPhotos").select("id").eq("maintenance_request_id", wo.id)).data).toEqual(
+      [],
+    );
+
+    // An office photo on Lena's own draft stays the office's (D1 uploader binding).
+    const officePath = `${wo.id}/${randomUUID()}.png`;
+    await sql(
+      `insert into public."MaintenanceRequestPhotos" (maintenance_request_id, storage_path, uploaded_by_user_id, uploaded_by_role)
+       values ($1, $2, $3, 'admin')`,
+      [wo.id, officePath, world.users.admin.id],
+    );
+    expect((await landlord.storage.from(BUCKET).upload(officePath, pngFile("planted.png"))).error).not.toBeNull();
+    expect(await objectExists(officePath)).toBe(false);
+    expect((await admin.storage.from(BUCKET).upload(officePath, pngFile("office.png"))).error).toBeNull();
+    expect((await landlord.storage.from(BUCKET).update(officePath, pngFile("swap.png"))).error).not.toBeNull();
+    expect((await landlord.storage.from(BUCKET).remove([officePath])).data ?? []).toEqual([]);
+    expect(await objectExists(officePath)).toBe(true);
+
+    // And Lena cannot add photos on Oscar's property-level request.
+    const theirs = await propertyRequest("Birch House porch", world.otherProperty.id);
+    await expect(data.uploadMaintenancePhoto(theirs, pngFile())).rejects.toThrow();
   });
 });

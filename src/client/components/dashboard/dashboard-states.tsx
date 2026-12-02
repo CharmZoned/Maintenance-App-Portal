@@ -38,8 +38,9 @@ export function DashboardLoading() {
         aria-hidden
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
       >
+        {/* Phones show four KPIs (mobile home redesign), so only four bones there. */}
         {Array.from({ length: 6 }, (_, index) => (
-          <SkeletonTile key={index} />
+          <SkeletonTile key={index} className={index >= 4 ? "max-md:hidden" : undefined} />
         ))}
       </div>
       <div

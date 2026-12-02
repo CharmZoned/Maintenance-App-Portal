@@ -63,6 +63,11 @@ export interface AttentionItem {
 }
 
 export interface AttentionModel {
+  /** Complete queue before the desktop preview limit. */
+  allItems?: AttentionItem[];
+  total?: number;
+  emergencyCount?: number;
+  unavailableSources?: string[];
   /** "6 items · Ranked by urgency. Only your office can resolve these." */
   summaryLine: string;
   /** Ranked most urgent first. Empty = all clear. */
@@ -102,6 +107,8 @@ export interface DashboardCalendarEvent {
 }
 
 export interface DashboardCalendarModel {
+  missedCount?: number;
+  unavailableSources?: string[];
   /** Local `YYYY-MM-DD` the dashboard treats as today. */
   today: string;
   events: DashboardCalendarEvent[];

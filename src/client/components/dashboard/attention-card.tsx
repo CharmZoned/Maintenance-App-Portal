@@ -67,10 +67,12 @@ export function AttentionCard({
 }
 
 /** Figma "Priority N" → "Attention action": LH / Attention item row + its action button. */
-function AttentionAction({
+export function AttentionAction({
   item,
   onNavigate,
+  mobile = false,
 }: {
+  mobile?: boolean;
   item: AttentionItem;
   onNavigate: (href: string) => void;
 }) {
@@ -78,7 +80,7 @@ function AttentionAction({
   const contextId = React.useId();
 
   return (
-    <li className="flex min-w-0 items-center gap-2 py-1">
+    <li className={cn("flex min-w-0 gap-2 py-1", mobile ? "flex-col items-stretch" : "items-center")}>
       <a
         {...navProps(item.href, onNavigate)}
         aria-labelledby={titleId}
@@ -101,7 +103,7 @@ function AttentionAction({
           </span>
         </span>
       </a>
-      <AdminButton asChild className="h-9 shrink-0 px-3">
+      <AdminButton asChild className={cn("shrink-0 px-3", mobile ? "h-11 self-end" : "h-9")}>
         <a
           {...navProps(item.actionHref ?? item.href, onNavigate)}
           aria-label={`${item.actionLabel} — ${item.title}`}

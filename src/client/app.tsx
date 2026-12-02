@@ -20,6 +20,7 @@ import { RentPage } from "./components/rent/rent-page";
 import { LandlordRentRollPage } from "./components/rent/landlord-rent-roll-page";
 import { LandlordPaymentHistoryPage } from "./components/rent/landlord-payment-history-page";
 import { MaintenancePage } from "./components/maintenance/maintenance-page";
+import { LandlordReportIssuePage } from "./components/maintenance/landlord-report-issue-page";
 import { MyJobsPage } from "./components/maintenance/my-jobs-page";
 import { RequestDetailPage } from "./components/maintenance/request-detail-page";
 import { CalendarPage } from "./components/calendar/calendar-page";
@@ -54,6 +55,7 @@ import { MessagesPage } from "./components/messages/messages-page";
 import { NotificationsHost } from "./components/messages/notifications-host";
 import { useInboxUnread } from "./components/messages/use-inbox-unread";
 import { TenantHomePage } from "./components/home/tenant-home-page";
+import { ViewerScopeProvider } from "./hooks/use-viewer-scope";
 import { LandlordHomePage } from "./components/home/landlord-home-page";
 import { useOwnerName } from "./components/landlord/use-owner-name";
 import { PaymentsPage } from "./components/payments";
@@ -79,7 +81,7 @@ import {
 
 function activeFor(route: Route, staffShell: boolean): string {
   if (route.name === "property") return "properties";
-  if (route.name === "request") return "maintenance";
+  if (route.name === "request" || route.name === "report-issue") return "maintenance";
   if (
     route.name === "tenant" ||
     route.name === "tenants" ||
@@ -163,6 +165,7 @@ export function App() {
     enabled: ready && (isTenant || isLandlord || isMaintenance),
     role: isTenant ? "tenant" : isLandlord ? "landlord" : isMaintenance ? "maintenance" : null,
     refreshKey: path,
+    viewerKey: auth.gate.state === "ready" ? auth.gate.user.id : undefined,
   });
 
   useEffect(() => {
@@ -489,6 +492,9 @@ export function App() {
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
+            {route.name === "report-issue" && (
+              <LandlordReportIssuePage search={search} navigate={navigate} />
+            )}
             {route.name === "request" && (
               <RequestDetailPage
                 id={route.id}
@@ -620,7 +626,7 @@ export function App() {
                   message="Rent policy and portal settings are restricted to admins."
                 />
               ))}
-            {route.name === "not-found" && (
+            {(route.name === "not-found" || route.name === "report-issue") && (
               <Placeholder title="Not found" message="That page doesn't exist." />
             )}
           </>
@@ -648,6 +654,7 @@ export function App() {
 
   return withStagingChrome(
     <AppContext.Provider value={state}>
+      <ViewerScopeProvider key={`${auth.gate.user.id}:${auth.gate.role.role}`} value={{ userId: auth.gate.user.id, role: auth.gate.role.role, page: path, unreadMessages: portalUnread }}>
       <ShellChromeProvider value={chrome}>
         <a
           href={`#${MAIN_CONTENT_ID}`}
@@ -696,6 +703,7 @@ export function App() {
           <NoticeBanner />
         </div>
       </ShellChromeProvider>
+      </ViewerScopeProvider>
     </AppContext.Provider>,
   );
 }

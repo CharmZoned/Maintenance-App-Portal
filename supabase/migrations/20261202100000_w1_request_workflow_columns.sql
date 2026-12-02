@@ -166,8 +166,9 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 BEGIN
-  -- Nobody chooses these at insert: not the tenant (whose INSERT policy does
-  -- not constrain new columns), not an admin, not the service role.
+  -- Nobody chooses these at insert: not the tenant or the landlord (#111,
+  -- 20261130140000; neither INSERT policy constrains new columns), not an
+  -- admin, not the service role.
   NEW.row_version := 0;
   NEW.hold_kind := NULL;
   NEW.cancel_code := NULL;

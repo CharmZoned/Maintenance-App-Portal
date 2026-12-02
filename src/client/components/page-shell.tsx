@@ -23,6 +23,7 @@ export function PageShell({
   width = "max-w-7xl",
   titleIsPageHeading = true,
   section,
+  compactMobile = false,
   children,
 }: {
   title: React.ReactNode;
@@ -38,6 +39,8 @@ export function PageShell({
   titleIsPageHeading?: boolean;
   /** Admin workspace breadcrumb ("Admin workspace / {section}"). Defaults to the active rail item. */
   section?: string;
+  /** Home screens only: tighter phone gutters, desktop geometry unchanged. */
+  compactMobile?: boolean;
   children: React.ReactNode;
 }) {
   const chrome = useShellChrome();
@@ -52,7 +55,7 @@ export function PageShell({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6">
+      <header className={cn("flex h-toolbar shrink-0 items-center gap-3 border-b border-border px-6", compactMobile && "max-md:px-4")}>
         <div className="min-w-0 flex-1 leading-none">
           {titleIsPageHeading ? (
             <h1 className="truncate text-[1.375rem] font-semibold tracking-[-0.01em]">{title}</h1>
@@ -80,7 +83,7 @@ export function PageShell({
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className={cn("mx-auto w-full space-y-6 p-6", width)}>{children}</div>
+        <div className={cn("mx-auto w-full space-y-6 p-6", compactMobile && "max-md:space-y-4 max-md:p-4", width)}>{children}</div>
       </div>
     </div>
   );
