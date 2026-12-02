@@ -4,6 +4,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { verifySvixSignature } from "../_shared/notifications/auth.ts";
+import { providerWebhookStoreResponse } from "../_shared/notifications/webhook.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -49,20 +50,20 @@ Deno.serve(async (req) => {
     : typeof event.data?.id === "string"
     ? event.data.id
     : null;
+  const svixId = req.headers.get("svix-id") ?? "";
   const { error } = await supabase.rpc("notification_record_provider_event", {
     p_provider: "resend",
     p_provider_id: providerId,
+    p_event_id: svixId || null,
     p_type: event.type ?? "unknown",
     p_payload: {
       type: event.type,
       email_id: providerId,
+      svix_id: svixId || null,
     },
   });
-  if (error && /does not exist|schema cache/i.test(error.message)) {
-    return json({ ok: true, queued: false, reason: "rpc_pending" }, 202);
-  }
-  if (error) return json({ error: error.message }, 500);
-  return json({ ok: true }, 200);
+  const stored = providerWebhookStoreResponse(error);
+  return json(stored.body, stored.status);
 });
 
 function json(body: unknown, status: number) {

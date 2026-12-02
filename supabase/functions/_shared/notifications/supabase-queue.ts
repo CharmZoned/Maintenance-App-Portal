@@ -2,7 +2,6 @@ import type {
   ClaimedDelivery,
   DeliveryControls,
   DispatchRunRecord,
-  NotificationChannel,
   NotificationEventType,
   QueueClient,
   RecheckResult,
@@ -26,7 +25,9 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
         p_lease_seconds: leaseSeconds,
       });
       if (error) throw new Error(error.message);
-      return Array.isArray(data) ? data.map(asClaimed) : [];
+      if (data == null) return [];
+      if (!Array.isArray(data)) throw new Error("invalid_claim_payload");
+      return data.map(parseClaimedRow);
     },
     async recheck(item) {
       const { data, error } = await client.rpc("notification_recheck_delivery", {
@@ -35,7 +36,7 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
         p_recipient_user_id: item.recipientUserId,
       });
       if (error) throw new Error(error.message);
-      return asRecheck(data);
+      return parseRecheck(data);
     },
     async acknowledge(item, outcome, detail) {
       const { error } = await client.rpc("notification_ack_delivery", {
@@ -92,35 +93,41 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
   };
 }
 
-function asClaimed(row: unknown): ClaimedDelivery {
-  const r = (row ?? {}) as Record<string, unknown>;
+export function parseClaimedRow(row: unknown): ClaimedDelivery {
+  const r = oneObject(row, "invalid_claim_row");
+  const channel = r.channel;
+  if (channel !== "email" && channel !== "push") {
+    throw new Error("invalid_claim_channel");
+  }
+  const eventType = str(r.event_type ?? r.eventType);
+  if (!eventType) throw new Error("invalid_claim_event_type");
   return {
-    deliveryId: str(r.delivery_id ?? r.deliveryId),
+    deliveryId: requiredStr(r.delivery_id ?? r.deliveryId, "delivery_id"),
     targetId: str(r.target_id ?? r.targetId) || null,
-    eventId: str(r.event_id ?? r.eventId),
-    eventType: (str(r.event_type ?? r.eventType) || "request.created") as NotificationEventType,
+    eventId: requiredStr(r.event_id ?? r.eventId, "event_id"),
+    eventType: eventType as NotificationEventType,
     eventVersion: Number(r.event_version ?? r.eventVersion ?? 1) || 1,
-    channel: (str(r.channel) || "email") as NotificationChannel,
-    recipientUserId: str(r.recipient_user_id ?? r.recipientUserId),
+    channel,
+    recipientUserId: requiredStr(r.recipient_user_id ?? r.recipientUserId, "recipient_user_id"),
     recipientEmail: str(r.recipient_email ?? r.recipientEmail) || null,
     destinationPath: str(r.destination_path ?? r.destinationPath) || "/home",
     createdAt: str(r.created_at ?? r.createdAt) || new Date().toISOString(),
     attemptCount: Number(r.attempt_count ?? r.attemptCount ?? 0) || 0,
     firstAttemptAt: str(r.first_attempt_at ?? r.firstAttemptAt) || null,
-    idempotencyKey: str(r.idempotency_key ?? r.idempotencyKey),
+    idempotencyKey: requiredStr(r.idempotency_key ?? r.idempotencyKey, "idempotency_key"),
     subscription: (r.subscription as ClaimedDelivery["subscription"]) ?? null,
     conversationKey: str(r.conversation_key ?? r.conversationKey) || null,
     actorUserId: str(r.actor_user_id ?? r.actorUserId) || null,
   };
 }
 
-function asRecheck(row: unknown): RecheckResult {
-  const r = (row ?? {}) as Record<string, unknown>;
+export function parseRecheck(row: unknown): RecheckResult {
+  const r = oneObject(row, "invalid_recheck_payload");
   return {
-    authorized: bool(r.authorized, true),
-    preferenceEnabled: bool(r.preference_enabled ?? r.preferenceEnabled, true),
-    accountApproved: bool(r.account_approved ?? r.accountApproved, true),
-    conversationRead: bool(r.conversation_read ?? r.conversationRead, false),
+    authorized: requiredBool(r.authorized, "authorized"),
+    preferenceEnabled: requiredBool(r.preference_enabled ?? r.preferenceEnabled, "preference_enabled"),
+    accountApproved: requiredBool(r.account_approved ?? r.accountApproved, "account_approved"),
+    conversationRead: requiredBool(r.conversation_read ?? r.conversationRead, "conversation_read"),
     recipientEmail: str(r.recipient_email ?? r.recipientEmail) || null,
     subscription: (r.subscription as RecheckResult["subscription"]) ?? null,
     suppressionReason: str(r.suppression_reason ?? r.suppressionReason) || null,
@@ -141,8 +148,26 @@ function asControls(row: unknown): DeliveryControls {
   };
 }
 
+function oneObject(value: unknown, error: string): Record<string, unknown> {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (Array.isArray(value) && value.length !== 1) throw new Error(error);
+  if (typeof row !== "object" || row === null) throw new Error(error);
+  return row as Record<string, unknown>;
+}
+
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
+}
+
+function requiredStr(value: unknown, field: string): string {
+  const s = typeof value === "string" ? value.trim() : "";
+  if (!s) throw new Error(`invalid_${field}`);
+  return s;
+}
+
+function requiredBool(value: unknown, field: string): boolean {
+  if (typeof value !== "boolean") throw new Error(`invalid_${field}`);
+  return value;
 }
 
 function bool(value: unknown, fallback: boolean): boolean {
