@@ -1,9 +1,9 @@
--- Landlord wave A3 (delta on top of staging through 20261130190000):
+-- Landlord wave A3 (delta on top of staging through 20261201230500):
 --   * Current unit tenant sees landlord-filed unit requests, view only (D3).
 --   * Tenant write paths (comments, office request_id) require tenant_reported_request.
 --   * Preserves 20261130120000's landlord tenant_visible comment insert branch.
---   * Closes Landlords SELECT to tenants; exposes reporter display name only via
---     public.list_request_reporter_names().
+--   * Landlords SELECT is already closed to tenants by 20261201230500; this exposes
+--     the reporter's display name only, via public.list_request_reporter_names().
 
 -- ── Helpers ─────────────────────────────────────────────────────────
 
@@ -167,18 +167,8 @@ CREATE POLICY office_messages_insert ON public."OfficeMessages"
     )
   );
 
--- ── Landlord contact record: closed to tenants ──────────────────────
-
-DROP POLICY IF EXISTS landlords_select ON public."Landlords";
-CREATE POLICY landlords_select ON public."Landlords"
-  FOR SELECT TO authenticated
-  USING (
-    ((SELECT private.current_role()) = 'admin'::public.app_role)
-    OR (id = (SELECT private.current_landlord_id()))
-  );
-
 COMMENT ON FUNCTION private.tenant_can_see_landlord(bigint) IS
-  'Unused since 20261201120000: tenants no longer read Landlords rows. Reporter names come from public.list_request_reporter_names().';
+  'Unused since 20261201230500 (EXECUTE revoked from authenticated): tenants no longer read Landlords rows. Reporter names come from public.list_request_reporter_names() (20261202120000).';
 
 -- ── "Reported by <landlord name>" ───────────────────────────────────
 

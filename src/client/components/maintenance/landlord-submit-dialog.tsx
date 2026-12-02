@@ -38,7 +38,7 @@ import {
 const PRIORITIES: WorkOrderPriority[] = ["normal", "high", "urgent"];
 
 /** Select value for "no unit". Radix Select cannot use an empty string as an item value. */
-const COMMON_AREA = "common";
+export const COMMON_AREA = "common";
 
 export interface LandlordSubmitDialogProps {
   open: boolean;
@@ -77,9 +77,24 @@ export function unitDisplayName(name: string): string {
  * tenant of a unit sees a landlord-filed request on it, view only; nobody but
  * the landlord and the office sees a common-area request.
  */
-export function landlordRequestAudienceNote(unit: Pick<Unit, "name"> | null): string {
-  if (!unit) return "Leave empty for a common area. Tenants won’t see common-area requests.";
-  return `The tenant of ${unitDisplayName(unit.name)} will see this request.`;
+export function landlordRequestAudienceNote(choice: Pick<Unit, "name"> | typeof COMMON_AREA | null): string {
+  if (choice === COMMON_AREA) return "Tenants won’t see common-area requests.";
+  if (!choice) return "Choose the unit, or Common area for a shared space like a hallway.";
+  return `The tenant of ${unitDisplayName(choice.name)} will see this request.`;
+}
+
+/**
+ * The unit_id to file with. Common area is only ever an explicit choice: an
+ * empty or stale unit selection returns undefined (do not submit), never null,
+ * so a unit request can't be filed as a common-area one by accident.
+ */
+export function landlordRequestUnitId(
+  unitValue: string,
+  selectedUnit: Pick<Unit, "id"> | null,
+): number | null | undefined {
+  if (unitValue === COMMON_AREA) return null;
+  if (selectedUnit && String(selectedUnit.id) === unitValue) return selectedUnit.id;
+  return undefined;
 }
 
 /**
@@ -224,6 +239,8 @@ export function LandlordSubmitDialog({
           : "That unit couldn’t be loaded. Choose a unit or Common area.";
     } else if (unitsStatus === "error" && unitValue !== COMMON_AREA) {
       next.unit = "Choose Common area to submit while units are unavailable.";
+    } else if (landlordRequestUnitId(unitValue, selectedUnit) === undefined) {
+      next.unit = "Choose a unit, or Common area for a shared space.";
     }
     if (!title.trim()) next.title = "Describe the problem in a few words.";
     if (!category) next.category = "Choose a category.";
@@ -233,8 +250,10 @@ export function LandlordSubmitDialog({
   async function submit() {
     if (submittingRef.current) return;
     const found = validate();
+    const unitId = landlordRequestUnitId(unitValue, selectedUnit);
+    if (unitId === undefined && !found.unit) found.unit = "Choose a unit, or Common area for a shared space.";
     setErrors(found);
-    if (Object.keys(found).length > 0) {
+    if (Object.keys(found).length > 0 || unitId === undefined) {
       const first = found.property
         ? "landlord-request-property"
         : found.unit
@@ -253,7 +272,7 @@ export function LandlordSubmitDialog({
       const result = await createLandlordRequest(
         {
           property_id: Number(propertyId),
-          unit_id: selectedUnit ? selectedUnit.id : null,
+          unit_id: unitId,
           title,
           description: details,
           category: category as MaintenanceCategory,
@@ -429,7 +448,7 @@ export function LandlordSubmitDialog({
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="landlord-request-unit">Unit (optional)</Label>
+                        <Label htmlFor="landlord-request-unit">Unit</Label>
                         <Select
                           value={unitValue}
                           onValueChange={(v) => {
@@ -474,11 +493,15 @@ export function LandlordSubmitDialog({
                         <p
                           id="landlord-request-unit-note"
                           className="text-xs text-muted-foreground"
-                          data-audience={selectedUnit ? "unit-tenant" : "common-area"}
+                          data-audience={
+                            selectedUnit ? "unit-tenant" : unitValue === COMMON_AREA ? "common-area" : "unset"
+                          }
                         >
                           {unitsStatus === "error"
                             ? "Couldn’t load your units. Choose Common area to file for a shared space."
-                            : landlordRequestAudienceNote(selectedUnit)}
+                            : landlordRequestAudienceNote(
+                                selectedUnit ?? (unitValue === COMMON_AREA ? COMMON_AREA : null),
+                              )}
                         </p>
                       </div>
                     </div>

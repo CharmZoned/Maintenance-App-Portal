@@ -1,10 +1,11 @@
--- Landlord wave A1 (delta on top of 20261130140000_landlord_create_maintenance_request):
+-- Landlord wave A1 (delta on top of 20261130140000_landlord_create_maintenance_request
+-- and 20261201230500_rls_common_area_and_landlord_privacy):
 --   * MaintenanceRequests.submitted_by_landlord_id + index + single-reporter CHECK.
 --   * Require submitted_by_landlord_id = current_landlord_id() on landlord INSERT.
---   * Block non-admin updates to submitted_by_landlord_id and property_id
---     (common-area visibility goes through property_id).
---   * Extend landlord_can_see_staff and staff_assigned_to_property to common-area
---     requests (unit_id NULL).
+--   * Block non-admin updates to submitted_by_landlord_id. property_id is already
+--     locked for non-admins by private.protect_maintenance_request() (20261201230500),
+--     and the common-area branches of landlord_can_see_staff / staff_assigned_to_property
+--     also come from 20261201230500, so neither is redefined here.
 --   * Keep 20261130140000's Open + unassigned photo upload limit for landlords,
 --     scoped to requests they submitted (submitted_by_landlord_id = current_landlord_id()).
 --   * Allow landlords to delete their own photo rows while can_upload_maintenance_photo
@@ -28,44 +29,6 @@ ALTER TABLE public."MaintenanceRequests"
   ADD CONSTRAINT requests_single_reporter CHECK (
     num_nonnulls(submitted_by_tenant_id, submitted_by_landlord_id) <= 1
   );
-
--- ── Common-area visibility helpers ──────────────────────────────────
-
--- Landlord sees the worker on any request on their property (unit or common area).
-CREATE OR REPLACE FUNCTION private.landlord_can_see_staff(target_staff bigint)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path TO ''
-AS $function$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public."MaintenanceRequests" AS request
-    LEFT JOIN public."Units" AS unit ON unit.id = request.unit_id
-    JOIN public."Properties" AS property
-      ON property.id = COALESCE(unit.property_id, request.property_id)
-    WHERE request.assigned_staff_id = target_staff
-      AND property.landlord_id = (SELECT private.current_landlord_id())
-  )
-$function$;
-
--- The assigned worker can read the property row of a common-area job too.
-CREATE OR REPLACE FUNCTION private.staff_assigned_to_property(target_property bigint)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path TO ''
-AS $function$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public."MaintenanceRequests" AS request
-    LEFT JOIN public."Units" AS unit ON unit.id = request.unit_id
-    WHERE COALESCE(unit.property_id, request.property_id) = target_property
-      AND request.assigned_staff_id = (SELECT private.current_staff_id())
-  )
-$function$;
 
 -- ── Landlord INSERT (requires submitted_by_landlord_id) ─────────────
 
@@ -110,7 +73,7 @@ CREATE POLICY maintenance_requests_insert_landlord ON public."MaintenanceRequest
     AND is_test_data = false
   );
 
--- ── Guard submitted_by_landlord_id and property_id against non-admin UPDATE ──
+-- ── Guard submitted_by_landlord_id against non-admin UPDATE ──
 
 CREATE OR REPLACE FUNCTION private.protect_submitted_by_landlord()
 RETURNS trigger
@@ -122,9 +85,7 @@ BEGIN
   IF auth.uid() IS NULL OR private.current_role() = 'admin'::public.app_role THEN
     RETURN NEW;
   END IF;
-  IF NEW.submitted_by_landlord_id IS DISTINCT FROM OLD.submitted_by_landlord_id
-    OR NEW.property_id IS DISTINCT FROM OLD.property_id
-  THEN
+  IF NEW.submitted_by_landlord_id IS DISTINCT FROM OLD.submitted_by_landlord_id THEN
     RAISE EXCEPTION 'These request fields cannot be changed from this account';
   END IF;
   RETURN NEW;
@@ -132,11 +93,11 @@ END;
 $function$;
 
 COMMENT ON FUNCTION private.protect_submitted_by_landlord() IS
-  'Non-admins cannot change MaintenanceRequests.submitted_by_landlord_id or property_id (landlord visibility of common-area rows goes through property_id).';
+  'Non-admins cannot change MaintenanceRequests.submitted_by_landlord_id. property_id is guarded by private.protect_maintenance_request() (20261201230500).';
 
 DROP TRIGGER IF EXISTS maintenance_requests_protect_landlord_reporter ON public."MaintenanceRequests";
 CREATE TRIGGER maintenance_requests_protect_landlord_reporter
-  BEFORE UPDATE OF submitted_by_landlord_id, property_id ON public."MaintenanceRequests"
+  BEFORE UPDATE OF submitted_by_landlord_id ON public."MaintenanceRequests"
   FOR EACH ROW
   EXECUTE FUNCTION private.protect_submitted_by_landlord();
 
