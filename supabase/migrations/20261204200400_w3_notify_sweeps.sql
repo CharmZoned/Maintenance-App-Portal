@@ -18,16 +18,16 @@
 --   3. Emergencies past emergency_until on a request that is still open and still has no
 --      approved price: escalated to the admins (no state change; the approval backstop
 --      already stops work). dedupe expire:emergency:<request>:<epoch of emergency_until>.
---   4. Unpaid invoices past due — ONLY when the finance tables exist (WS-5 builds them in
---      parallel; they are absent on this branch). Guarded by to_regclass and, because the
---      column names are WS-5's, by a sub-block that skips the step on undefined_column /
---      undefined_table. Assumed shape: public."MaintenanceInvoices"(id, request_id,
---      landlord_id, invoice_number, total_cents, due_date, status) with status NOT IN
---      ('draft', 'void', 'voided', 'paid'), and, when present,
---      public."MaintenanceRequestFinancials"(request_id, landlord_billing_status) in
---      ('invoiced', 'partially_paid'). Sends a landlord reminder once per invoice
+--   4. Unpaid invoices past due (WS-5's finance tables, 20261204100000..100400): a live
+--      ('issued') invoice due before p_now's UTC date whose request's landlord billing status
+--      is 'invoiced' or 'partially_paid' and whose OUTSTANDING BALANCE (private.fin_invoice_sums:
+--      total − net payments − credits − write-offs) is above zero. The landlord reminder and
+--      the admin digest quote that balance, never the invoice total ("… is past due: $X
+--      outstanding"; the digest sums the balances). Sends a landlord reminder once per invoice
 --      (remind:invoice:<id>:overdue) and one admin digest per day (digest:invoices:<date>).
---   The result says what each step did, and "invoices": "skipped" when step 4 did not run.
+--      The step stays in a sub-block that logs a WARNING and reports "invoices": "skipped" if
+--      the finance objects are missing (e.g. a partial restore), so the other steps still run.
+--   The result says what each step did.
 --
 -- Sweep events are system events: actor_user_id NULL, actor_role 'system'.
 -- Scheduling: 20261204200600_w3_pg_cron_sweeps.sql (only where pg_cron is installed). Tests
@@ -95,7 +95,6 @@ DECLARE
   v_digest_total bigint := 0;
   v_stage text;
   v_status text;
-  v_has_financials boolean;
 BEGIN
   -- ── 1. Reminders ──────────────────────────────────────────────────
   FOR rec IN
@@ -233,55 +232,46 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- ── 4. Unpaid invoices past due (only once WS-5's tables exist) ───
-  IF to_regclass('public."MaintenanceInvoices"') IS NOT NULL THEN
-    v_has_financials := to_regclass('public."MaintenanceRequestFinancials"') IS NOT NULL;
-    BEGIN
-      FOR rec IN EXECUTE format(
-        $q$
-          SELECT invoice.id, invoice.request_id, invoice.landlord_id, invoice.invoice_number::text AS invoice_number,
-                 invoice.total_cents::bigint AS total_cents, request.work_stage
-          FROM public."MaintenanceInvoices" AS invoice
-          LEFT JOIN public."MaintenanceRequests" AS request ON request.id = invoice.request_id
-          WHERE invoice.status::text NOT IN ('draft', 'void', 'voided', 'paid')
-            AND invoice.due_date < ($1 AT TIME ZONE 'UTC')::date
-            %s
-          ORDER BY invoice.id
-        $q$,
-        CASE WHEN v_has_financials THEN
-          $f$AND EXISTS (
-               SELECT 1 FROM public."MaintenanceRequestFinancials" AS fin
-               WHERE fin.request_id = invoice.request_id
-                 AND fin.landlord_billing_status::text IN ('invoiced', 'partially_paid'))$f$
-        ELSE '' END
-      ) USING v_now
-      LOOP
-        v_digest_count := v_digest_count + 1;
-        v_digest_total := v_digest_total + COALESCE(rec.total_cents, 0);
-        IF private.sweep_event(
-          rec.request_id, 'invoice_overdue', 'financial', rec.work_stage, 'MaintenanceInvoices', rec.id,
-          jsonb_build_object('landlord_id', rec.landlord_id, 'invoice_number', rec.invoice_number,
-                             'total_cents', rec.total_cents),
-          'remind:invoice:' || rec.id || ':overdue'
-        ) IS NOT NULL THEN
-          v_invoice_reminders := v_invoice_reminders + 1;
-        END IF;
-      END LOOP;
-
-      IF v_digest_count > 0 THEN
-        PERFORM private.sweep_event(
-          NULL, 'invoice_overdue_digest', 'financial', NULL, NULL, NULL,
-          jsonb_build_object('count', v_digest_count, 'total_cents', v_digest_total),
-          'digest:invoices:' || to_char(v_now AT TIME ZONE 'UTC', 'YYYY-MM-DD')
-        );
+  -- ── 4. Unpaid invoices past due (balance, not total) ─────────────
+  BEGIN
+    FOR rec IN
+      SELECT invoice.id, invoice.request_id, invoice.landlord_id, invoice.invoice_number,
+             invoice.total_cents, sums.balance_cents, request.work_stage
+      FROM public."MaintenanceInvoices" AS invoice
+      CROSS JOIN LATERAL private.fin_invoice_sums(invoice.id) AS sums
+      JOIN public."MaintenanceRequestFinancials" AS fin ON fin.request_id = invoice.request_id
+      LEFT JOIN public."MaintenanceRequests" AS request ON request.id = invoice.request_id
+      WHERE invoice.status = 'issued'
+        AND invoice.due_date < (v_now AT TIME ZONE 'UTC')::date
+        AND fin.landlord_billing_status IN ('invoiced', 'partially_paid')
+        AND sums.balance_cents > 0
+      ORDER BY invoice.id
+    LOOP
+      v_digest_count := v_digest_count + 1;
+      v_digest_total := v_digest_total + rec.balance_cents;
+      IF private.sweep_event(
+        rec.request_id, 'invoice_overdue', 'financial', rec.work_stage, 'MaintenanceInvoices', rec.id,
+        jsonb_build_object('landlord_id', rec.landlord_id, 'invoice_number', rec.invoice_number,
+                           'total_cents', rec.total_cents, 'balance_cents', rec.balance_cents),
+        'remind:invoice:' || rec.id || ':overdue'
+      ) IS NOT NULL THEN
+        v_invoice_reminders := v_invoice_reminders + 1;
       END IF;
-      v_invoices := 'checked';
-    EXCEPTION
-      WHEN undefined_column OR undefined_table OR undefined_function OR invalid_text_representation THEN
-        RAISE WARNING 'run_workflow_sweeps: invoice step skipped (%: %)', SQLSTATE, SQLERRM;
-        v_invoices := 'skipped';
-    END;
-  END IF;
+    END LOOP;
+
+    IF v_digest_count > 0 THEN
+      PERFORM private.sweep_event(
+        NULL, 'invoice_overdue_digest', 'financial', NULL, NULL, NULL,
+        jsonb_build_object('count', v_digest_count, 'balance_cents', v_digest_total),
+        'digest:invoices:' || to_char(v_now AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+      );
+    END IF;
+    v_invoices := 'checked';
+  EXCEPTION
+    WHEN undefined_column OR undefined_table OR undefined_function THEN
+      RAISE WARNING 'run_workflow_sweeps: invoice step skipped (%: %)', SQLSTATE, SQLERRM;
+      v_invoices := 'skipped';
+  END;
 
   RETURN jsonb_build_object(
     'now', v_now,
@@ -297,6 +287,6 @@ END;
 $function$;
 
 COMMENT ON FUNCTION private.run_workflow_sweeps(timestamptz) IS
-  'Idempotent reminder/expiry sweep (plan §12, decision #8): offer/approval reminders at 50% and T-2h, offer/approval expiry (+ admin notification), expired emergencies to admins, and — only when WS-5''s invoice tables exist — overdue invoices (landlord reminder + daily admin digest). Dedupe keys on MaintenanceWorkflowEvents. Scheduled by pg_cron where installed; tests call it directly.';
+  'Idempotent reminder/expiry sweep (plan §12, decision #8): offer/approval reminders at 50% and T-2h, offer/approval expiry (+ admin notification), expired emergencies to admins, and overdue invoices with an outstanding balance (landlord reminder + daily admin digest, both quoting the balance). Dedupe keys on MaintenanceWorkflowEvents. Scheduled by pg_cron where installed; tests call it directly.';
 
 REVOKE ALL ON FUNCTION private.run_workflow_sweeps(timestamptz) FROM public, anon, authenticated;

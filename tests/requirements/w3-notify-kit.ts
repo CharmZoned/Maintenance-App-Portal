@@ -39,6 +39,15 @@ export async function setSwitch(on: boolean): Promise<void> {
   );
 }
 
+/** Settings.notifications_email_enabled (default off: no email outbox rows at all). */
+export async function setEmailSwitch(on: boolean): Promise<void> {
+  await sql(
+    `insert into public."Settings" (key, value) values ('notifications_email_enabled', $1)
+     on conflict (key) do update set value = excluded.value`,
+    [on ? "true" : "false"],
+  );
+}
+
 export async function rpc(p: Persona, fn: string, args: Record<string, unknown> = {}): Promise<RpcResult> {
   return (await kit.clients[p].rpc(fn, args)) as RpcResult;
 }

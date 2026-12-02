@@ -18,7 +18,8 @@
 --    priority is High or Urgent). Wave 2 writes no workflow event on insert, so an AFTER
 --    INSERT trigger on MaintenanceRequests (v2 rows only) writes NotificationRecipients with
 --    event_id NULL and dedupe_key 'submitted:<id>'. Never the creator; no admin when an admin
---    filed it (one office voice).
+--    filed it (one office voice). A failure is logged to private.notification_failures and
+--    never blocks the insert.
 
 -- ── 1. v2_finish ────────────────────────────────────────────────────
 
@@ -138,6 +139,7 @@ BEGIN
       RAISE;
     WHEN OTHERS THEN
       RAISE WARNING 'request-submitted notification failed for request %: % (%)', NEW.id, SQLERRM, SQLSTATE;
+      PERFORM private.log_notification_failure('request_submitted', NULL, NEW.id, SQLSTATE, SQLERRM);
   END;
   RETURN NULL;
 END;

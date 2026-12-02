@@ -298,12 +298,12 @@ BEGIN
   WHEN 'invoice_overdue' THEN
     t := 'Invoice past due';
     b := 'Invoice ' || COALESCE(p ->> 'invoice_number', '') || ' for ' || q || ' is past due'
-         || COALESCE(': ' || v_amount, '') || '.';
+         || COALESCE(': ' || v_amount || ' outstanding', '') || '.';
 
   WHEN 'invoice_overdue_digest' THEN
     t := 'Invoices past due';
     b := COALESCE(p ->> 'count', 'Some') || ' invoice(s) are past due'
-         || COALESCE(' (' || v_amount || ' outstanding)', '') || '.';
+         || COALESCE(': ' || v_amount || ' outstanding', '') || '.';
 
   WHEN 'invoice_issued' THEN
     t := 'New invoice';

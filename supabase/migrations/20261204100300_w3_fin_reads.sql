@@ -341,8 +341,11 @@ BEGIN
   END IF;
 
   IF v_kind = 'ar_aging' THEN
-    -- Open balance per live invoice as of p_to (today by default), aged by days
-    -- past the due date: 0 (not yet due or under 30 days late), 30, 60, 90+.
+    -- Open balance per invoice AS OF p_to (today by default), aged by days past
+    -- the due date: 0 (not yet due or under 30 days late), 30, 60, 90+. An
+    -- invoice counts when it was issued on or before p_to (and on or after
+    -- p_from when given) and was still live at p_to: one voided after p_to
+    -- still counts, with the transactions received up to p_to.
     WITH open_invoices AS (
       SELECT invoice.id, invoice.landlord_id, invoice.due_date,
              invoice.total_cents - COALESCE((
@@ -351,7 +354,10 @@ BEGIN
              ), 0) AS balance,
              v_as_of - invoice.due_date AS days_late
       FROM public."MaintenanceInvoices" AS invoice
-      WHERE invoice.status = 'issued' AND (invoice.issued_at AT TIME ZONE 'UTC')::date <= v_as_of
+      WHERE invoice.status <> 'draft'
+        AND (invoice.voided_at IS NULL OR (invoice.voided_at AT TIME ZONE 'UTC')::date > v_as_of)
+        AND (invoice.issued_at AT TIME ZONE 'UTC')::date <= v_as_of
+        AND (p_from IS NULL OR (invoice.issued_at AT TIME ZONE 'UTC')::date >= p_from)
     )
     SELECT array_agg(row_json ORDER BY row_json ->> 'landlord_name', (row_json ->> 'landlord_id')::bigint)
     INTO v_out
@@ -544,7 +550,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_report(text, date, date) IS
-  'W3 (contract §1.3): admin finance reports. ar_aging: open balance per landlord as of p_to, in 0/30/60/90+ day buckets past due. payouts_due: closed jobs whose worker payout is due (closed between p_from and p_to). job_profitability: original vs final comp and price, markup, profit, margin, flag and adjustments of closed jobs (closed between p_from and p_to), excluding cost_known = false. cash_in: payments and refunds received between p_from and p_to by method and reference. exceptions (current state): closed_uninvoiced, payout_pending (landlord paid > 7 days ago), negative_margin, ledger_drift.';
+  'W3 (contract §1.3): admin finance reports. ar_aging: open balance per landlord as of p_to of the invoices issued between p_from and p_to and still live at p_to (one voided later still counts), in 0/30/60/90+ day buckets past due. payouts_due: closed jobs whose worker payout is due (closed between p_from and p_to). job_profitability: original vs final comp and price, markup, profit, margin, flag and adjustments of closed jobs (closed between p_from and p_to), excluding cost_known = false. cash_in: payments and refunds received between p_from and p_to by method and reference. exceptions (current state): closed_uninvoiced, payout_pending (landlord paid > 7 days ago), negative_margin, ledger_drift.';
 
 -- ── get_request_workflow: role-shaped finance keys ─────────────────
 -- Re-created from 20261203120100 (latest); see the header for the diff.

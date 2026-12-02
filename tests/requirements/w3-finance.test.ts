@@ -516,8 +516,8 @@ describe("[W3] worker payouts", () => {
     const twice = await payout("worker", [{ request_id: a }]);
     expect(twice.error?.hint).toBe("NOT_DUE");
     await expect(sql(
-      `insert into public."WorkerPayoutItems" (payout_id, request_id, price_version_id, amount_cents)
-       select payout_id, request_id, price_version_id, 1 from public."WorkerPayoutItems" where request_id = $1`, [a],
+      `insert into public."WorkerPayoutItems" (payout_id, request_id, staff_id, price_version_id, amount_cents)
+       select payout_id, request_id, staff_id, price_version_id, 1 from public."WorkerPayoutItems" where request_id = $1`, [a],
     )).rejects.toThrow(/duplicate key|unique/i);
   });
 

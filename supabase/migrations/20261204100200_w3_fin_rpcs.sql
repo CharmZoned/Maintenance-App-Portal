@@ -5,15 +5,23 @@
 -- Wave 2:
 --   * private.v2_require_role(['admin']) first: FEATURE_OFF when the v2 switch is
 --     off, 42501 for anyone but an approved admin.
---   * Idempotency through private.rpc_idempotency: the target row is locked,
---     then the stored response is looked up (a replay returns it; a key reused
---     for a different payload is 22023 IDEMPOTENCY_KEY_REUSED), then the
---     version check where a request is the target (fin_issue_invoice,
---     fin_record_adjustment take p_expected_version and go through
---     private.v2_begin), then the business rules.
+--   * Lock order, the same in every mutation: the MaintenanceRequests row(s)
+--     FOR UPDATE first (in id order), then the invoice / payout being changed.
+--     private.fin_recompute takes the request lock again before deriving. Two
+--     finance writers on one request (a payment and a payout, say) therefore run
+--     one after the other and the derived cache never drifts.
+--   * Idempotency through private.rpc_idempotency: the rows are locked, then the
+--     stored response is looked up (a replay returns it; a key reused for a
+--     different payload is 22023 IDEMPOTENCY_KEY_REUSED), then the version check
+--     where a request is the target (fin_issue_invoice, fin_record_adjustment
+--     take p_expected_version and go through private.v2_begin), then the
+--     business rules. The hashed payload holds the raw parameters: a defaulted
+--     date (received / paid "today") is filled in only when the row is stored,
+--     so a replay on another day still matches.
 --   * Errors: P0001 + HINT for business rules (INVALID_TRANSITION, NOT_V2,
 --     COST_UNKNOWN, INVOICE_EXISTS, HAS_PAYMENTS, OVERPAYMENT,
---     REFUND_EXCEEDS_PAID, EXCEEDS_BALANCE, NOT_DUE, NO_LANDLORD), 22023 + HINT
+--     REFUND_EXCEEDS_PAID, EXCEEDS_BALANCE, EXCEEDS_REVERSIBLE, NOT_DUE,
+--     NO_LANDLORD), 22023 + HINT
 --     = the p_ parameter for bad input, 22023 HINT POSSIBLE_DUPLICATE for the
 --     soft duplicate guard, P0002 not found. Messages never contain amounts.
 --   * Every mutation ends in private.v2_finish, called as it is (W2 body,
@@ -31,8 +39,9 @@
 --   * Money is integer cents; amounts are bigint in 0..1e11.
 --
 -- Event types: invoice_issued, invoice_voided, payment_recorded,
--- refund_recorded, credit_recorded, write_off_recorded, payout_recorded,
--- payout_voided, adjustment_recorded, dispute_opened, dispute_resolved.
+-- refund_recorded, credit_recorded, write_off_recorded, credit_reversed,
+-- write_off_reversed, payout_recorded, payout_voided, adjustment_recorded,
+-- dispute_opened, dispute_resolved.
 
 -- ── Helpers ────────────────────────────────────────────────────────
 
@@ -241,6 +250,10 @@ DECLARE
   v_after public."MaintenanceRequestFinancials";
 BEGIN
   PERFORM private.v2_require_role(ARRAY['admin']);
+  -- Lock order: the request, then the invoice (an invoice's request never changes).
+  PERFORM 1 FROM public."MaintenanceRequests"
+  WHERE id = (SELECT invoice.request_id FROM public."MaintenanceInvoices" AS invoice WHERE invoice.id = p_invoice_id)
+  FOR UPDATE;
   SELECT * INTO v_invoice FROM public."MaintenanceInvoices" WHERE id = p_invoice_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Invoice not found' USING ERRCODE = 'P0002';
@@ -278,7 +291,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_void_invoice(bigint, text, uuid) IS
-  'W3 (contract §1.3): admin voids a live invoice. Refused (HAS_PAYMENTS) while any payment, credit or write-off nets to non-zero: refund first. The reason is kept in the admin-only event.';
+  'W3 (contract §1.3): admin voids a live invoice. Refused (HAS_PAYMENTS) while payments, credits or write-offs net to non-zero: refund the payments and reverse the credits / write-offs first. The reason is kept in the admin-only event.';
 
 -- ── fin_record_landlord_txn ────────────────────────────────────────
 
@@ -310,6 +323,7 @@ DECLARE
   v_sums record;
   v_reversed public."LandlordTransactions";
   v_reversed_left bigint;
+  v_is_reversal boolean := p_reverses_id IS NOT NULL;
   v_signed bigint;
   v_txn public."LandlordTransactions";
   v_before public."MaintenanceRequestFinancials";
@@ -331,20 +345,28 @@ BEGIN
   IF v_reference IS NOT NULL AND length(v_reference) > 200 THEN
     PERFORM private.v2_bad_input('p_reference', 'The reference is too long');
   END IF;
-  IF p_reverses_id IS NOT NULL AND v_type <> 'refund' THEN
-    PERFORM private.v2_bad_input('p_reverses_id', 'Only a refund can reverse a payment');
+  IF v_is_reversal AND v_type = 'payment' THEN
+    PERFORM private.v2_bad_input('p_reverses_id', 'A payment cannot reverse anything; record a refund');
   END IF;
+  -- Refunds and reversals are stored negative.
+  v_signed := CASE WHEN v_type = 'refund' OR v_is_reversal THEN -p_amount_cents ELSE p_amount_cents END;
 
   -- Identity of the transaction (as record_payment, W0): invoice, type, amount,
-  -- method, UTC received date, reference, reversed row. p_force_duplicate is
-  -- not part of it, so "record anyway" after a lost response replays.
+  -- method, received_at AS PASSED (NULL stays NULL: "now" is filled in only when
+  -- the row is stored, so a replay tomorrow still matches), reference, reversed
+  -- row. p_force_duplicate is not part of it, so "record anyway" after a lost
+  -- response replays.
   v_payload := jsonb_build_object(
     'invoice_id', p_invoice_id, 'type', v_type, 'amount_cents', p_amount_cents, 'method', v_method,
-    'received_on', (v_received AT TIME ZONE 'UTC')::date, 'reference', v_reference,
+    'received_at', p_received_at, 'reference', v_reference,
     'reverses_id', p_reverses_id
   );
 
-  -- Locks the invoice: two payments on one invoice run one after the other.
+  -- Lock order: the request, then the invoice. Two transactions on one invoice
+  -- (or a transaction and a payout on its request) run one after the other.
+  PERFORM 1 FROM public."MaintenanceRequests"
+  WHERE id = (SELECT invoice.request_id FROM public."MaintenanceInvoices" AS invoice WHERE invoice.id = p_invoice_id)
+  FOR UPDATE;
   SELECT * INTO v_invoice FROM public."MaintenanceInvoices" WHERE id = p_invoice_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Invoice not found' USING ERRCODE = 'P0002';
@@ -357,6 +379,21 @@ BEGIN
   END IF;
 
   SELECT * INTO v_sums FROM private.fin_invoice_sums(v_invoice.id);
+  IF v_is_reversal AND v_type IN ('credit', 'write_off') THEN
+    -- Reversing a credit / write-off: an original of the same type on this
+    -- invoice, never more than what is left of it unreversed.
+    SELECT * INTO v_reversed FROM public."LandlordTransactions"
+    WHERE id = p_reverses_id AND invoice_id = v_invoice.id AND type = v_type AND reverses_id IS NULL;
+    IF NOT FOUND THEN
+      PERFORM private.v2_bad_input('p_reverses_id',
+        CASE v_type WHEN 'credit' THEN 'Pick a credit on this invoice' ELSE 'Pick a write-off on this invoice' END);
+    END IF;
+    SELECT v_reversed.amount_cents + COALESCE(sum(amount_cents), 0) INTO v_reversed_left
+    FROM public."LandlordTransactions" WHERE reverses_id = v_reversed.id;
+    IF p_amount_cents > v_reversed_left THEN
+      PERFORM private.v2_fail('EXCEEDS_REVERSIBLE', 'A reversal cannot be more than what is left of the original');
+    END IF;
+  ELSE
   CASE v_type
     WHEN 'payment' THEN
       IF p_amount_cents > v_sums.balance_cents THEN
@@ -385,6 +422,7 @@ BEGIN
     ELSE
       NULL; -- credit: any positive amount (a credit balance can result)
   END CASE;
+  END IF;
 
   -- Soft duplicate guard: the same landlord, type, method, reference and amount
   -- recorded in the last 7 days. The admin may record it anyway.
@@ -396,7 +434,7 @@ BEGIN
       AND txn.type = v_type
       AND txn.method IS NOT DISTINCT FROM v_method
       AND txn.reference IS NOT DISTINCT FROM v_reference
-      AND abs(txn.amount_cents) = p_amount_cents
+      AND txn.amount_cents = v_signed
       AND txn.created_at > now() - interval '7 days'
   ) THEN
     RAISE EXCEPTION 'A matching transaction was recorded in the last 7 days'
@@ -404,7 +442,6 @@ BEGIN
   END IF;
 
   v_before := private.fin_derive(v_invoice.request_id);
-  v_signed := CASE WHEN v_type = 'refund' THEN -p_amount_cents ELSE p_amount_cents END;
   INSERT INTO public."LandlordTransactions" (
     invoice_id, request_id, type, amount_cents, method, received_at, reference,
     reverses_id, recorded_by, idempotency_key
@@ -421,13 +458,14 @@ BEGIN
                        'landlord_billing_status', v_after.landlord_billing_status,
                        'balance_cents', v_sums.balance_cents),
     jsonb_build_object(
-      'event_type', v_type || '_recorded', 'axis', 'financial',
+      'event_type', v_type || CASE WHEN v_is_reversal AND v_type <> 'refund' THEN '_reversed' ELSE '_recorded' END,
+      'axis', 'financial',
       'entity', 'landlord_transaction', 'entity_id', v_txn.id,
       'from_state', v_before.landlord_billing_status, 'to_state', v_after.landlord_billing_status,
       'payload', jsonb_build_object(
         'invoice_id', v_invoice.id, 'invoice_number', v_invoice.invoice_number,
         'landlord_id', v_invoice.landlord_id,
-        'transaction_id', v_txn.id, 'type', v_type, 'amount_cents', v_signed,
+        'transaction_id', v_txn.id, 'type', v_type, 'amount_cents', v_signed, 'reverses_id', p_reverses_id,
         'method', v_method, 'reference', v_reference, 'balance_cents', v_sums.balance_cents,
         'forced_duplicate', COALESCE(p_force_duplicate, false)
       )
@@ -436,7 +474,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_record_landlord_txn(bigint, text, bigint, text, timestamptz, text, uuid, bigint, boolean) IS
-  'W3 (contract §1.3): admin records a landlord payment / refund / credit / write-off on a live invoice (p_amount_cents positive; refunds are stored negative). Locks the invoice. Overpayment refused unless a credit; a refund cannot exceed net paid (or the payment it reverses); a write-off cannot exceed the balance. Soft duplicate guard: 22023 HINT POSSIBLE_DUPLICATE when the same landlord, type, method, reference and amount were recorded in the last 7 days, unless p_force_duplicate. Returns the envelope with {transaction_id, landlord_billing_status, balance_cents}.';
+  'W3 (contract §1.3): admin records a landlord payment / refund / credit / write-off on a live invoice (p_amount_cents positive; refunds are stored negative). With p_reverses_id: a refund may name the payment it reverses; a credit or write-off REVERSES an earlier credit / write-off of the same invoice (stored negative; never more than what is left of the original, EXCEEDS_REVERSIBLE), which is how an invoice with a credit or write-off can be netted to zero and voided. Locks the request, then the invoice. Overpayment refused unless a credit; a refund cannot exceed net paid (or the payment it reverses); a write-off cannot exceed the balance. Soft duplicate guard: 22023 HINT POSSIBLE_DUPLICATE when the same landlord, type, method, reference and signed amount were recorded in the last 7 days, unless p_force_duplicate. Returns the envelope with {transaction_id, landlord_billing_status, balance_cents}.';
 
 -- ── fin_record_payout ──────────────────────────────────────────────
 
@@ -469,11 +507,15 @@ DECLARE
   r public."MaintenanceRequests";
   v_final public."MaintenancePriceVersions";
   v_amount bigint;
+  v_default bigint;
+  v_kind text;
+  v_signed bigint;
   v_total bigint := 0;
   v_lines jsonb := '[]'::jsonb;
   v_line jsonb;
   v_payout public."WorkerPayouts";
   v_status text;
+  v_after text;
   v_result jsonb;
   v_first jsonb;
   v_i integer := 0;
@@ -527,9 +569,10 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- p_paid_at as passed (NULL stays NULL; "now" is filled in only when stored).
   v_payload := jsonb_build_object(
     'staff_id', p_staff_id, 'items', v_items, 'method', v_method,
-    'paid_on', (v_paid_at AT TIME ZONE 'UTC')::date, 'reference', v_reference, 'note', v_note
+    'paid_at', p_paid_at, 'reference', v_reference, 'note', v_note
   );
 
   -- Lock every request in id order: a second payout of the same job waits, then
@@ -553,25 +596,38 @@ BEGIN
     IF r.assigned_staff_id IS DISTINCT FROM p_staff_id THEN
       PERFORM private.v2_bad_input('p_items', 'A job in this payout was done by another worker');
     END IF;
+    -- The assigned worker's status (fin_derive scopes it to assigned_staff_id).
     v_status := (private.fin_derive(r.id)).worker_payout_status;
-    IF v_status <> 'due' THEN
+    IF v_status NOT IN ('due', 'adjusted', 'clawback_pending') THEN
       PERFORM private.v2_fail('NOT_DUE', 'A job in this payout is already paid or scheduled');
     END IF;
     v_final := private.v2_approved_version(r.id);
     IF v_final.id IS NULL OR NOT v_final.cost_known THEN
       PERFORM private.v2_fail('COST_UNKNOWN', 'The agreed pay for a job in this payout is not known');
     END IF;
-    v_amount := COALESCE((v_item ->> 'amount_cents')::bigint, v_final.worker_comp_cents);
-    IF v_amount <> v_final.worker_comp_cents AND v_note IS NULL THEN
+    -- due: the job's pay (default the final approved comp). adjusted: an
+    -- 'adjustment' item paying what is still owed. clawback_pending: a 'clawback'
+    -- item recording money the worker paid back (entered positive, stored negative).
+    v_kind := CASE v_status WHEN 'due' THEN 'payout' WHEN 'adjusted' THEN 'adjustment' ELSE 'clawback' END;
+    v_default := CASE v_kind
+                   WHEN 'payout' THEN v_final.worker_comp_cents
+                   ELSE abs(private.fin_worker_outstanding(r.id, p_staff_id))
+                 END;
+    v_amount := COALESCE((v_item ->> 'amount_cents')::bigint, v_default);
+    IF v_kind <> 'payout' AND v_amount = 0 THEN
+      PERFORM private.v2_bad_input('p_items', 'A settlement needs a non-zero amount');
+    END IF;
+    IF v_amount <> v_default AND v_note IS NULL THEN
       PERFORM private.v2_bad_input('p_note', 'Say why the amount differs from the agreed pay');
     END IF;
-    v_total := v_total + v_amount;
+    v_signed := CASE WHEN v_kind = 'clawback' THEN -v_amount ELSE v_amount END;
+    v_total := v_total + v_signed;
     v_lines := v_lines || jsonb_build_array(jsonb_build_object(
-      'request_id', r.id, 'price_version_id', v_final.id, 'amount_cents', v_amount,
-      'default_amount_cents', v_final.worker_comp_cents
+      'request_id', r.id, 'price_version_id', v_final.id, 'amount_cents', v_signed, 'kind', v_kind,
+      'from_state', v_status, 'default_amount_cents', v_default
     ));
   END LOOP;
-  IF v_total > 100000000000 THEN
+  IF abs(v_total) > 100000000000 THEN
     PERFORM private.v2_bad_input('p_items', 'The payout total is out of range');
   END IF;
 
@@ -582,9 +638,9 @@ BEGIN
   )
   RETURNING * INTO v_payout;
 
-  INSERT INTO public."WorkerPayoutItems" (payout_id, request_id, price_version_id, amount_cents, kind)
-  SELECT v_payout.id, (line ->> 'request_id')::bigint, (line ->> 'price_version_id')::bigint,
-         (line ->> 'amount_cents')::bigint, 'payout'
+  INSERT INTO public."WorkerPayoutItems" (payout_id, request_id, staff_id, price_version_id, amount_cents, kind)
+  SELECT v_payout.id, (line ->> 'request_id')::bigint, p_staff_id, (line ->> 'price_version_id')::bigint,
+         (line ->> 'amount_cents')::bigint, line ->> 'kind'
   FROM jsonb_array_elements(v_lines) AS line;
 
   v_result := jsonb_build_object('payout_id', v_payout.id, 'total_cents', v_total, 'request_ids', to_jsonb(v_ids));
@@ -594,16 +650,17 @@ BEGIN
   FOR v_line IN SELECT value FROM jsonb_array_elements(v_lines) LOOP
     v_i := v_i + 1;
     v_req_id := (v_line ->> 'request_id')::bigint;
-    PERFORM private.fin_recompute(v_req_id);
+    v_after := (private.fin_recompute(v_req_id)).worker_payout_status;
     v_replay := private.v2_finish(
       v_req_id, NULL, c_rpc,
       CASE WHEN v_i = 1 THEN p_idempotency_key ELSE private.fin_derived_key(p_idempotency_key, v_req_id) END,
       v_payload, v_result,
       jsonb_build_object(
         'event_type', 'payout_recorded', 'axis', 'financial', 'entity', 'payout', 'entity_id', v_payout.id,
-        'from_state', 'due', 'to_state', 'paid',
+        'from_state', v_line ->> 'from_state', 'to_state', v_after,
         'payload', jsonb_build_object(
           'payout_id', v_payout.id, 'staff_id', p_staff_id, 'amount_cents', (v_line ->> 'amount_cents')::bigint,
+          'kind', v_line ->> 'kind',
           'default_amount_cents', (v_line ->> 'default_amount_cents')::bigint, 'total_cents', v_total,
           'method', v_method, 'reference', v_reference
         ),
@@ -617,7 +674,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_record_payout(bigint, jsonb, text, timestamptz, text, uuid, text) IS
-  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?}]). Each job must be closed, done by that worker (assigned_staff_id) and have worker status due; the amount defaults to the final approved worker comp, and a different amount needs p_note (kept in the admin-only event). One non-void payout item per request. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
+  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?}]). Each job must be closed and done by that worker (assigned_staff_id). Worker status due: a payout item, default the final approved worker comp. adjusted: an adjustment item paying what is still owed after a later worker-side adjustment. clawback_pending: a clawback item recording money the worker paid back (amount entered positive, stored negative). A different amount than the default needs p_note (kept in the admin-only event). One non-void payout item per (request, worker): a worker is never paid twice for a job; a new worker after a reopen + reassignment can be. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
 
 -- ── fin_void_payout ────────────────────────────────────────────────
 
@@ -644,13 +701,15 @@ DECLARE
   v_i integer := 0;
 BEGIN
   PERFORM private.v2_require_role(ARRAY['admin']);
+  -- Lock order: the requests (in id order; a payout's items never change), then
+  -- the payout.
+  SELECT array_agg(DISTINCT request_id ORDER BY request_id) INTO v_ids
+  FROM public."WorkerPayoutItems" WHERE payout_id = p_payout_id;
+  PERFORM 1 FROM public."MaintenanceRequests" WHERE id = ANY (v_ids) ORDER BY id FOR UPDATE;
   SELECT * INTO v_payout FROM public."WorkerPayouts" WHERE id = p_payout_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Payout not found' USING ERRCODE = 'P0002';
   END IF;
-  SELECT array_agg(DISTINCT request_id ORDER BY request_id) INTO v_ids
-  FROM public."WorkerPayoutItems" WHERE payout_id = v_payout.id;
-  PERFORM 1 FROM public."MaintenanceRequests" WHERE id = ANY (v_ids) ORDER BY id FOR UPDATE;
 
   v_replay := private.fin_lookup(c_rpc, p_idempotency_key, v_payload);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;

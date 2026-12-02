@@ -30,6 +30,7 @@ import {
   rpc,
   rowVersion,
   schedule,
+  setEmailSwitch,
   setSwitch,
   setupKit,
   submittedNotes,
@@ -44,10 +45,14 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await setSwitch(true);
+  // These tests exercise the email outbox, so email is switched on (it is off by default:
+  // see "[W3] email outbox while dark" in w3-review-fixes.test.ts).
+  await setEmailSwitch(true);
 });
 
 afterAll(async () => {
   await setSwitch(false);
+  await setEmailSwitch(false);
 });
 
 const W = () => kit.world.staff;

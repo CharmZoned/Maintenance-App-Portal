@@ -19,7 +19,8 @@
 --       price / their own invoice, and a tenant payload has no amount at all;
 --     * dedupe: UNIQUE (event_id, user_id) — ON CONFLICT DO NOTHING, so calling the fan-out
 --       twice for one event is harmless, and the first (most actionable) row per user wins;
---     * email: one NotificationDeliveries row per new recipient row when the user's
+--     * email: one NotificationDeliveries row per new recipient row when email is switched
+--       on (Settings.notifications_email_enabled, default off: no row at all) and the user's
 --       NotificationPreferences allow it (exact kind, else '*', else allowed).
 --   Unknown event types notify nobody.
 --
@@ -149,7 +150,8 @@ BEGIN
   ORDER BY (pref.kind = p_kind) DESC
   LIMIT 1;
 
-  IF COALESCE(v_email, true) THEN
+  -- Email is dark unless switched on: no outbox row at all while it is off.
+  IF COALESCE(v_email, true) AND private.notifications_email_enabled() THEN
     INSERT INTO public."NotificationDeliveries" (recipient_id, channel, status, idempotency_key)
     VALUES (v_id, 'email', 'pending', 'email:' || v_id)
     ON CONFLICT (idempotency_key) DO NOTHING;
@@ -160,7 +162,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION private.notify_deliver(bigint, text, uuid, text, text, jsonb, text, uuid) IS
-  'Writes one NotificationRecipients row (text from notification_text for the audience) unless the user is the actor, has no approved login of the audience''s role, or already has a row for this event / dedupe key; then a pending email delivery when their preference allows it. Returns the new row id or NULL.';
+  'Writes one NotificationRecipients row (text from notification_text for the audience) unless the user is the actor, has no approved login of the audience''s role, or already has a row for this event / dedupe key; then a pending email delivery when email is switched on (Settings.notifications_email_enabled) and their preference allows it. Returns the new row id or NULL.';
 
 REVOKE ALL ON FUNCTION private.notify_deliver(bigint, text, uuid, text, text, jsonb, text, uuid)
   FROM public, anon, authenticated;
@@ -494,13 +496,14 @@ BEGIN
   WHEN e.event_type = 'invoice_overdue' THEN
     v_n := v_n + (private.notify_deliver(e.id, NULL,
       private.v2_landlord_user(NULLIF(e.payload ->> 'landlord_id', '')::bigint), 'landlord', 'invoice_overdue',
-      v_base || jsonb_build_object('amount', NULLIF(e.payload ->> 'total_cents', '')::bigint,
+      -- The outstanding balance, never the invoice total.
+      v_base || jsonb_build_object('amount', NULLIF(e.payload ->> 'balance_cents', '')::bigint,
                                    'invoice_number', e.payload ->> 'invoice_number'),
       v_href, v_actor) IS NOT NULL)::int;
 
   WHEN e.event_type = 'invoice_overdue_digest' THEN
     v_n := v_n + private.notify_admins(e.id, NULL, 'invoice_overdue_digest',
-      jsonb_build_object('count', e.payload ->> 'count', 'amount', NULLIF(e.payload ->> 'total_cents', '')::bigint),
+      jsonb_build_object('count', e.payload ->> 'count', 'amount', NULLIF(e.payload ->> 'balance_cents', '')::bigint),
       '/finance', v_actor, v_role);
 
   -- ── Finance (WS-5 emits these; see the header)
@@ -541,7 +544,8 @@ COMMENT ON FUNCTION private.fanout_workflow_event(bigint) IS
 REVOKE ALL ON FUNCTION private.fanout_workflow_event(bigint) FROM public, anon, authenticated;
 
 -- Same, but a notification bug never undoes the workflow action that triggered it: errors
--- other than concurrency ones are logged as a WARNING and the fan-out's own writes roll back.
+-- other than concurrency ones roll back the fan-out's own writes (savepoint), are recorded
+-- in private.notification_failures (admin-visible) and raised as a WARNING.
 CREATE OR REPLACE FUNCTION private.fanout_workflow_event_safe(p_event_id bigint)
 RETURNS integer
 LANGUAGE plpgsql
@@ -555,11 +559,16 @@ EXCEPTION
     RAISE;
   WHEN OTHERS THEN
     RAISE WARNING 'notification fan-out failed for workflow event %: % (%)', p_event_id, SQLERRM, SQLSTATE;
+    PERFORM private.log_notification_failure(
+      'fanout_workflow_event', p_event_id,
+      (SELECT event.request_id FROM public."MaintenanceWorkflowEvents" AS event WHERE event.id = p_event_id),
+      SQLSTATE, SQLERRM
+    );
     RETURN 0;
 END;
 $function$;
 
 COMMENT ON FUNCTION private.fanout_workflow_event_safe(bigint) IS
-  'private.fanout_workflow_event in a savepoint: a failure is a WARNING and writes nothing, so the workflow action still commits. Concurrency errors are re-raised.';
+  'private.fanout_workflow_event in a savepoint: a failure writes no notification, is recorded in private.notification_failures (admin_list_notification_failures) and raised as a WARNING, so the workflow action still commits. Concurrency errors are re-raised.';
 
 REVOKE ALL ON FUNCTION private.fanout_workflow_event_safe(bigint) FROM public, anon, authenticated;

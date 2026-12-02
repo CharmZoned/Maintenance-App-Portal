@@ -16,10 +16,22 @@
 --   LandlordTransactions         admin; the owning landlord through the invoice.
 --                                Append-only (no UPDATE, no DELETE). Signed
 --                                amount_cents: payment / credit / write_off /
---                                chargeback_reversal > 0, refund / chargeback < 0.
+--                                chargeback_reversal > 0, refund / chargeback < 0;
+--                                a credit or write-off REVERSAL is a row of the same
+--                                type with a negative amount and reverses_id = the
+--                                original (same invoice, same type; the reversals of
+--                                one original never exceed it in total). A refund
+--                                may reverse a payment.
 --   WorkerPayouts                admin; staff_id = current_staff_id().
---   WorkerPayoutItems            admin; the payout's worker. One non-void
---                                'payout' item per request (partial unique).
+--                                total_cents is signed: a payout that only settles a
+--                                clawback (money back from the worker) is negative.
+--   WorkerPayoutItems            admin; the payout's worker. staff_id mirrors the
+--                                payout's worker. One non-void 'payout' item per
+--                                (request, worker) (partial unique): a worker is
+--                                never paid twice for one job, and a second worker
+--                                after a reopen + reassignment can still be paid.
+--                                'adjustment' (> 0) / 'clawback' (< 0) items settle
+--                                worker-side adjustments recorded after payment.
 --   FinancialAdjustments         admin only. Append-only. Signed amount_cents.
 --   MaintenanceRequestFinancials admin only. The derived cache of plan §5.3,
 --                                written only by private.fin_recompute under the
@@ -45,6 +57,13 @@
 --     'dispute_resolved' row closes it.
 --   * Audit uuids (issued_by, recorded_by, …) are plain uuids, not foreign keys,
 --     as in Wave 1.
+--   * Counterparty reads are column-scoped: authenticated has SELECT only on the
+--     business columns of MaintenanceInvoices, LandlordTransactions and
+--     WorkerPayouts. The audit columns (issued_by, voided_by, recorded_by,
+--     created_by) and idempotency_key are not granted, so a landlord or worker
+--     can never read who in the office recorded a row or the request key. Admin
+--     reads the whole rows through the SECURITY DEFINER reads
+--     (get_request_workflow → finance, fin_report).
 
 -- ── Invoice numbers: LGM-<yyyy>-<seq>, one gap-free counter per year ──
 
@@ -127,16 +146,20 @@ CREATE TABLE IF NOT EXISTS public."LandlordTransactions" (
   idempotency_key uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT landlord_txn_sign CHECK (
-    (type IN ('payment', 'credit', 'write_off', 'chargeback_reversal') AND amount_cents > 0)
+    (type IN ('payment', 'chargeback_reversal') AND amount_cents > 0)
     OR (type IN ('refund', 'chargeback') AND amount_cents < 0)
+    -- credit / write_off: positive, negative only as the reversal of an original
+    OR (type IN ('credit', 'write_off') AND (amount_cents > 0) = (reverses_id IS NULL))
   ),
   CONSTRAINT landlord_txn_cash_method CHECK (type NOT IN ('payment', 'refund') OR method IS NOT NULL),
-  CONSTRAINT landlord_txn_reverses_refund CHECK (reverses_id IS NULL OR type IN ('refund', 'chargeback_reversal')),
+  CONSTRAINT landlord_txn_reverses_refund CHECK (
+    reverses_id IS NULL OR type IN ('refund', 'chargeback_reversal', 'credit', 'write_off')
+  ),
   CONSTRAINT landlord_txn_idempotency_key UNIQUE (idempotency_key)
 );
 
 COMMENT ON TABLE public."LandlordTransactions" IS
-  'Append-only landlord ledger per invoice (plan §8.3): signed amount_cents (payment/credit/write_off/chargeback_reversal positive; refund/chargeback negative). Never updated or deleted (fixes the D9 pattern). Readers: admin; the owning landlord through the invoice. Written only by fin_record_landlord_txn.';
+  'Append-only landlord ledger per invoice (plan §8.3): signed amount_cents (payment/credit/write_off/chargeback_reversal positive; refund/chargeback negative; a credit or write-off reversal is negative with reverses_id = the original). Never updated or deleted (fixes the D9 pattern). Readers: admin; the owning landlord through the invoice (business columns only). Written only by fin_record_landlord_txn.';
 
 CREATE UNIQUE INDEX IF NOT EXISTS landlord_txn_processor_ref
   ON public."LandlordTransactions" (processor, processor_ref) WHERE processor_ref IS NOT NULL;
@@ -150,19 +173,38 @@ CREATE TRIGGER landlord_txn_append_only
   BEFORE UPDATE OR DELETE ON public."LandlordTransactions"
   FOR EACH ROW EXECUTE FUNCTION private.w1_append_only();
 
--- request_id must be the invoice's request.
+-- request_id must be the invoice's request; a reversal must reverse a row of the
+-- same invoice (a refund a payment; a credit / write-off its own type) and the
+-- reversals of one original never exceed it in total.
 CREATE OR REPLACE FUNCTION private.fin_txn_request_matches()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
+DECLARE
+  v_orig public."LandlordTransactions";
+  v_reversed bigint;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public."MaintenanceInvoices" AS invoice
     WHERE invoice.id = NEW.invoice_id AND invoice.request_id = NEW.request_id
   ) THEN
     RAISE EXCEPTION 'A landlord transaction must name its invoice''s request' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.reverses_id IS NOT NULL AND NEW.type IN ('refund', 'credit', 'write_off') THEN
+    SELECT * INTO v_orig FROM public."LandlordTransactions" WHERE id = NEW.reverses_id;
+    IF v_orig.id IS NULL OR v_orig.invoice_id <> NEW.invoice_id OR v_orig.reverses_id IS NOT NULL
+      OR v_orig.type <> (CASE WHEN NEW.type = 'refund' THEN 'payment' ELSE NEW.type END)
+    THEN
+      RAISE EXCEPTION 'A reversal must reverse an original of the same kind on the same invoice' USING ERRCODE = '23514';
+    END IF;
+    SELECT COALESCE(sum(-txn.amount_cents), 0) INTO v_reversed
+    FROM public."LandlordTransactions" AS txn
+    WHERE txn.reverses_id = v_orig.id;
+    IF v_reversed - NEW.amount_cents > v_orig.amount_cents THEN
+      RAISE EXCEPTION 'The reversals of a transaction cannot exceed it' USING ERRCODE = '23514';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -184,7 +226,7 @@ CREATE TABLE IF NOT EXISTS public."WorkerPayouts" (
   method text NOT NULL CHECK (method IN ('cash', 'check', 'ach', 'zelle', 'card', 'other')),
   reference text CHECK (reference IS NULL OR length(reference) <= 200),
   paid_at timestamptz,
-  total_cents bigint NOT NULL CHECK (total_cents >= 0 AND total_cents <= 100000000000),
+  total_cents bigint NOT NULL CHECK (abs(total_cents) <= 100000000000),
   currency char(3) NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
   processor text NOT NULL DEFAULT 'manual' CHECK (processor IN ('manual', 'stripe', 'stripe_connect')),
   processor_ref text,
@@ -198,7 +240,7 @@ CREATE TABLE IF NOT EXISTS public."WorkerPayouts" (
 );
 
 COMMENT ON TABLE public."WorkerPayouts" IS
-  'A payment from LG to one worker (plan §8.3, decision #18: due on admin close). Readers: admin; the worker (staff_id = current_staff_id()). Written only by fin_record_payout / fin_void_payout. Payout data never goes on Staff (D10).';
+  'A payment from LG to one worker (plan §8.3, decision #18: due on admin close). total_cents is the signed sum of its items (negative only when it settles a clawback). Readers: admin; the worker (staff_id = current_staff_id(); business columns only). Written only by fin_record_payout / fin_void_payout. Payout data never goes on Staff (D10).';
 
 CREATE UNIQUE INDEX IF NOT EXISTS worker_payouts_processor_ref
   ON public."WorkerPayouts" (processor, processor_ref) WHERE processor_ref IS NOT NULL;
@@ -225,6 +267,7 @@ CREATE TABLE IF NOT EXISTS public."WorkerPayoutItems" (
   id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
   payout_id bigint NOT NULL REFERENCES public."WorkerPayouts"(id),
   request_id bigint NOT NULL REFERENCES public."MaintenanceRequests"(id),
+  staff_id bigint NOT NULL REFERENCES public."Staff"(id),
   price_version_id bigint NOT NULL,
   amount_cents bigint NOT NULL CHECK (abs(amount_cents) <= 100000000000),
   currency char(3) NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
@@ -233,17 +276,45 @@ CREATE TABLE IF NOT EXISTS public."WorkerPayoutItems" (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT payout_items_version_fk FOREIGN KEY (price_version_id, request_id)
     REFERENCES public."MaintenancePriceVersions"(id, request_id),
-  CONSTRAINT payout_items_payout_non_negative CHECK (kind <> 'payout' OR amount_cents >= 0)
+  CONSTRAINT payout_items_payout_non_negative CHECK (kind <> 'payout' OR amount_cents >= 0),
+  CONSTRAINT payout_items_settlement_sign CHECK (
+    (kind <> 'adjustment' OR amount_cents > 0) AND (kind <> 'clawback' OR amount_cents < 0)
+  )
 );
 
 COMMENT ON TABLE public."WorkerPayoutItems" IS
-  'One line of a worker payout per request (plan §8.3). At most one non-void payout item per request (partial unique index). voided mirrors a void payout. Readers: admin; the payout''s worker.';
+  'One line of a worker payout per request (plan §8.3). staff_id = the payout''s worker. At most one non-void payout item per (request, worker) (partial unique index); adjustment (> 0) / clawback (< 0) items settle worker-side adjustments recorded after payment. voided mirrors a void payout. Readers: admin; the payout''s worker.';
 
-CREATE UNIQUE INDEX IF NOT EXISTS payout_items_one_live_per_request
-  ON public."WorkerPayoutItems" (request_id) WHERE kind = 'payout' AND NOT voided;
+CREATE UNIQUE INDEX IF NOT EXISTS payout_items_one_live_per_request_staff
+  ON public."WorkerPayoutItems" (request_id, staff_id) WHERE kind = 'payout' AND NOT voided;
 CREATE INDEX IF NOT EXISTS payout_items_payout_idx ON public."WorkerPayoutItems" (payout_id);
 CREATE INDEX IF NOT EXISTS payout_items_request_idx ON public."WorkerPayoutItems" (request_id);
 CREATE INDEX IF NOT EXISTS payout_items_version_idx ON public."WorkerPayoutItems" (price_version_id, request_id);
+
+-- staff_id must be the payout's worker.
+CREATE OR REPLACE FUNCTION private.fin_payout_item_staff_matches()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public."WorkerPayouts" AS payout
+    WHERE payout.id = NEW.payout_id AND payout.staff_id = NEW.staff_id
+  ) THEN
+    RAISE EXCEPTION 'A payout item must name its payout''s worker' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.fin_payout_item_staff_matches() FROM public, anon, authenticated;
+
+DROP TRIGGER IF EXISTS payout_items_staff_matches ON public."WorkerPayoutItems";
+CREATE TRIGGER payout_items_staff_matches
+  BEFORE INSERT ON public."WorkerPayoutItems"
+  FOR EACH ROW EXECUTE FUNCTION private.fin_payout_item_staff_matches();
 
 DROP TRIGGER IF EXISTS payout_items_guard_update ON public."WorkerPayoutItems";
 CREATE TRIGGER payout_items_guard_update
@@ -429,6 +500,26 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Counterparty-readable tables: SELECT on the business columns only (no audit
+-- uuids, no idempotency key). Admin reads whole rows through the definer reads.
+REVOKE SELECT ON TABLE public."MaintenanceInvoices" FROM authenticated;
+GRANT SELECT (
+  id, request_id, price_version_id, landlord_id, invoice_number, total_cents, currency,
+  status, issued_at, due_date, voided_at, created_at
+) ON TABLE public."MaintenanceInvoices" TO authenticated;
+
+REVOKE SELECT ON TABLE public."LandlordTransactions" FROM authenticated;
+GRANT SELECT (
+  id, invoice_id, request_id, type, amount_cents, currency, method, received_at, reference,
+  processor, processor_ref, reverses_id, created_at
+) ON TABLE public."LandlordTransactions" TO authenticated;
+
+REVOKE SELECT ON TABLE public."WorkerPayouts" FROM authenticated;
+GRANT SELECT (
+  id, staff_id, status, method, reference, paid_at, total_cents, currency, processor,
+  processor_ref, created_at, voided_at
+) ON TABLE public."WorkerPayouts" TO authenticated;
 
 -- Admin; the owning landlord once the invoice is not a draft.
 DROP POLICY IF EXISTS invoices_select ON public."MaintenanceInvoices";

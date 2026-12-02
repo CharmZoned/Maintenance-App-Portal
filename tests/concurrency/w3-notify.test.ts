@@ -49,7 +49,8 @@ describe.skipIf(!DATABASE_URL)("[CON] real-Postgres concurrency: W3 notification
     db = await createConcurrencyDb(DATABASE_URL!);
     world = await seedWorld(db.seedDb, db.seedAuth, { trades: true });
     await db.admin(
-      `insert into public."Settings" (key, value) values ('maintenance_workflow_v2_enabled', 'true')
+      `insert into public."Settings" (key, value) values ('maintenance_workflow_v2_enabled', 'true'),
+         ('notifications_email_enabled', 'true')
        on conflict (key) do update set value = excluded.value`,
     );
   }, 180_000);
