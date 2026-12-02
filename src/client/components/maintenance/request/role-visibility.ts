@@ -113,13 +113,17 @@ export function sectionsForRole(role: RequestViewerRole): RequestSectionVisibili
  * A worker looking at a job they do not hold (a pool offer, or one assigned to
  * someone else): RLS refuses messages and photos from them, so the page hides
  * the controls that could only fail, and leaves out the tenant's name.
+ *
+ * Fails closed: with no staff id yet (staff still loading, or the login has no
+ * linked staff row) the viewer does not hold the job, because RLS only allows
+ * the assigned staff id.
  */
 export function workerHoldsJob(
   order: Pick<WorkOrder, "assigned_staff_id">,
   viewerStaffId: number | null | undefined,
 ): boolean {
   if (order.assigned_staff_id == null) return false;
-  return viewerStaffId == null || order.assigned_staff_id === viewerStaffId;
+  return viewerStaffId != null && order.assigned_staff_id === viewerStaffId;
 }
 
 /** What one viewer may see and do on one request. */
@@ -137,23 +141,29 @@ export interface RequestPermissions {
 }
 
 /**
- * The one place that decides what a viewer may do on a request. Mirrors RLS:
+ * The one place that decides who may post on a request's timeline, upload
+ * photos to it (add, retry a failed upload, re-upload a missing file, proof
+ * photos in the mark-completed dialog) and answer the tenant fix check.
+ * Mirrors RLS:
  * - a worker who does not hold the job cannot message on it or add photos;
  * - a tenant viewing a landlord-filed request on their unit is view only (D3):
- *   no messages, photos, internal notes or fix answers.
- * Every write callback on the request page is derived from this, so a control
- * never shows for a write the database will refuse.
+ *   no messages, photos or fix answers.
+ *
+ * Other writes still follow `visibility` by role: status changes, pool accept
+ * (`workerStatusActions`), reopen, admin edit / delete / cost / vendor. Release
+ * uses `outsider`. A new write on the page belongs here if its rule depends on
+ * the request, not only the role.
  */
 export function requestPermissions(
   role: RequestViewerRole,
   order: Pick<WorkOrder, "assigned_staff_id" | "submitted_by_landlord_id">,
   viewerStaffId: number | null | undefined,
 ): RequestPermissions {
-  const base = sectionsForRole(role);
+  const base = { ...sectionsForRole(role) };
   const outsider = role === "maintenance" && !workerHoldsJob(order, viewerStaffId);
   const tenantViewOnly = role === "tenant" && isLandlordFiledRequest(order);
   const visibility: RequestSectionVisibility =
-    outsider || tenantViewOnly ? { ...base, composer: false, addPhotos: false, internalNotes: false } : base;
+    outsider || tenantViewOnly ? { ...base, composer: false, addPhotos: false } : base;
   return {
     visibility,
     outsider,

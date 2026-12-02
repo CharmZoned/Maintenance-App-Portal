@@ -29,8 +29,9 @@ import { AddPhotoTile, FailedTile, PhotoImage, PhotoPlaceholder, UploadingTile, 
  *   ⚠ Couldn't mark it completed. …                          (role=alert)
  *                                   [Cancel] [Mark completed]
  *
- * "Add photo" is always offered, so a worker who was told a photo is missing
- * can fix it right here instead of hunting for the Photos card. Which photos
+ * "Add photo" is offered whenever the viewer may upload (requestPermissions()
+ * canAddPhotos), so a worker who was told a photo is missing can fix it right
+ * here instead of hunting for the Photos card. Which photos
  * count is decided by completionProof() (the same rule as the server).
  */
 export interface CompleteJobDialogProps {
@@ -48,8 +49,10 @@ export interface CompleteJobDialogProps {
   /** Worker photo slots left; the add tile hides at 0. */
   slotsLeft: number;
   uploading: boolean;
-  onAddPhotos: (files: File[]) => void;
-  onRetryPending: (key: string) => void;
+  /** Omitted when the viewer may not upload: no add tile. */
+  onAddPhotos?: (files: File[]) => void;
+  /** Omitted when the viewer may not upload: failed tiles offer Remove only. */
+  onRetryPending?: (key: string) => void;
   onDiscardPending: (key: string) => void;
   /** Why the last save failed, shown in the dialog (role=alert). */
   error: string | null;
@@ -129,13 +132,13 @@ export function CompleteJobDialog({
                     <FailedTile
                       label={item.name}
                       previewUrl={item.previewUrl}
-                      onRetry={() => onRetryPending(item.key)}
+                      onRetry={onRetryPending ? () => onRetryPending(item.key) : undefined}
                       onRemove={() => onDiscardPending(item.key)}
                     />
                   )}
                 </li>
               ))}
-              {slotsLeft > 0 ? (
+              {slotsLeft > 0 && onAddPhotos ? (
                 <li>
                   <AddPhotoTile
                     label="Add photo"

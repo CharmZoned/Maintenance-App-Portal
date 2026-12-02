@@ -85,6 +85,7 @@ import {
   sectionsForRole,
   viewerRoleFrom,
   workerHoldsJob,
+  type RequestPermissions,
   type RequestSectionVisibility,
 } from "./request/role-visibility";
 import {
@@ -340,6 +341,12 @@ export interface RequestDetailViewProps {
   backLabel?: string;
   /** Landlord display name when a tenant views a landlord-filed request (D3). */
   reporterName?: string | null;
+  /**
+   * From requestPermissions(); the page computes it once and passes it in.
+   * Left out (tests, other callers), the view computes it from role, order
+   * and viewerStaffId.
+   */
+  permissions?: RequestPermissions;
   /** Extra nodes (dialogs, banners) rendered inside the page. */
   children?: ReactNode;
 }
@@ -387,15 +394,13 @@ export function RequestDetailView({
   onMessageOffice,
   backLabel,
   reporterName = null,
+  permissions,
   children,
 }: RequestDetailViewProps) {
   const isWorker = role === "maintenance";
   // Worker outsider and tenant-on-landlord-filed (D3) rules live in requestPermissions.
-  const { visibility, outsider, canSend, canAddPhotos, canAnswerFix } = requestPermissions(
-    role,
-    order,
-    viewerStaffId,
-  );
+  const { visibility, outsider, canSend, canAddPhotos, canAnswerFix } =
+    permissions ?? requestPermissions(role, order, viewerStaffId);
   const back = { ...backLinkFor(role), ...(backLabel ? { label: backLabel } : {}) };
   const staffMap = useMemo(() => staffById(staff), [staff]);
   const status = toRequestStatus(order);
@@ -563,7 +568,7 @@ export function RequestDetailView({
               uploading={uploading}
               onAdd={canAddPhotos ? onAddPhotos : undefined}
               pending={pendingPhotos}
-              onRetryPending={onRetryPendingPhoto}
+              onRetryPending={canAddPhotos ? onRetryPendingPhoto : undefined}
               onDiscardPending={onDiscardPendingPhoto}
               canRetryMissing={canAddPhotos ? canRetryMissingPhoto : undefined}
               onRetryMissing={canAddPhotos ? onRetryMissingPhoto : undefined}
@@ -1099,7 +1104,9 @@ export function RequestDetailPage({
   const location = placeLabel(current);
   const dialogContext = [current.title, location].filter(Boolean).join(" · ");
   const assignee = assigneeName(current, staffMap);
-  const holdsJob = isWorker && workerHoldsJob(current, myStaffId);
+  const permissions = requestPermissions(role, current, myStaffId);
+  const { visibility, canSend, canAddPhotos, canAnswerFix } = permissions;
+  const holdsJob = isWorker && !permissions.outsider;
   // Same rule as the server: this worker's own stored photo since they took
   // the job and since it was last reopened.
   const proof = completionProof({ order: current, history, photos, viewerUserId });
@@ -1501,7 +1508,6 @@ export function RequestDetailPage({
     }
   }
 
-  const { visibility, canSend, canAddPhotos, canAnswerFix } = requestPermissions(role, current, myStaffId);
   const closeDialog = (open: boolean) => {
     if (!open) setDialog(null);
   };
@@ -1550,6 +1556,7 @@ export function RequestDetailPage({
       onMessageOffice={role === "landlord" ? () => navigate(officeHrefForRequest(current)) : undefined}
       backLabel={back.label}
       reporterName={isLandlordFiledRequest(current) ? (reporterNames.get(current.id) ?? null) : null}
+      permissions={permissions}
       nameForUserId={nameForUserId}
       photosError={photosError}
       onRetryPhotos={() => void retryPhotos()}
@@ -1626,8 +1633,8 @@ export function RequestDetailPage({
         pending={pending}
         slotsLeft={Math.max(0, photoSlotsLeft(photos, isWorker, proof.since) - pending.length)}
         uploading={uploading}
-        onAddPhotos={addPhotos}
-        onRetryPending={retryPending}
+        onAddPhotos={canAddPhotos ? addPhotos : undefined}
+        onRetryPending={canAddPhotos ? retryPending : undefined}
         onDiscardPending={dropPending}
         error={completeError}
         busy={busy}
