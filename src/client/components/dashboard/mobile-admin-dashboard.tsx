@@ -61,17 +61,17 @@ function MobileCalendar({ calendar, onNavigate }: { calendar: DashboardCalendarM
   const next = events.find(event => event.day > calendar.today);
   const unavailable = calendar.unavailableSources ?? [];
   const summary = `${todayEvents.length} ${unavailable.length ? "known " : ""}events today${next ? ` · Next day: ${next.title} · ${formatWeekdayDayMonth(next.day)}` : " · No later events in loaded data"}`;
-  return <CollapsibleSection sectionId="admin-calendar" title="Calendar"
+  return <CollapsibleSection sectionId="admin-calendar" title="Calendar" contentClassName="@container"
     status={<>{(calendar.missedCount ?? 0) > 0 ? <SectionStatusChip tone="danger">{calendar.missedCount} missed visits</SectionStatusChip> : null}{unavailable.length > 0 ? <SectionStatusChip tone="warning">Some data unavailable</SectionStatusChip> : null}</>}
     actions={<a {...navProps(calendar.href, onNavigate)} className="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-primary focus-visible:ring-2 focus-visible:ring-ring" aria-label="Open full calendar">Open<span className="sr-only"> full calendar</span></a>}
     summary={unavailable.length ? `${summary} · Couldn’t check ${unavailable.join(", ")}.` : summary}>
-    <div className="mb-3 flex min-w-0 items-end gap-2">
+    <div className="mb-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-3 @max-[16rem]:grid-cols-2">
       <button type="button" aria-label="Previous day" onClick={() => setSelectedDay(addDays(selectedDay, -1))} className="flex size-11 shrink-0 items-center justify-center rounded-sm border border-border focus-visible:ring-2 focus-visible:ring-ring"><ChevronLeft aria-hidden size={20} /></button>
-      <div className="min-w-0 flex-1">
+      <div className="w-full min-w-0 max-w-[12rem] justify-self-center @max-[16rem]:col-span-2 @max-[16rem]:row-start-1">
         <label htmlFor={dateId} className="text-xs text-muted-foreground">Selected day</label>
-        <input id={dateId} type="date" value={selectedDay} onChange={event => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) setSelectedDay(event.target.value); }} className="min-h-11 w-full min-w-0 rounded-sm border border-border bg-card px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring" />
+        <input id={dateId} type="date" value={selectedDay} onChange={event => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) setSelectedDay(event.target.value); }} className="block min-h-11 w-full min-w-0 max-w-full rounded-sm border border-border bg-card px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring" />
       </div>
-      <button type="button" aria-label="Next day" onClick={() => setSelectedDay(addDays(selectedDay, 1))} className="flex size-11 shrink-0 items-center justify-center rounded-sm border border-border focus-visible:ring-2 focus-visible:ring-ring"><ChevronRight aria-hidden size={20} /></button>
+      <button type="button" aria-label="Next day" onClick={() => setSelectedDay(addDays(selectedDay, 1))} className="flex size-11 shrink-0 items-center justify-center justify-self-end rounded-sm border border-border focus-visible:ring-2 focus-visible:ring-ring"><ChevronRight aria-hidden size={20} /></button>
     </div>
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-sm font-semibold">{formatWeekdayDayMonth(selectedDay)}</h3>
