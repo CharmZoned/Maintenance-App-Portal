@@ -1,4 +1,5 @@
-import { parseRoute, type Route } from "../hooks/use-router";
+import { parseRoute, splitLocation, type Route } from "../hooks/use-router";
+import { allowlistedSearch } from "./notification-navigation";
 
 /**
  * Post-login navigation helpers for `?redirect=` / `?intent=` (Phase 4b / WS-R).
@@ -128,6 +129,27 @@ export function safeInternalPath(
   candidate: string | null | undefined,
   origin: string,
 ): string | null {
+  const parsed = parseInternalUrl(candidate, origin);
+  return parsed?.pathname ?? null;
+}
+
+/**
+ * Same as `safeInternalPath`, plus an allowlisted query for notification
+ * destinations (`/messages?thread=wo:12`). Other search/hash is dropped.
+ */
+export function safeInternalDestination(
+  candidate: string | null | undefined,
+  origin: string,
+): string | null {
+  const parsed = parseInternalUrl(candidate, origin);
+  if (!parsed) return null;
+  return `${parsed.pathname}${allowlistedSearch(parsed.pathname, parsed.search)}`;
+}
+
+function parseInternalUrl(
+  candidate: string | null | undefined,
+  origin: string,
+): { pathname: string; search: string } | null {
   if (candidate == null) return null;
   // No trim-first: trailing/embedded whitespace must not be silently accepted.
   if (candidate.length === 0) return null;
@@ -158,9 +180,7 @@ export function safeInternalPath(
   const pathname = url.pathname;
   if (!pathname.startsWith("/") || pathname.startsWith("//")) return null;
   if (!isAllowedPathname(pathname)) return null;
-
-  // Path only — router does not use search/hash for app routes.
-  return pathname;
+  return { pathname, search: url.search };
 }
 
 export type PostLoginParams = {
@@ -179,7 +199,7 @@ export function resolvePostLoginPath({
   intent,
   origin,
 }: PostLoginParams): string | null {
-  const fromRedirect = safeInternalPath(redirect, origin);
+  const fromRedirect = safeInternalDestination(redirect, origin);
   if (fromRedirect) return fromRedirect;
 
   if (intent == null) return null;
@@ -246,11 +266,33 @@ export function resolveReadyLanding({
 }: ReadyLandingInput): ReadyLanding {
   const { target, hadParams } = readLoginRedirectParams(search, origin);
   const currentSearch = normalizeSearch(search);
-  const nextSearch = hadParams ? stripLoginRedirectParams(search) : currentSearch;
-  const desired = clampPathForAudience(target ?? pathname, audience);
+  const leftover = hadParams ? stripLoginRedirectParams(search) : currentSearch;
+
+  if (target) {
+    const split = splitLocation(target);
+    const desired = clampPathForAudience(split.pathname, audience);
+    if (desired !== split.pathname) {
+      return {
+        path: desired,
+        search: "",
+        shouldNavigate: desired !== pathname || currentSearch !== "",
+      };
+    }
+    const fromTarget = allowlistedSearch(desired, split.search);
+    const fromLeftover = allowlistedSearch(desired, leftover);
+    const destSearch = fromTarget || fromLeftover;
+    return {
+      path: desired,
+      search: destSearch,
+      shouldNavigate: desired !== pathname || destSearch !== currentSearch,
+    };
+  }
+
+  const desired = clampPathForAudience(pathname, audience);
+  const destSearch = desired === pathname ? leftover : "";
   return {
     path: desired,
-    search: nextSearch,
-    shouldNavigate: desired !== pathname || nextSearch !== currentSearch,
+    search: destSearch,
+    shouldNavigate: desired !== pathname || destSearch !== currentSearch,
   };
 }

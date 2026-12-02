@@ -19,6 +19,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPPORT_AFTER_HOURS_PHONE?: string;
   /** "true" turns on technician self-claim (Job offers, Claim, Release). Off by default. See src/client/lib/feature-flags.ts. */
   readonly VITE_FEATURE_WORKER_SELF_CLAIM?: string;
+  /** Public VAPID application-server key for Web Push. Private key is server-only. */
+  readonly VITE_VAPID_PUBLIC_KEY?: string;
 }
 
 interface ImportMeta {

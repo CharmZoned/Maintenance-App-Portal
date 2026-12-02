@@ -231,6 +231,50 @@ describe("buildNotifications — the bell, from real events", () => {
     const items = build(tina, { statusEvents: [event(1, 5, "Closed", 30), event(2, 5, "Closed", 5)] });
     expect(items.map((i) => i.id)).toEqual(["status:2"]);
   });
+
+  it("treats Closed→Scheduled as reopened, not a new booking", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Scheduled", 2), from_status: "Closed" }],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.sentence).toBe("Your request “Kitchen tap” was reopened");
+    expect(items[0]!.href).toBe("/maintenance/5");
+  });
+
+  it("does not duplicate a reopen activity when history already has the reopen row", () => {
+    const items = build(tina, {
+      statusEvents: [{ ...event(9, 5, "Open", 2), from_status: "Closed" }],
+      activity: [
+        {
+          event_id: "evt-reopen",
+          event_type: "request.reopened",
+          occurred_at: H(2),
+          request_id: 5,
+          conversation_key: null,
+          headline: "Kitchen tap",
+        },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual(["status:9"]);
+    expect(items[0]!.sentence).toContain("reopened");
+  });
+
+  it("adds intake activity for admins and never sends that event to owners", () => {
+    const activity = [
+      {
+        event_id: "evt-create" as const,
+        event_type: "request.created" as const,
+        occurred_at: H(1),
+        request_id: 5,
+        conversation_key: null,
+        headline: "Kitchen tap",
+      },
+    ];
+    const items = build(admin, { activity });
+    expect(items.map((i) => i.id)).toEqual(["event:evt-create"]);
+    expect(items[0]!.sentence).toBe("New request “Kitchen tap”");
+    expect(build(lena, { activity }).map((i) => i.id)).toEqual([]);
+  });
 });
 
 describe("conversationsToMarkRead — Mark all read clears the inbox too", () => {
