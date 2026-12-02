@@ -1,6 +1,8 @@
 import { billedSpend, billedSpendText } from "@/lib/billed-spend";
 import { formatDocumentDate } from "@/lib/landlord-documents";
 import { formatMoney } from "@/lib/utils";
+import { formatCents } from "@/lib/money";
+import { formatDeadline } from "@/components/patterns/next-action-banner";
 import type { WorkOrder, WorkOrderPriority } from "@/types";
 import type { RequestStatus } from "@/components/patterns/status-chip";
 import { formatVisit, hasScheduledVisit, parseWhenDate, toRequestStatus } from "@/lib/request-status";
@@ -404,3 +406,73 @@ function inMonth(iso: string | null | undefined, now: Date): boolean {
   return parsed.getFullYear() === now.getFullYear() && parsed.getMonth() === now.getMonth();
 }
 
+
+// ── Maintenance workflow v2: "Awaiting your approval" ─────────────────
+
+/** One row of the landlord's approvals tab (`list_my_pending_approvals`). Landlord price only. */
+export type LandlordApprovalRow = {
+  approvalId: number;
+  requestId: number;
+  title: string;
+  /** "Maple Court · Unit 1A · #MR-001000" */
+  context: string;
+  /** "Price $240" or "Price changed from $200 to $240". */
+  price: string;
+  /** "Re-approval" / "Emergency" / null for a first approval. */
+  kindLabel: string | null;
+  /** "Respond by Tue 4 pm" / "Expired" / "" when there is no deadline. */
+  deadline: string;
+  expired: boolean;
+};
+
+type PendingApprovalInput = {
+  approval_id: number;
+  request_id: number;
+  request_number: string;
+  title: string;
+  property_name: string | null;
+  unit_name: string | null;
+  landlord_price_cents: number;
+  kind: "initial" | "change_order" | "emergency_ratification";
+  expires_at: string | null;
+  previous_approved_cents: number | null;
+};
+
+function centsText(cents: number): string {
+  return formatCents(cents);
+}
+
+export function landlordApprovalRow(row: PendingApprovalInput, now: Date = new Date()): LandlordApprovalRow {
+  const unit = row.unit_name?.trim();
+  const number = row.request_number?.trim() ? `#${row.request_number.trim().replace(/^#/, "")}` : null;
+  const changed = row.previous_approved_cents != null && row.previous_approved_cents !== row.landlord_price_cents;
+  const expiresAt = row.expires_at ? Date.parse(row.expires_at) : NaN;
+  const expired = Number.isFinite(expiresAt) && expiresAt <= now.getTime();
+  return {
+    approvalId: row.approval_id,
+    requestId: row.request_id,
+    title: row.title,
+    context: [row.property_name?.trim() || null, unit ? (/^unit\b/i.test(unit) ? unit : `Unit ${unit}`) : null, number]
+      .filter(Boolean)
+      .join(" · "),
+    price: changed
+      ? `Price changed from ${centsText(row.previous_approved_cents!)} to ${centsText(row.landlord_price_cents)}`
+      : `Price ${centsText(row.landlord_price_cents)}`,
+    kindLabel: row.kind === "change_order" ? "Re-approval" : row.kind === "emergency_ratification" ? "Emergency" : null,
+    deadline: !row.expires_at || !Number.isFinite(expiresAt) ? "" : expired ? "Expired" : `Respond by ${formatDeadline(row.expires_at, now)}`,
+    expired,
+  };
+}
+
+/** Soonest deadline first; expired last. */
+export function landlordApprovalRows(rows: readonly PendingApprovalInput[], now: Date = new Date()): LandlordApprovalRow[] {
+  const t = (iso: string | null) => (iso ? Date.parse(iso) : Number.POSITIVE_INFINITY);
+  return [...rows]
+    .sort((a, b) => {
+      const ea = landlordApprovalRow(a, now).expired;
+      const eb = landlordApprovalRow(b, now).expired;
+      if (ea !== eb) return ea ? 1 : -1;
+      return t(a.expires_at) - t(b.expires_at) || a.approval_id - b.approval_id;
+    })
+    .map((row) => landlordApprovalRow(row, now));
+}

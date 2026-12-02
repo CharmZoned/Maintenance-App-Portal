@@ -40,7 +40,7 @@ import { RequestHeader } from "./request-header";
 import { costLabelFor, landlordBilledLabel } from "./request-money";
 import { RequestPhotosCard } from "./request-photos-card";
 import { RequestTimeline, type RequestTimelineComposer } from "./request-timeline";
-import { backLinkFor, sectionsForRole, type RequestSectionVisibility } from "./role-visibility";
+import { backLinkFor, sectionsForRequest, type RequestSectionVisibility } from "./role-visibility";
 import { TenantFixCheck, tenantFixState, tenantFixSummary } from "./tenant-fix-check";
 
 /**
@@ -146,6 +146,11 @@ export interface RequestDetailViewProps {
   nextActionSlot?: ReactNode;
   /** Extension slot at the top of the side (actions) column (v2: offer / approval cards); renders nothing when unset. */
   workflowSlot?: ReactNode;
+  /**
+   * The request runs maintenance workflow v2: the legacy controls the v2 cards
+   * replace are hidden (sectionsForRequest). Unset / false: unchanged v1 page.
+   */
+  workflowV2?: boolean;
   /** Extra nodes (dialogs, banners) rendered inside the page. */
   children?: ReactNode;
 }
@@ -194,9 +199,10 @@ export function RequestDetailView({
   backLabel,
   nextActionSlot,
   workflowSlot,
+  workflowV2 = false,
   children,
 }: RequestDetailViewProps) {
-  const roleVisibility = sectionsForRole(role);
+  const roleVisibility = sectionsForRequest(role, { v2: workflowV2 });
   const isWorker = role === "maintenance";
   // A worker who does not hold this job cannot message on it or add photos.
   const outsider = isWorker && !workerHoldsJob(order, viewerStaffId);

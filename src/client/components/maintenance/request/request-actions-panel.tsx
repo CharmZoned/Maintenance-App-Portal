@@ -115,7 +115,8 @@ export function RequestActionsPanel(props: RequestActionsPanelProps) {
         <span className="hidden md:inline">Actions</span>
       </h2>
       {visibility.workerStatusActions ? <WorkerActions {...props} /> : null}
-      {visibility.changeStatus ? <AdminActions {...props} /> : null}
+      {/* v2 admin: no Change status (sectionsForRequest), but Vendor / Edit / Delete stay. */}
+      {visibility.changeStatus || visibility.editAndDelete ? <AdminActions {...props} /> : null}
     </aside>
   );
 }

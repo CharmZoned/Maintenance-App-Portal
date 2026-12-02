@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { withFrom } from "@/lib/back-link";
 import { LandlordPageIntro, LandlordPortalTitle, LandlordPropertyHeading } from "@/components/landlord";
-import { StatusChip } from "@/components/patterns";
+import { NextActionChip, StatusChip } from "@/components/patterns";
 import { PageShell } from "@/components/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,15 @@ import {
 import { useApp } from "@/context";
 import { createSingleFlightLoader, type DeepLinkProps } from "@/lib/deep-link";
 import { useDeepLinkOpen } from "@/hooks/use-deep-link-open";
+import { useResource } from "@/hooks/use-resource";
+import { FEATURES } from "@/lib/feature-flags";
+import { workflowApi } from "@/lib/maintenance-workflow";
 import { cn } from "@/lib/utils";
 import type { WorkOrder } from "@/types";
 import {
   buildLandlordQueue,
+  landlordApprovalRows,
+  type LandlordApprovalRow,
   type LandlordQueueGroup,
   type LandlordQueueModel,
   type LandlordQueuePriority,
@@ -42,6 +47,15 @@ const TABS: { id: LandlordQueueTab; label: string; countKey: keyof LandlordQueue
 
 type Phase = "loading" | "error" | "ready";
 
+/** The page's tab: the queue tabs, plus v2 "Awaiting your approval" (FEATURES.maintenanceV2). */
+export type LandlordPageTab = LandlordQueueTab | "approvals";
+
+export interface LandlordApprovalsModel {
+  phase: Phase;
+  rows: LandlordApprovalRow[];
+  onRetry: () => void;
+}
+
 /**
  * Landlord maintenance queue. Read-only: opening a row goes to the request,
  * and this screen does not start a new request.
@@ -55,7 +69,20 @@ export function LandlordMaintenancePage({
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
-  const [tab, setTab] = useState<LandlordQueueTab>("open");
+  const [tab, setTabState] = useState<LandlordPageTab>("open");
+  const tabTouched = useRef(false);
+  const setTab = (next: LandlordPageTab) => {
+    tabTouched.current = true;
+    setTabState(next);
+  };
+  // Maintenance workflow v2: prices waiting for this landlord. Flag off: no call.
+  const v2 = FEATURES.maintenanceV2;
+  const pending = useResource(() => workflowApi.listMyPendingApprovals(), [], { enabled: v2 });
+  const pendingCount = pending.data?.length ?? 0;
+  useEffect(() => {
+    // Something needs the landlord: open on that tab unless they already picked one.
+    if (pendingCount > 0 && !tabTouched.current) setTabState("approvals");
+  }, [pendingCount]);
   const [propertyId, setPropertyId] = useState<number | "all">("all");
 
   const listWorkOrders = app.listWorkOrders;
@@ -121,7 +148,7 @@ export function LandlordMaintenancePage({
 
   const properties = useMemo(() => queueProperties(app.properties, orders), [app.properties, orders]);
   const model = useMemo(
-    () => buildLandlordQueue({ orders, properties, tab, propertyId }),
+    () => buildLandlordQueue({ orders, properties, tab: tab === "approvals" ? "open" : tab, propertyId }),
     [orders, properties, tab, propertyId],
   );
   const phase: Phase = loading ? "loading" : listError ? "error" : "ready";
@@ -151,6 +178,15 @@ export function LandlordMaintenancePage({
         onRetry={() => void load()}
         onOpen={openRequest}
         onClear={clearFilter}
+        approvals={
+          v2
+            ? {
+                phase: pending.loading && !pending.data ? "loading" : pending.error && !pending.data ? "error" : "ready",
+                rows: landlordApprovalRows(pending.data ?? []),
+                onRetry: () => void pending.reload(),
+              }
+            : undefined
+        }
       />
     </PageShell>
   );
@@ -167,20 +203,24 @@ export function LandlordMaintenanceView({
   onRetry,
   onOpen,
   onClear,
+  approvals,
 }: {
   model: LandlordQueueModel;
   phase: Phase;
-  tab: LandlordQueueTab;
-  onTab: (tab: LandlordQueueTab) => void;
+  tab: LandlordPageTab;
+  onTab: (tab: LandlordPageTab) => void;
   propertyId: number | "all";
   properties: readonly LandlordQueueProperty[];
   onProperty: (id: number | "all") => void;
   onRetry: () => void;
   onOpen: (id: number) => void;
   onClear: () => void;
+  /** v2 "Awaiting your approval" tab; absent (flag off) → no tab. */
+  approvals?: LandlordApprovalsModel;
 }) {
   const showCounts = phase === "ready";
   const showSummary = phase === "ready" && tab === "open" && model.empty == null;
+  const approvalsTab = approvals && tab === "approvals";
   const showSpendLine = phase === "ready" && tab === "completed" && model.groups.length > 0;
 
   return (
@@ -192,6 +232,19 @@ export function LandlordMaintenanceView({
 
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="flex gap-1 overflow-x-auto" role="group" aria-label="Request status">
+          {approvals ? (
+            <button
+              type="button"
+              aria-pressed={tab === "approvals"}
+              onClick={() => onTab("approvals")}
+              className={cn(
+                "h-11 shrink-0 rounded-sm px-3 lg-body-medium text-muted-foreground",
+                tab === "approvals" && "bg-brand-tint",
+              )}
+            >
+              {approvals.phase === "ready" ? `Awaiting your approval · ${approvals.rows.length}` : "Awaiting your approval"}
+            </button>
+          ) : null}
           {TABS.map((item) => {
             const active = tab === item.id;
             const count = model.counts[item.countKey];
@@ -231,7 +284,9 @@ export function LandlordMaintenanceView({
         </div>
       </div>
 
-      {phase === "loading" ? (
+      {approvalsTab ? (
+        <ApprovalsList approvals={approvals} onOpen={onOpen} />
+      ) : phase === "loading" ? (
         <LoadingList />
       ) : phase === "error" ? (
         <StateCard
@@ -275,6 +330,72 @@ export function LandlordMaintenanceView({
         </div>
       )}
     </div>
+  );
+}
+
+function ApprovalsList({ approvals, onOpen }: { approvals: LandlordApprovalsModel; onOpen: (id: number) => void }) {
+  if (approvals.phase === "loading") return <LoadingList />;
+  if (approvals.phase === "error") {
+    return (
+      <StateCard
+        icon="!"
+        iconClassName="bg-destructive-tint text-destructive"
+        title="We couldn’t load the prices waiting for you."
+        body="Check your connection and try again."
+        action={
+          <Button type="button" variant="secondary" size="touch" className="w-[120px]" onClick={approvals.onRetry}>
+            Retry
+          </Button>
+        }
+      />
+    );
+  }
+  if (approvals.rows.length === 0) {
+    return (
+      <StateCard
+        icon="✓"
+        iconClassName="bg-success-tint text-success"
+        title="Nothing waiting for your approval"
+        body="When the office prices a repair on one of your properties, it shows up here for you to approve."
+      />
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Awaiting your approval">
+      {approvals.rows.map((row) => (
+        <li key={row.approvalId}>
+          <article className="rounded-md border border-border bg-card px-4 py-4 md:px-5">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="lg-body-medium text-foreground">{row.title}</p>
+                  {row.kindLabel ? (
+                    <Badge variant={row.kindLabel === "Emergency" ? "destructive" : "brand"}>{row.kindLabel}</Badge>
+                  ) : null}
+                </div>
+                {row.context ? <p className="mt-1 lg-caption text-muted-foreground">{row.context}</p> : null}
+                <p className="mt-2 lg-body-medium text-foreground">{row.price}</p>
+                {row.deadline ? (
+                  <div className="mt-2">
+                    <NextActionChip tone={row.expired ? "warn" : "act"} label={row.deadline} />
+                  </div>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant={row.expired ? "secondary" : "default"}
+                size="touch"
+                className="w-full md:w-auto"
+                onClick={() => onOpen(row.requestId)}
+                aria-label={`Review ${row.title}`}
+              >
+                Review
+              </Button>
+            </div>
+          </article>
+        </li>
+      ))}
+    </ul>
   );
 }
 
