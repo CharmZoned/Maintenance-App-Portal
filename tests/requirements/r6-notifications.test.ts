@@ -33,6 +33,8 @@ import {
   notificationContractRelations,
   notificationRoutines,
   publicRelationExists,
+  pushKeyLeaks,
+  type PushKeyRow,
   relationRls,
   relationColumns,
   skipUnlessColumns,
@@ -399,72 +401,76 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
+    // Contract columns are required once the table exists: a missing owner or
+    // key column is a contract break, not a reason to skip.
     const cols = await relationColumns(sub.schema, sub.name);
     const authCol = cols.has("auth_secret") ? "auth_secret" : cols.has("auth") ? "auth" : null;
-    if (!cols.has("user_id") || !cols.has("endpoint") || !cols.has("p256dh") || !authCol) {
-      ctx.skip();
-      return;
-    }
-    const endpoint = `https://fcm.googleapis.com/fcm/send/r6-qa-${world.users.tenant.id.slice(0, 8)}`;
+    const missing = ["user_id", "endpoint", "p256dh"].filter((col) => !cols.has(col));
+    if (!authCol) missing.push("auth_secret|auth");
+    expect(missing, `${sub.schema}.${sub.name} must have an owner column and endpoint/key columns`).toEqual([]);
+    const auth = quoteIdent(authCol ?? "auth");
     const qualified = `${quoteIdent(sub.schema)}.${quoteIdent(sub.name)}`;
-    try {
-      await sql(
-        `insert into ${qualified} (user_id, endpoint, p256dh, ${quoteIdent(authCol)}, vapid_key_version)
-         values ($1, $2, $3, $4, 'vapid-qa')`,
-        [world.users.tenant.id, endpoint, "B" + "A".repeat(86), "auth-secret-r6"],
+    const vapid = cols.has("vapid_key_version");
+
+    const viewerId = world.users.landlord.id;
+    const otherId = world.users.landlord2.id;
+    const keysFor = (userId: string, tag: string) => ({
+      endpoint: `https://fcm.googleapis.com/fcm/send/r6-qa-${tag}-${userId.slice(0, 8)}`,
+      p256dh: `B${tag.toUpperCase()}${"A".repeat(85)}`,
+      auth: `auth-secret-r6-${tag}`,
+    });
+    const other = keysFor(otherId, "b");
+    const own = keysFor(viewerId, "a");
+    // Service-role seed. Any error (including 42703) fails the test.
+    const seed = (userId: string, keys: typeof other) =>
+      sql<{ user_id: string; endpoint: string; p256dh: string; auth: string }>(
+        `insert into ${qualified} (user_id, endpoint, p256dh, ${auth}${vapid ? ", vapid_key_version" : ""})
+         values ($1, $2, $3, $4${vapid ? ", 'vapid-qa'" : ""})
+         returning user_id::text as user_id, endpoint, p256dh, ${auth} as auth`,
+        [userId, keys.endpoint, keys.p256dh, keys.auth],
       );
-    } catch (err) {
-      if (err instanceof EmulatorError && err.code === "42703") {
-        ctx.skip();
-        return;
-      }
-      throw err;
-    }
+    expect(await seed(otherId, other), "service-role seed for landlord B must land").toEqual([
+      { user_id: otherId, ...other },
+    ]);
+    const [landed] = await sql<{ user_id: string }>(
+      `select user_id::text as user_id from ${qualified} where endpoint = $1`,
+      [other.endpoint],
+    );
+    expect(landed?.user_id, "landlord B's subscription must be readable by the service role").toBe(otherId);
+    expect(await seed(viewerId, own), "service-role seed for landlord A must land").toHaveLength(1);
 
     if (sub.schema === "private") {
-      const [seeded] = await sql<{ endpoint: string }>(
-        `select endpoint from ${qualified} where endpoint = $1`,
-        [endpoint],
+      await expectSqlDenied(
+        "landlord",
+        `select endpoint, p256dh, ${auth} from ${qualified} where user_id = '${otherId}'`,
       );
-      expect(seeded?.endpoint, "superuser insert must land the tenant endpoint").toBe(endpoint);
-      await expectSqlDenied("landlord", `select endpoint, p256dh, ${quoteIdent(authCol)} from ${qualified}`);
       await expectSqlDenied("tenant", `select endpoint from ${qualified}`);
       const rest = await (await clientFor("landlord")).from(sub.name).select("*");
       expect(rest.error, "private push table must not be on the PostgREST API").not.toBeNull();
       return;
     }
 
-    const tenant = await clientFor("tenant");
+    // As landlord A: B's endpoint/p256dh/auth must be absent, or the columns
+    // denied (42501). A's own row, keys included, is allowed.
     const landlord = await clientFor("landlord");
-    const mine = await tenant.from(sub.name).select("*");
-    const theirs = await landlord.from(sub.name).select("*");
-    expect(mine.error).toBeNull();
-    expect(theirs.error).toBeNull();
-    const ownerOf = (row: Record<string, unknown>) =>
-      (typeof row.user_id === "string" && row.user_id) ||
-      (typeof row.recipient_user_id === "string" && row.recipient_user_id) ||
-      null;
-    const hasKeyColumn = (row: Record<string, unknown>) =>
-      Object.keys(row).some((key) => /endpoint|p256dh|^auth$|auth_secret/i.test(key));
-    const mineRows = (mine.data ?? []) as Array<Record<string, unknown>>;
-    const theirRows = (theirs.data ?? []) as Array<Record<string, unknown>>;
-    expect(
-      mineRows.some((row) => row.endpoint === endpoint),
-      "seeded endpoint must appear in the tenant result",
-    ).toBe(true);
-    expect(
-      theirRows.some((row) => row.endpoint === endpoint),
-      "seeded endpoint must not appear in any landlord row",
-    ).toBe(false);
-    for (const row of mineRows) {
-      if (hasKeyColumn(row) && ownerOf(row) !== world.users.tenant.id) {
-        expect.fail(`tenant saw a key column on a row owned by ${ownerOf(row) ?? "nobody"}`);
-      }
+    const all = await landlord.from(sub.name).select("*");
+    if (all.error) {
+      expect(all.error.code, `landlord select * failed for a non-privilege reason: ${all.error.message}`).toBe(
+        "42501",
+      );
+    } else {
+      expect(pushKeyLeaks((all.data ?? []) as PushKeyRow[], viewerId, other)).toEqual([]);
     }
-    for (const row of theirRows) {
-      if (hasKeyColumn(row) && ownerOf(row) !== world.users.landlord.id) {
-        expect.fail(`landlord saw a key column on a row owned by ${ownerOf(row) ?? "nobody"}`);
-      }
+    const targeted = await landlord
+      .from(sub.name)
+      .select(`endpoint, p256dh, ${authCol}`)
+      .eq("user_id", otherId);
+    if (targeted.error) {
+      expect(targeted.error.code, `landlord key select failed for a non-privilege reason: ${targeted.error.message}`).toBe(
+        "42501",
+      );
+    } else {
+      expect(targeted.data, "landlord A must not read landlord B's endpoint or keys").toEqual([]);
     }
   });
 
