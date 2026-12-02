@@ -1,13 +1,15 @@
 /**
  * W0 — Wave 0 hardening (docs/plans/maintenance-workflow-v2.md §2.4).
  *
- * One describe per defect. Each has a check that fails on the schema before
- * the matching supabase/migrations/20261201*_w0_*.sql file, and a regression
- * check that the legitimate flow still works.
+ * Grouped by defect (D1–D9) and by review finding (C1, M1–M4, #128). Each defect has a
+ * check that the hole is closed on the fully migrated schema and a regression check
+ * that the legitimate flow still works. Checks against the schema *before* each W0
+ * migration live in tests/migrations/w0-on-existing-data.test.ts.
  *
  *   D1  20261201120000_w0_storage_photo_uploader_bind
  *   D2  20261201120100_w0_worker_services_admin_only
- *   D3  20261201120200_w0_protect_trigger_close_gaps
+ *   D3  20261201120200_w0_protect_trigger_close_gaps, 20261201130400_w0_protect_no_direct_open;
+ *       live body after staging #123: 20261201235900_w0_reconcile_staging_123_protect
  *   D4  20261201120300_w0_request_delete_archive
  *   D5  20261201120400_w0_landlord_owns_property_level
  *   D6  20261201120500_w0_internal_comment_audience_staff
@@ -737,6 +739,36 @@ describe("[W0] C1 one photo row per stored file", () => {
     await signInApp("tenant");
     const mine = await data.uploadMaintenancePhoto(other, pngFile("mine.png"));
     expect((await tenant.storage.from(BUCKET).update(mine.storage_path, pngFile("mine-2.png"))).error).not.toBeNull();
+  });
+
+  test("[W0] review #128: a photo file or row cannot be deleted once the job is completed (admin still can)", async () => {
+    // Worker: the completion proof survives close.
+    const job = await unitRequest("Proof after close");
+    await assign(job, world.staff.worker.id);
+    await signInApp("worker");
+    const proof = await data.uploadMaintenancePhoto(job, pngFile("keep.png"));
+    await sql(
+      `update public."MaintenanceRequests" set status = 'Closed', closed_at = now(), resolution_notes = 'Done.' where id = $1`,
+      [job],
+    );
+    expect((await sam.storage.from(BUCKET).remove([proof.storage_path])).data ?? []).toEqual([]);
+    expect(await objectExists(proof.storage_path)).toBe(true);
+    expectDenied(await sam.from("MaintenanceRequestPhotos").delete().eq("id", proof.id).select("id"));
+
+    // Tenant: their own report photo is frozen after close too (before close they can remove it).
+    const other = await unitRequest("Tenant photo after close");
+    await signInApp("tenant");
+    const mine = await data.uploadMaintenancePhoto(other, pngFile("report.png"));
+    await sql(
+      `update public."MaintenanceRequests" set status = 'Closed', closed_at = now(), resolution_notes = 'Done.' where id = $1`,
+      [other],
+    );
+    expect((await tenant.storage.from(BUCKET).remove([mine.storage_path])).data ?? []).toEqual([]);
+    expect(await objectExists(mine.storage_path)).toBe(true);
+    expectDenied(await tenant.from("MaintenanceRequestPhotos").delete().eq("id", mine.id).select("id"));
+
+    // Admin can still remove a file after close.
+    expect((await admin.storage.from(BUCKET).remove([mine.storage_path])).data).toHaveLength(1);
   });
 
   test("[W0] storage paths are unique in the database", async () => {

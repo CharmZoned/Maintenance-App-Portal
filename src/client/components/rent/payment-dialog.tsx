@@ -156,7 +156,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="pay-amount">Amount</Label>
-                <Input id="pay-amount" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <Input id="pay-amount" type="text" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
               </div>
               <div>
                 <Label htmlFor="pay-date">Paid on</Label>
