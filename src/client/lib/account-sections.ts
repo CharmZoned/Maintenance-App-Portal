@@ -4,7 +4,7 @@
  * Only these ids survive sign-in redirects (see `allowlistedSearch`), and a
  * section that does not belong to the viewer's role falls back to the default.
  */
-import { FEATURES, type FeatureFlags } from "./feature-flags";
+import type { FeatureFlags } from "./feature-flags";
 import type { AppRole } from "../types.supabase";
 
 export const ACCOUNT_SECTIONS = [
@@ -37,10 +37,12 @@ export function isAccountSection(value: string | null | undefined): value is Acc
  * The sections a role sees, in rail / entry-list order. Maintenance gets
  * Work profile only with VITE_FEATURE_STAFF_WORK_PROFILE on: it reads
  * `Staff.services`, which production lacks until the staff schema release.
+ * Callers pass `FEATURES`; this module stays free of `import.meta.env` because
+ * Node-side test helpers import it through notification-navigation.
  */
 export function accountSectionsForRole(
   role: AppRole,
-  flags: Pick<FeatureFlags, "staffWorkProfile"> = FEATURES,
+  flags: Pick<FeatureFlags, "staffWorkProfile">,
 ): AccountSection[] {
   const roleSection: AccountSection[] =
     role === "tenant"
@@ -60,7 +62,7 @@ export function accountSectionsForRole(
 export function accountSectionFromSearch(
   search: string,
   role: AppRole,
-  flags: Pick<FeatureFlags, "staffWorkProfile"> = FEATURES,
+  flags: Pick<FeatureFlags, "staffWorkProfile">,
 ): AccountSection | null {
   const raw = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("section");
   if (!isAccountSection(raw)) return null;

@@ -11,6 +11,7 @@ import {
   accountSectionsForRole,
   type AccountSection,
 } from "@/lib/account-sections";
+import { FEATURES } from "@/lib/feature-flags";
 import { roleLabel } from "@/lib/portal-nav";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types.supabase";
@@ -50,8 +51,8 @@ export function AccountPage({
   onSignOut: () => void;
 }) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const sections = accountSectionsForRole(role);
-  const requested = accountSectionFromSearch(search, role);
+  const sections = accountSectionsForRole(role, FEATURES);
+  const requested = accountSectionFromSearch(search, role, FEATURES);
   const active: AccountSection | null = requested ?? (isDesktop ? "profile" : null);
 
   const openSection = (section: AccountSection) => navigate("/account", { search: accountSectionSearch(section) });

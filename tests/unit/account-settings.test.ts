@@ -27,11 +27,12 @@ import {
 import { categoryCopy } from "@/lib/notification-contract";
 
 const ORIGIN = "https://portal.example.com";
+const OFF = { staffWorkProfile: false };
 
 describe("account sections", () => {
   test("each role gets the shared sections plus its own", () => {
-    expect(accountSectionsForRole("tenant")).toEqual(["profile", "home", "notifications", "security", "help"]);
-    expect(accountSectionsForRole("landlord")).toEqual(["profile", "properties", "notifications", "security", "help"]);
+    expect(accountSectionsForRole("tenant", OFF)).toEqual(["profile", "home", "notifications", "security", "help"]);
+    expect(accountSectionsForRole("landlord", OFF)).toEqual(["profile", "properties", "notifications", "security", "help"]);
     expect(accountSectionsForRole("maintenance", { staffWorkProfile: true })).toEqual([
       "profile",
       "work",
@@ -39,7 +40,7 @@ describe("account sections", () => {
       "security",
       "help",
     ]);
-    expect(accountSectionsForRole("admin")).toEqual(["profile", "notifications", "security", "help"]);
+    expect(accountSectionsForRole("admin", OFF)).toEqual(["profile", "notifications", "security", "help"]);
   });
 
   test("maintenance Work profile waits for the staff schema flag", () => {
@@ -54,10 +55,10 @@ describe("account sections", () => {
   });
 
   test("a section from another role or an unknown id falls back to the default", () => {
-    expect(accountSectionFromSearch("?section=notifications", "tenant")).toBe("notifications");
-    expect(accountSectionFromSearch("?section=work", "tenant")).toBeNull();
-    expect(accountSectionFromSearch("?section=billing", "admin")).toBeNull();
-    expect(accountSectionFromSearch("", "landlord")).toBeNull();
+    expect(accountSectionFromSearch("?section=notifications", "tenant", OFF)).toBe("notifications");
+    expect(accountSectionFromSearch("?section=work", "tenant", OFF)).toBeNull();
+    expect(accountSectionFromSearch("?section=billing", "admin", OFF)).toBeNull();
+    expect(accountSectionFromSearch("", "landlord", OFF)).toBeNull();
     expect(isAccountSection("profile")).toBe(true);
     expect(isAccountSection("javascript:alert(1)")).toBe(false);
   });
