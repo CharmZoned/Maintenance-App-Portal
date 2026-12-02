@@ -123,7 +123,7 @@ export function PhotoLightbox({ photos, index, onIndexChange, uploaderName, retu
           )}
         >
           <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border pl-4 pr-2 md:h-12">
-            <DialogPrimitive.Title className="flex-1 text-[17px] leading-[22px] font-semibold">
+            <DialogPrimitive.Title className="lg-section flex-1">
               {current !== null ? `Photo ${current + 1} of ${total}` : "Photo"}
             </DialogPrimitive.Title>
             <Button

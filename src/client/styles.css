@@ -335,10 +335,10 @@
   /* Numbers are instrumentation: tabular figures so digits and totals stack. */
   .data { font-variant-numeric: tabular-nums; }
 
-  /* 13px sentence case, muted. NOT uppercase: the 11px tracked micro style
+  /* 12px (caption size) sentence case, muted. NOT uppercase: the 11px tracked micro style
      exists for exactly one job, the label above a KPI number, and an interface
      covered in small caps reads as a control panel rather than a product. */
-  .section-label { @apply text-[0.8125rem] font-medium leading-tight text-muted-foreground; }
+  .section-label { @apply text-xs font-medium leading-tight text-muted-foreground; }
 
   /* The one sanctioned uppercase: the label above a KPI value. */
   .stat-label {
@@ -419,23 +419,48 @@
    card colour here without changing the other portals. */
 @custom-variant admin (.lg-admin &);
 
-/* Utilities so landlord page titles can use `lg-heading md:lg-display`
-   without copying the sizes. Same rules the admin intro already uses. */
-@utility lg-display {
-  @apply text-[2.125rem] font-semibold leading-[2.625rem]; /* 34/42 */
-}
-@utility lg-heading {
-  @apply text-2xl font-semibold leading-8; /* 24/32 */
-}
+/* ── Type scale ──────────────────────────────────────────────────────
+   The one set of text levels every screen uses (admin and portals alike).
+   Headings and text pick a level here instead of a size of their own;
+   tests/unit/type-scale.test.ts fails on one-off sizes in components.
 
-@layer components {
-  /* Figma text styles used by the admin pages (Inter, no tracking).
-     Display and heading live as @utility above so `md:lg-display` works. */
-  .lg-section { @apply text-lg font-semibold leading-[1.625rem]; }               /* 18/26 */
-  .lg-body { @apply text-sm font-normal leading-[1.375rem]; }                    /* 14/22 */
-  .lg-body-medium { @apply text-sm font-medium leading-[1.375rem]; }             /* 14/22 */
-  .lg-label { @apply text-xs font-semibold leading-[1.125rem]; }                 /* 12/18 */
-  .lg-caption { @apply text-xs font-normal leading-[1.125rem]; }                 /* 12/18 */
+     lg-title       22/28 semibold  page title (one per page: the h1 / intro)
+     lg-section     17/24 semibold  section header (h2, card and dialog titles)
+     lg-subsection  15/22 semibold  sub-header (h3, groups inside a section)
+     lg-body        14/22           body text (Tailwind text-sm is the same size)
+     lg-body-medium 14/22 medium
+     lg-label       12/18 semibold  small label
+     lg-caption     12/18           small / meta text (text-xs is the same size)
+     lg-stat        24/32 semibold  big numbers in KPI tiles and summaries
+     lg-micro       11/16 medium    counts inside badges and pills
+
+   Utilities (not components) so responsive variants work. */
+@utility lg-title {
+  @apply text-[1.375rem] font-semibold leading-7 tracking-[-0.01em];
+}
+@utility lg-section {
+  @apply text-[1.0625rem] font-semibold leading-6;
+}
+@utility lg-subsection {
+  @apply text-[0.9375rem] font-semibold leading-[1.375rem];
+}
+@utility lg-body {
+  @apply text-sm font-normal leading-[1.375rem];
+}
+@utility lg-body-medium {
+  @apply text-sm font-medium leading-[1.375rem];
+}
+@utility lg-label {
+  @apply text-xs font-semibold leading-[1.125rem];
+}
+@utility lg-caption {
+  @apply text-xs font-normal leading-[1.125rem];
+}
+@utility lg-stat {
+  @apply text-2xl font-semibold leading-8;
+}
+@utility lg-micro {
+  @apply text-[0.6875rem] font-medium leading-4;
 }
 
 /* Portal rail (lg-nav) — Phase 0 chrome. Legacy aside.cn-nav overrides removed

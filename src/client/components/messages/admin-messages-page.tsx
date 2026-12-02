@@ -343,8 +343,8 @@ export function AdminMessagesPage({
           ← Back
         </button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{selected.counterpart ?? selected.title}</h2>
-          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+          <h2 className="lg-section truncate">{selected.counterpart ?? selected.title}</h2>
+          <p className="text-xs mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground">
             {selected.kind === "request" ? (
               <Wrench className="size-3.5 shrink-0" aria-hidden />
             ) : (
@@ -356,7 +356,7 @@ export function AdminMessagesPage({
         {selectedRequestId != null ? (
           <button
             type="button"
-            className="shrink-0 text-[13px] font-medium text-brand-text hover:underline"
+            className="text-sm shrink-0 font-medium text-brand-text hover:underline"
             onClick={() => navigate(`/maintenance?wo=${selectedRequestId}`)}
           >
             Open request

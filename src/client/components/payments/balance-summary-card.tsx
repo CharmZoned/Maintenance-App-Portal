@@ -43,7 +43,7 @@ export function BalanceSummaryCard({
       >
         <div>
           <p className="text-sm text-muted-foreground">Outstanding balance</p>
-          <p className="mt-1 text-[2.125rem] font-semibold leading-[2.625rem] tracking-[-0.02em] tabular-nums text-foreground">
+          <p className="lg-stat mt-1 tabular-nums text-foreground">
             {formatUsd(summary.outstanding)}
           </p>
           {summary.statusLine ? (
@@ -80,7 +80,7 @@ function Stat({
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 text-lg font-semibold leading-7 tabular-nums text-foreground">{value}</p>
+      <p className="lg-section mt-2 tabular-nums text-foreground">{value}</p>
       {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );

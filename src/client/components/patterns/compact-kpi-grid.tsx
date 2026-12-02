@@ -25,7 +25,7 @@ export function CompactKpiGrid({ tiles, onNavigate, label = "At a glance", colum
       const body = <>
         <span className="break-words pr-4 text-xs font-medium leading-4 text-muted-foreground">{tile.label}</span>
         {tile.href ? <ArrowRight aria-hidden className="absolute right-2 top-2.5 size-3.5 text-muted-foreground" /> : tile.onSelect ? <ChevronDown aria-hidden className="absolute right-2 top-2.5 size-3.5 text-muted-foreground" /> : null}
-        <span className="break-words text-xl font-semibold leading-7 tabular-nums tracking-tight">{tile.value}</span>
+        <span className="lg-stat break-words tabular-nums">{tile.value}</span>
         {tile.detail ? <span className={cn("break-words text-xs leading-4", tile.tone === "danger" ? "text-destructive" : tile.tone === "warning" ? "text-warning" : "text-muted-foreground")}>{tile.detail}</span> : null}
       </>;
       return <li key={tile.id} className="min-w-0">{tile.href ? <a href={tile.href} className={classes} onClick={e => {
