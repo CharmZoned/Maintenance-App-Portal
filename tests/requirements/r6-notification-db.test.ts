@@ -408,6 +408,62 @@ describe("[R6] notification schema and worker RPCs", () => {
     expect(recips.map((r) => r.recipient_user_id)).toContain(world.users.worker2.id);
   });
 
+  test("reassigning back to a previous worker emits a new event instead of reusing the source_key", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'visit.scheduled', 'email', true), ($2, 'visit.scheduled', 'email', true)`,
+      [world.users.worker.id, world.users.worker2.id],
+    );
+    const [req] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequests"
+         (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority, status)
+       values ($1, $2, $3, 'Reassign round trip', 'Fixture.', 'Plumbing', true, 'Normal', 'Open')
+       returning id`,
+      [world.units.a.id, world.property.id, world.tenants.tenant.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests"
+          set assigned_staff_id = $2,
+              scheduled_for = now() + interval '1 day',
+              scheduled_end_at = now() + interval '1 day 1 hour',
+              status = 'Scheduled'
+        where id = $1`,
+      [req.id, world.staff.worker.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`,
+      [req.id, world.staff.worker2.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`,
+      [req.id, world.staff.worker.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`,
+      [req.id, world.staff.worker2.id],
+    );
+    const events = await sql<{ source_key: string; event_type: string }>(
+      `select source_key, event_type from private.notification_events where request_id = $1`,
+      [req.id],
+    );
+    const updates = events.filter((e) => e.event_type === "visit.scheduled" && e.source_key.startsWith("update:"));
+    expect(updates).toHaveLength(3);
+    expect(new Set(updates.map((e) => e.source_key)).size).toBe(3);
+    const recips = await sql<{ recipient_user_id: string; n: number }>(
+      `select d.recipient_user_id::text, count(*)::int as n
+         from private.notification_deliveries d
+         join private.notification_events e on e.id = d.event_id
+        where e.request_id = $1
+          and e.event_type = 'visit.scheduled'
+          and e.source_key like 'update:%'
+          and d.channel = 'email'
+        group by d.recipient_user_id`,
+      [req.id],
+    );
+    const forPat = recips.find((r) => r.recipient_user_id === world.users.worker2.id);
+    expect(forPat?.n).toBe(2);
+  });
+
   test("stale ack/retry no-op when claimed_by or attempts do not match", async () => {
     await sql(
       `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)

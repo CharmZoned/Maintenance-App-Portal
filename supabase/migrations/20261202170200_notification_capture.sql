@@ -805,7 +805,7 @@ BEGIN
     v_source := 'action:' || v_event_id::text;
   ELSIF v_type = 'visit.rescheduled' THEN
     v_event_id := gen_random_uuid();
-    v_source := 'reschedule:' || NEW.id::text || ':' || md5(
+    v_source := 'reschedule:' || NEW.id::text || ':' || txid_current()::text || ':' || md5(
       COALESCE(OLD.scheduled_for::text, '') || '|' ||
       COALESCE(OLD.scheduled_end_at::text, '') || '|' ||
       COALESCE(NEW.scheduled_for::text, '') || '|' ||
@@ -816,7 +816,7 @@ BEGIN
     v_source := 'history:' || v_history::text;
   ELSE
     v_event_id := gen_random_uuid();
-    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || md5(
+    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || txid_current()::text || ':' || md5(
       COALESCE(OLD.assigned_staff_id::text, '') || '|' ||
       COALESCE(NEW.assigned_staff_id::text, '') || '|' ||
       COALESCE(OLD.scheduled_for::text, '') || '|' ||
