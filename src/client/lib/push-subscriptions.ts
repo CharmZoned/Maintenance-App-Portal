@@ -242,12 +242,22 @@ async function subscribeThisBrowser(): Promise<PushSubscription | null> {
   });
 }
 
+/** Id of the server row for this endpoint, or null when the list has no matching endpoint. */
+export function deviceIdForEndpoint(devices: readonly PushDeviceRow[], endpoint: string): string | null {
+  return devices.find((device) => device.endpoint === endpoint)?.id ?? null;
+}
+
+/** True only when the removed row's endpoint is this browser's current subscription. */
+export function shouldUnsubscribeThisBrowser(input: {
+  localEndpoint: string | null | undefined;
+  rowEndpoint?: string | null;
+}): boolean {
+  return Boolean(input.localEndpoint && input.rowEndpoint === input.localEndpoint);
+}
+
 async function rememberBinding(userId: string, endpoint: string): Promise<void> {
   const devices = await listPushDevices();
-  const match =
-    devices.find((device) => device.endpoint === endpoint) ??
-    [...devices].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  writeBinding({ userId, endpoint, deviceId: match?.id ?? null });
+  writeBinding({ userId, endpoint, deviceId: deviceIdForEndpoint(devices, endpoint) });
 }
 
 function deviceLabel(): string {
@@ -277,18 +287,13 @@ export async function disableThisDevice(): Promise<void> {
 }
 
 export async function revokeDevice(id: string, rowEndpoint?: string | null): Promise<void> {
-  const binding = readBinding();
   const sub = await currentSubscription();
   const { error } = await pushRpc(PUSH_RPC.revoke, { p_id: id });
   if (error) {
     if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
   }
-  const thisDevice =
-    binding?.deviceId === id ||
-    Boolean(rowEndpoint && sub?.endpoint && rowEndpoint === sub.endpoint) ||
-    Boolean(binding?.endpoint && sub?.endpoint && binding.endpoint === sub.endpoint && binding.deviceId === id);
-  if (thisDevice) {
+  if (shouldUnsubscribeThisBrowser({ localEndpoint: sub?.endpoint, rowEndpoint })) {
     if (sub) await sub.unsubscribe().catch(() => undefined);
     writeBinding(null);
   }
@@ -346,7 +351,11 @@ export async function reconcilePushForUser(userId: string, opts?: { force?: bool
   }
   if (!sub) return;
 
-  if (!opts?.force && binding?.userId === userId && binding.endpoint === sub.endpoint) return;
+  if (!opts?.force && binding?.userId === userId && binding.endpoint === sub.endpoint) {
+    const id = deviceIdForEndpoint(await listPushDevices(), sub.endpoint);
+    if (id !== binding.deviceId) writeBinding({ ...binding, deviceId: id });
+    return;
+  }
 
   if (!binding && !opts?.force) {
     await sub.unsubscribe().catch(() => undefined);
