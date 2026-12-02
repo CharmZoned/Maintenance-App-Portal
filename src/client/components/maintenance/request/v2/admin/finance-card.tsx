@@ -2,9 +2,10 @@
  * Admin finance card on the request page (wave 3 contract §1.5): the derived
  * statuses (landlord billing, worker payout, settlement), the invoice and its
  * ledger, payout items and adjustments, and the actions — issue / void
- * invoice, record payment / refund / credit / write-off, record / void
- * payout, adjustment. Every action is a dialog from components/finance; on
- * success the panel refetches the workflow view (`onChanged`).
+ * invoice, record payment / refund / credit / write-off, reverse a credit /
+ * write-off (from its ledger row), record / void payout, adjustment. Every
+ * action is a dialog from components/finance; on success the panel refetches
+ * the workflow view (`onChanged`).
  *
  * Closing a job never implies payment: "Paid" only shows from ledger rows.
  */
@@ -18,10 +19,13 @@ import { LandlordTxnDialog } from "@/components/finance/landlord-txn-dialog";
 import { PayoutDialog } from "@/components/finance/payout-dialog";
 import { ReasonDialog } from "@/components/finance/reason-dialog";
 import {
+  canVoidInvoice,
   METHOD_LABEL,
   money,
+  reversibleTxns,
   TXN_TYPE_LABEL,
   type AdminFinance,
+  type AdminTransaction,
   type TxnType,
 } from "@/lib/finance";
 import { formatDate } from "@/lib/utils";
@@ -33,7 +37,7 @@ type Dialog =
   | null
   | { kind: "issue" }
   | { kind: "void-invoice" }
-  | { kind: "txn"; type: TxnType }
+  | { kind: "txn"; type: TxnType; reversesId?: number }
   | { kind: "payout" }
   | { kind: "void-payout"; payoutId: number }
   | { kind: "adjust" };
@@ -51,13 +55,21 @@ export function financeActions(finance: AdminFinance, stage: string) {
   const billable = finance.landlord_billing_status === "unbilled" || (finance.landlord_billing_status === "disputed" && !live);
   return {
     issue: !live && billable && (stage === "closed" || stage === "cancelled") && finance.cost_known !== false,
-    voidInvoice: Boolean(live) && live!.paid_cents === 0 && live!.credited_cents === 0 && live!.written_off_cents === 0,
+    // Exactly fin_void_invoice's check: payments, credits and write-offs each net to zero.
+    voidInvoice: canVoidInvoice(live),
     payment: Boolean(live) && live!.balance_cents > 0,
     refund: Boolean(live) && live!.paid_cents > 0,
     credit: Boolean(live),
     writeOff: Boolean(live) && live!.balance_cents > 0,
     payout: finance.worker_payout_status === "due" && stage === "closed",
   };
+}
+
+/** A ledger row's label: a negative credit / write-off is the reversal of an earlier one. */
+function ledgerLabel(t: AdminTransaction): string {
+  if (!(t.type in TXN_TYPE_LABEL)) return t.type;
+  const label = TXN_TYPE_LABEL[t.type as TxnType];
+  return t.reverses_id != null && (t.type === "credit" || t.type === "write_off") ? `${label} reversal` : label;
 }
 
 export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
@@ -69,6 +81,8 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
 
   const live = finance.invoice;
   const avail = financeActions(finance, view.work_stage);
+  // Credits / write-offs on the live invoice with something left to reverse.
+  const reversible = new Set(live ? reversibleTxns(finance.transactions, live.id).map((r) => r.txn.id) : []);
   const close = (open: boolean) => {
     if (!open) setDialog(null);
   };
@@ -112,6 +126,11 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
               <ReadOnly label="Balance" value={<span data-figure="balance">{money(live.balance_cents)}</span>} />
               <ReadOnly label="Due" value={live.due_date ? formatDate(live.due_date) : "—"} />
             </div>
+            {!avail.voidInvoice ? (
+              <p className="text-xs text-muted-foreground" data-testid="finance-void-hint">
+                To void this invoice, refund its payments and reverse its credits and write-offs first.
+              </p>
+            ) : null}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">No live invoice.</p>
@@ -124,7 +143,7 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
               {finance.transactions.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                   <span>
-                    {t.type in TXN_TYPE_LABEL ? TXN_TYPE_LABEL[t.type as TxnType] : t.type}
+                    {ledgerLabel(t)}
                     <span className="text-muted-foreground">
                       {" "}
                       · {formatDate(t.received_at)}
@@ -132,7 +151,19 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
                       {t.reference ? ` · ${t.reference}` : ""}
                     </span>
                   </span>
-                  <span className="font-medium tabular-nums">{money(t.amount_cents)}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium tabular-nums">{money(t.amount_cents)}</span>
+                    {reversible.has(t.id) ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Reverse ${TXN_TYPE_LABEL[t.type as TxnType].toLowerCase()} of ${money(t.amount_cents)}`}
+                        onClick={() => setDialog({ kind: "txn", type: t.type as TxnType, reversesId: t.id })}
+                      >
+                        Reverse
+                      </Button>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -248,7 +279,9 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
           onOpenChange={close}
           invoice={live}
           initialType={dialog.type}
-          onSaved={saved(`${TXN_TYPE_LABEL[dialog.type]} recorded`)}
+          transactions={finance.transactions}
+          initialReversesId={dialog.reversesId ?? null}
+          onSaved={async (entry) => saved(`${TXN_TYPE_LABEL[entry.type]} ${entry.reversesId != null ? "reversed" : "recorded"}`)()}
         />
       ) : null}
       {dialog?.kind === "payout" && order.assigned_staff_id != null ? (

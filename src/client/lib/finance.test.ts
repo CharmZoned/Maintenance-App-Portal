@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bpsPercent,
+  canVoidInvoice,
   createFinanceApi,
   dateToInstant,
   defaultDueDate,
@@ -15,6 +16,7 @@ import {
   myInvoiceSchema,
   myPayoutSchema,
   percentTextToBps,
+  reversibleTxns,
   type FinanceRpcResponse,
 } from "./finance";
 import { isWorkflowError, toWorkflowError, WorkflowError } from "./workflow-errors";
@@ -164,5 +166,40 @@ describe("get_request_workflow finance keys (zod)", async () => {
     expect(worker).toMatchObject({ my_payout: { status: "due" } });
     const tenant = requestWorkflowSchema.parse({ ...common, viewer_role: "tenant", my_invoice: { total_cents: 1 }, my_payout: { amount_cents: 1 }, finance: {} });
     for (const k of ["my_invoice", "my_payout", "finance"]) expect(tenant).not.toHaveProperty(k);
+  });
+});
+
+describe("credit / write-off reversals and the void check", () => {
+  const row = (id: number, type: string, amount: number, reverses: number | null = null, invoice = 77) => ({
+    id, invoice_id: invoice, type: type as "credit", amount_cents: amount, reverses_id: reverses,
+  });
+
+  it("lists credits and write-offs of the invoice with what is left to reverse, newest first", () => {
+    const txns = [
+      row(1, "payment", 10000),
+      row(2, "credit", 800),
+      row(3, "credit", -300, 2),
+      row(4, "write_off", 5000),
+      row(5, "write_off", -5000, 4),
+      row(6, "credit", 200),
+      row(7, "credit", 900, null, 78),
+      row(8, "refund", -10000, 1),
+    ];
+    expect(reversibleTxns(txns, 77).map((r) => [r.txn.id, r.remainingCents])).toEqual([
+      [6, 200],
+      [2, 500],
+    ]);
+    expect(reversibleTxns(txns, 78).map((r) => r.txn.id)).toEqual([7]);
+    expect(reversibleTxns([], 77)).toEqual([]);
+  });
+
+  it("canVoidInvoice mirrors fin_void_invoice: issued, and paid, credited, written off all net to zero", () => {
+    const base = { status: "issued" as const, paid_cents: 0, credited_cents: 0, written_off_cents: 0 };
+    expect(canVoidInvoice(base)).toBe(true);
+    expect(canVoidInvoice({ ...base, paid_cents: 1 })).toBe(false);
+    expect(canVoidInvoice({ ...base, credited_cents: 500 })).toBe(false);
+    expect(canVoidInvoice({ ...base, written_off_cents: 500 })).toBe(false);
+    expect(canVoidInvoice({ ...base, status: "void" })).toBe(false);
+    expect(canVoidInvoice(null)).toBe(false);
   });
 });

@@ -336,6 +336,46 @@ export const adminFinanceSchema = z.object({
 });
 export type AdminFinance = z.infer<typeof adminFinanceSchema>;
 
+type LedgerRow = Pick<AdminTransaction, "id" | "invoice_id" | "type" | "amount_cents" | "reverses_id">;
+
+/**
+ * The credits and write-offs of `invoiceId` with an unreversed remainder,
+ * newest first: the originals fin_record_landlord_txn accepts as
+ * `p_reverses_id` (same invoice, type credit / write_off, not itself a
+ * reversal), each with what is left of it (EXCEEDS_REVERSIBLE above that).
+ */
+export function reversibleTxns<T extends LedgerRow>(
+  transactions: readonly T[],
+  invoiceId: number,
+): Array<{ txn: T; /** What is left of the original after its reversals (> 0). */ remainingCents: number }> {
+  const reversed = new Map<number, number>();
+  for (const t of transactions) {
+    if (t.reverses_id != null) reversed.set(t.reverses_id, (reversed.get(t.reverses_id) ?? 0) + t.amount_cents);
+  }
+  return transactions
+    .filter((t) => t.invoice_id === invoiceId && (t.type === "credit" || t.type === "write_off") && t.reverses_id == null && t.amount_cents > 0)
+    .map((txn) => ({ txn, remainingCents: txn.amount_cents + (reversed.get(txn.id) ?? 0) }))
+    .filter((r) => r.remainingCents > 0)
+    .sort((a, b) => b.txn.id - a.txn.id);
+}
+
+/**
+ * Whether fin_void_invoice would accept this invoice: live (issued), and
+ * payments net of refunds, credits net of their reversals and write-offs net
+ * of theirs are all zero (otherwise HAS_PAYMENTS).
+ */
+export function canVoidInvoice(
+  invoice: Pick<AdminInvoice, "status" | "paid_cents" | "credited_cents" | "written_off_cents"> | null | undefined,
+): boolean {
+  return (
+    invoice != null &&
+    invoice.status === "issued" &&
+    invoice.paid_cents === 0 &&
+    invoice.credited_cents === 0 &&
+    invoice.written_off_cents === 0
+  );
+}
+
 export const myInvoiceRowSchema = z.object({
   invoice_id: id,
   invoice_number: z.string(),
@@ -719,6 +759,11 @@ export interface RecordLandlordTxnParams {
   /** YYYY-MM-DD (local) or an ISO instant; null = now. */
   receivedAt?: string | null;
   reference?: string | null;
+  /**
+   * Refund: the payment it reverses (optional). Credit / write-off: the
+   * original of the same type being reversed (stored negative, at most what
+   * is left of it). Null for a new entry.
+   */
   reversesId?: number | null;
   forceDuplicate?: boolean;
   idempotencyKey: string;

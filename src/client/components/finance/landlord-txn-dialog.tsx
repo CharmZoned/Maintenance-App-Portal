@@ -4,18 +4,28 @@
  * PaymentDialog: amount typed as text (inputMode decimal) and parsed to cents
  * with `parseMoneyToCents`; one idempotency key per open dialog, invoice and
  * entry; the POSSIBLE_DUPLICATE warning with "Record anyway".
+ *
+ * A credit or write-off is either a new (positive) entry or the reversal of
+ * an earlier credit / write-off of the same type on this invoice: the "Entry"
+ * select lists the originals with an unreversed remainder (reversibleTxns),
+ * and a reversal sends `reversesId` with a positive amount of at most that
+ * remainder (the server stores it negative). Reversing every credit and
+ * write-off, and refunding every payment, is what lets the invoice be voided.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
   FINANCE_METHODS,
   METHOD_LABEL,
   money,
+  reversibleTxns,
   TXN_TYPE_LABEL,
   TXN_TYPES,
   type AdminInvoice,
+  type AdminTransaction,
   type FinanceMethod,
   type TxnType,
 } from "@/lib/finance";
+import { formatDate } from "@/lib/utils";
 import { useFinanceApi } from "./finance-api-context";
 import { FinanceDialogShell } from "./finance-dialog-shell";
 import {
@@ -35,8 +45,16 @@ export interface LandlordTxnDialogProps {
   onOpenChange: (open: boolean) => void;
   invoice: Pick<AdminInvoice, "id" | "invoice_number" | "total_cents" | "paid_cents" | "balance_cents">;
   initialType?: TxnType;
-  onSaved?: () => void | Promise<void>;
+  /** The request's landlord ledger (rows of other invoices are ignored): the source of reversible credits / write-offs. */
+  transactions?: readonly LedgerTxn[];
+  /** Open as the reversal of this credit / write-off (it must be reversible and of `initialType`). */
+  initialReversesId?: number | null;
+  onSaved?: (entry: { type: TxnType; reversesId: number | null }) => void | Promise<void>;
 }
+
+export type LedgerTxn = Pick<AdminTransaction, "id" | "invoice_id" | "type" | "amount_cents" | "reverses_id" | "received_at" | "reference">;
+
+const NO_TXNS: readonly LedgerTxn[] = [];
 
 /** The amount a new entry of `type` starts with: what is owed, or what can be refunded. */
 export function defaultTxnCents(type: TxnType, invoice: Pick<AdminInvoice, "paid_cents" | "balance_cents">): number {
@@ -45,21 +63,41 @@ export function defaultTxnCents(type: TxnType, invoice: Pick<AdminInvoice, "paid
   return Math.max(0, invoice.balance_cents);
 }
 
-export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "payment", onSaved }: LandlordTxnDialogProps) {
+function reversalLabel(type: TxnType, txn: LedgerTxn, remainingCents: number): string {
+  const what = TXN_TYPE_LABEL[type].toLowerCase();
+  const left = remainingCents === txn.amount_cents ? "" : ` · ${money(remainingCents)} left`;
+  return `Reverse ${what} of ${money(txn.amount_cents)} · ${formatDate(txn.received_at)}${txn.reference ? ` · ${txn.reference}` : ""}${left}`;
+}
+
+export function LandlordTxnDialog({
+  open,
+  onOpenChange,
+  invoice,
+  initialType = "payment",
+  transactions = NO_TXNS,
+  initialReversesId = null,
+  onSaved,
+}: LandlordTxnDialogProps) {
   const api = useFinanceApi();
   const [opens, setOpens] = useState(0);
   const [type, setType] = useState<TxnType>(initialType);
+  const [reversesId, setReversesId] = useState<number | null>(null);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<FinanceMethod>("ach");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [reference, setReference] = useState("");
+
+  const reversible = useMemo(() => reversibleTxns(transactions, invoice.id), [transactions, invoice.id]);
+  const reversing = reversible.find((r) => r.txn.id === reversesId && r.txn.type === type) ?? null;
 
   // Reset the form each time the dialog opens (not on a parent refresh).
   useEffect(() => {
     if (!open) return;
     setOpens((n) => n + 1);
     setType(initialType);
-    const start = defaultTxnCents(initialType, invoice);
+    const target = reversible.find((r) => r.txn.id === initialReversesId && r.txn.type === initialType) ?? null;
+    setReversesId(target ? target.txn.id : null);
+    const start = target ? target.remainingCents : defaultTxnCents(initialType, invoice);
     setAmount(start > 0 ? centsText(start) : "");
     setMethod("ach");
     setReceivedOn(todayIso());
@@ -69,19 +107,27 @@ export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "
 
   const cents = amountCents(amount);
   const cashType = type === "payment" || type === "refund";
+  const reversalId = reversing ? reversing.txn.id : null;
   const identity = useMemo(
-    () => [type, cents, cashType ? method : "other", receivedOn, reference.trim()].join("|"),
-    [type, cents, cashType, method, receivedOn, reference],
+    () => [type, cents, cashType ? method : "other", receivedOn, reference.trim(), reversalId ?? ""].join("|"),
+    [type, cents, cashType, method, receivedOn, reference, reversalId],
   );
   const submit = useFinanceSubmit(`fin-txn:${invoice.id}:${opens}:${identity}`);
   const { clear } = submit;
   useEffect(() => clear(), [identity, clear]);
 
   const amountError =
-    amount.trim() !== "" && cents === null ? "Enter a positive amount in dollars and cents (at most two decimals)." : null;
+    amount.trim() !== "" && cents === null
+      ? "Enter a positive amount in dollars and cents (at most two decimals)."
+      : reversing && cents !== null && cents > reversing.remainingCents
+        ? `At most ${money(reversing.remainingCents)} is left to reverse.`
+        : null;
+  const verb = reversing ? "Reverse" : "Record";
+  const title = `${verb} ${TXN_TYPE_LABEL[type].toLowerCase()}`;
+  const entryChoices = type === "credit" || type === "write_off" ? reversible.filter((r) => r.txn.type === type) : [];
 
   async function save(force: boolean) {
-    if (cents === null) return;
+    if (cents === null || amountError) return;
     const ok = await submit.run((key) =>
       api.recordLandlordTxn({
         invoiceId: invoice.id,
@@ -90,12 +136,13 @@ export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "
         method: cashType ? method : null,
         receivedAt: receivedOn,
         reference: reference.trim() || null,
+        reversesId: reversalId,
         forceDuplicate: force,
         idempotencyKey: key,
       }),
     );
     if (ok) {
-      await onSaved?.();
+      await onSaved?.({ type, reversesId: reversalId });
       onOpenChange(false);
     }
   }
@@ -104,15 +151,15 @@ export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "
     <FinanceDialogShell
       open={open}
       onOpenChange={onOpenChange}
-      title={`Record ${TXN_TYPE_LABEL[type].toLowerCase()}`}
+      title={title}
       description={
         <>
           Invoice {invoice.invoice_number} · {money(invoice.total_cents)} · paid {money(invoice.paid_cents)} · balance{" "}
           <span className="tabular-nums">{money(invoice.balance_cents)}</span>
         </>
       }
-      submitLabel={`Record ${TXN_TYPE_LABEL[type].toLowerCase()}`}
-      submitDisabled={cents === null || submit.duplicate}
+      submitLabel={title}
+      submitDisabled={cents === null || amountError !== null || submit.duplicate}
       busy={submit.busy}
       onSubmit={() => void save(false)}
       testId="landlord-txn-dialog"
@@ -124,6 +171,7 @@ export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "
         onChange={(v) => {
           const next = v as TxnType;
           setType(next);
+          setReversesId(null);
           const start = defaultTxnCents(next, invoice);
           setAmount(start > 0 ? centsText(start) : "");
         }}
@@ -134,9 +182,36 @@ export function LandlordTxnDialog({ open, onOpenChange, invoice, initialType = "
           </option>
         ))}
       </NativeSelect>
+      {entryChoices.length > 0 ? (
+        <NativeSelect
+          id="fin-txn-reverses"
+          label="Entry"
+          value={reversalId == null ? "" : String(reversalId)}
+          onChange={(v) => {
+            const target = entryChoices.find((r) => String(r.txn.id) === v) ?? null;
+            setReversesId(target ? target.txn.id : null);
+            const start = target ? target.remainingCents : defaultTxnCents(type, invoice);
+            setAmount(start > 0 ? centsText(start) : "");
+          }}
+        >
+          <option value="">New {TXN_TYPE_LABEL[type].toLowerCase()}</option>
+          {entryChoices.map((r) => (
+            <option key={r.txn.id} value={String(r.txn.id)}>
+              {reversalLabel(type, r.txn, r.remainingCents)}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <MoneyField id="fin-txn-amount" label="Amount" value={amount} onChange={setAmount} error={amountError} />
-        <PlainField id="fin-txn-date" label={type === "refund" ? "Refunded on" : "Received on"} type="date" value={receivedOn} onChange={setReceivedOn} />
+        <MoneyField
+          id="fin-txn-amount"
+          label="Amount"
+          value={amount}
+          onChange={setAmount}
+          error={amountError}
+          hint={reversing ? `Up to ${money(reversing.remainingCents)}.` : undefined}
+        />
+        <PlainField id="fin-txn-date" label={type === "refund" ? "Refunded on" : reversing ? "Reversed on" : "Received on"} type="date" value={receivedOn} onChange={setReceivedOn} />
       </div>
       {cashType ? (
         <NativeSelect id="fin-txn-method" label="Method" value={method} onChange={(v) => setMethod(v as FinanceMethod)}>

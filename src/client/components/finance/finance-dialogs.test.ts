@@ -151,7 +151,70 @@ describe("LandlordTxnDialog", () => {
     expect(document.querySelector("#fin-txn-method")).toBeNull();
     await type("#fin-txn-amount", "25");
     await click("Record credit", document.querySelector('[data-testid="landlord-txn-dialog"]')!);
-    expect(lastCall(fake, "fin_record_landlord_txn").args).toMatchObject({ p_type: "credit", p_amount_cents: 2500, p_method: null });
+    expect(lastCall(fake, "fin_record_landlord_txn").args).toMatchObject({ p_type: "credit", p_amount_cents: 2500, p_method: null, p_reverses_id: null });
+  });
+
+  describe("reversing a credit or write-off", () => {
+    const LEDGER = [
+      { id: 40, invoice_id: 77, type: "credit" as const, amount_cents: 800, reverses_id: null, received_at: "2026-12-01T12:00:00Z", reference: "goodwill" },
+      { id: 41, invoice_id: 77, type: "credit" as const, amount_cents: -300, reverses_id: 40, received_at: "2026-12-01T13:00:00Z", reference: null },
+      { id: 42, invoice_id: 77, type: "write_off" as const, amount_cents: 1400, reverses_id: null, received_at: "2026-12-01T14:00:00Z", reference: null },
+      { id: 43, invoice_id: 76, type: "credit" as const, amount_cents: 999, reverses_id: null, received_at: "2026-11-01T12:00:00Z", reference: null },
+    ];
+    const dialog = () => document.querySelector('[data-testid="landlord-txn-dialog"]')!;
+    const entryOptions = () => [...document.querySelectorAll<HTMLOptionElement>("#fin-txn-reverses option")].map((o) => o.value);
+
+    it("a credit lists this invoice's credits with a remainder; picking one reverses it (positive amount, reversesId set)", async () => {
+      const onSaved = vi.fn();
+      fake.on("fin_record_landlord_txn", txnOk);
+      m = await mount(fake, txnDialog({ initialType: "credit", transactions: LEDGER, onSaved }));
+      expect(entryOptions()).toEqual(["", "40"]);
+      expect(text()).toContain("New credit");
+      expect(text()).toContain("$5 left");
+      await choose("#fin-txn-reverses", "40");
+      expect(document.querySelector<HTMLInputElement>("#fin-txn-amount")!.value).toBe("5");
+      expect(text()).toContain("Up to $5.");
+      await click("Reverse credit", dialog());
+      expect(lastCall(fake, "fin_record_landlord_txn").args).toMatchObject({
+        p_invoice_id: 77, p_type: "credit", p_amount_cents: 500, p_method: null, p_reverses_id: 40,
+      });
+      expect(onSaved).toHaveBeenCalledWith({ type: "credit", reversesId: 40 });
+    });
+
+    it("a partial reversal is allowed; more than the remainder is refused before sending", async () => {
+      fake.on("fin_record_landlord_txn", txnOk);
+      m = await mount(fake, txnDialog({ initialType: "credit", transactions: LEDGER, initialReversesId: 40 }));
+      expect((document.querySelector<HTMLSelectElement>("#fin-txn-reverses"))!.value).toBe("40");
+      await type("#fin-txn-amount", "5.01");
+      expect(text()).toContain("At most $5 is left to reverse.");
+      const submit = () => [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')][0];
+      expect(submit().disabled).toBe(true);
+      await type("#fin-txn-amount", "2.50");
+      expect(submit().disabled).toBe(false);
+      await click("Reverse credit", dialog());
+      expect(lastCall(fake, "fin_record_landlord_txn").args).toMatchObject({ p_amount_cents: 250, p_reverses_id: 40 });
+    });
+
+    it("opens straight on a write-off reversal; changing the type goes back to a new entry", async () => {
+      fake.on("fin_record_landlord_txn", txnOk);
+      m = await mount(fake, txnDialog({ initialType: "write_off", transactions: LEDGER, initialReversesId: 42 }));
+      expect(document.querySelector<HTMLInputElement>("#fin-txn-amount")!.value).toBe("14");
+      expect(entryOptions()).toEqual(["", "42"]);
+      await choose("#fin-txn-type", "payment");
+      expect(document.querySelector("#fin-txn-reverses")).toBeNull();
+      await choose("#fin-txn-type", "credit");
+      expect((document.querySelector<HTMLSelectElement>("#fin-txn-reverses"))!.value).toBe("");
+      await type("#fin-txn-amount", "3");
+      await click("Record credit", dialog());
+      expect(lastCall(fake, "fin_record_landlord_txn").args).toMatchObject({ p_type: "credit", p_amount_cents: 300, p_reverses_id: null });
+    });
+
+    it("no Entry choice without anything left to reverse", async () => {
+      const done = [...LEDGER.slice(0, 2), { ...LEDGER[1], id: 44, amount_cents: -500 }];
+      m = await mount(fake, txnDialog({ initialType: "credit", transactions: done, initialReversesId: 40 }));
+      expect(document.querySelector("#fin-txn-reverses")).toBeNull();
+      expect(hasButton("Record credit")).toBe(true);
+    });
   });
 
   it("a new open is a new intent (new key)", async () => {

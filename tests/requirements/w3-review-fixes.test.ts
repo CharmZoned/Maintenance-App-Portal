@@ -294,6 +294,75 @@ describe("[W3] M3 credits and write-offs can be reversed; then the invoice voids
        values ($1, $2, 'credit', 100, 'other', now(), $3)`, [inv.invoice_id, id, woId],
     )).rejects.toThrow();
   });
+
+  // PR #135 thread on landlord-txn-dialog.tsx: the admin dialog reverses a
+  // credit / write-off with p_reverses_id; these pin what it relies on.
+  test("[W3] a plain credit is a new positive row with no reverses_id; it keeps the void refused", async () => {
+    const id = await closedJob("Plain credit");
+    const inv = await issue(id);
+    const credit = await txn(inv.invoice_id, { type: "credit", cents: 1500, method: null });
+    expect(credit.result.balance_cents).toBe(22500);
+    const [row] = await sql<{ amount: number; reverses: number | null; type: string }>(
+      `select amount_cents::int amount, reverses_id::int reverses, type from public."LandlordTransactions" where id = $1`,
+      [credit.result.transaction_id]);
+    expect(row).toEqual({ amount: 1500, reverses: null, type: "credit" });
+    const [ev] = await sql<{ n: number }>(
+      `select count(*)::int n from public."MaintenanceWorkflowEvents" where request_id = $1 and event_type = 'credit_recorded'`, [id]);
+    expect(ev.n).toBe(1);
+    expect((await finRefused("admin", "fin_void_invoice", { p_invoice_id: inv.invoice_id, p_reason: "Wrong job" })).hint)
+      .toBe("HAS_PAYMENTS");
+  });
+
+  test("[W3] a reversal cannot itself be reversed, nor reverse a credit on another invoice", async () => {
+    const id = await closedJob("Reverse a reversal");
+    const inv = await issue(id);
+    const credit = await txn(inv.invoice_id, { type: "credit", cents: 800, method: null });
+    const creditId = credit.result.transaction_id as number;
+    const part = await txn(inv.invoice_id, { type: "credit", cents: 300, method: null, reversesId: creditId });
+    expect((await txnRes(inv.invoice_id, { type: "credit", cents: 100, method: null, reversesId: part.result.transaction_id })).error?.hint)
+      .toBe("p_reverses_id");
+
+    const other = await closedJob("Other invoice");
+    const otherInv = await issue(other);
+    expect((await txnRes(otherInv.invoice_id, { type: "credit", cents: 100, method: null, reversesId: creditId })).error?.hint)
+      .toBe("p_reverses_id");
+
+    // The partial reversal left 500 of the 800: exactly that much more can go.
+    expect((await txnRes(inv.invoice_id, { type: "credit", cents: 501, method: null, reversesId: creditId })).error?.hint)
+      .toBe("EXCEEDS_REVERSIBLE");
+    const rest = await txn(inv.invoice_id, { type: "credit", cents: 500, method: null, reversesId: creditId });
+    expect(rest.result.balance_cents).toBe(24000);
+    expect(await drift()).toEqual([]);
+  });
+
+  test("[W3] payment + credit + write-off: refund, reverse both → void → reissue", async () => {
+    const id = await closedJob("Unwind everything");
+    const inv = await issue(id);
+    const pay = await txn(inv.invoice_id, { type: "payment", cents: 10000 });
+    const credit = await txn(inv.invoice_id, { type: "credit", cents: 2000, method: null });
+    const wo = await txn(inv.invoice_id, { type: "write_off", cents: 12000, method: null });
+    expect(wo.result.balance_cents).toBe(0);
+
+    await txn(inv.invoice_id, { type: "refund", cents: 10000, reversesId: pay.result.transaction_id });
+    // Paid cash nets to zero, credits and write-offs do not yet: still refused.
+    expect((await finRefused("admin", "fin_void_invoice", { p_invoice_id: inv.invoice_id, p_reason: "Wrong landlord" })).hint)
+      .toBe("HAS_PAYMENTS");
+    await txn(inv.invoice_id, { type: "credit", cents: 2000, method: null, reversesId: credit.result.transaction_id });
+    expect((await finRefused("admin", "fin_void_invoice", { p_invoice_id: inv.invoice_id, p_reason: "Wrong landlord" })).hint)
+      .toBe("HAS_PAYMENTS");
+    await txn(inv.invoice_id, { type: "write_off", cents: 12000, method: null, reversesId: wo.result.transaction_id });
+
+    const [sums] = await sql<{ paid: number; credited: number; written_off: number }>(
+      `select paid_cents::int paid, credited_cents::int credited, written_off_cents::int written_off
+         from private.fin_invoice_sums($1)`, [inv.invoice_id]);
+    expect(sums).toEqual({ paid: 0, credited: 0, written_off: 0 });
+    await finOk("fin_void_invoice", { p_invoice_id: inv.invoice_id, p_reason: "Wrong landlord" });
+    expect((await statuses(id))[0]).toBe("unbilled");
+    const again = await issue(id);
+    expect(again.invoice_id).not.toBe(inv.invoice_id);
+    expect(again.total_cents).toBe(24000);
+    expect(await drift()).toEqual([]);
+  });
 });
 
 // ── m2 ─────────────────────────────────────────────────────────────
