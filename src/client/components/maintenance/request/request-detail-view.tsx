@@ -271,7 +271,13 @@ export function RequestDetailView({
 
   const composer: RequestTimelineComposer | null =
     visibility.composer && !completed && onSend
-      ? { showInternalToggle: visibility.internalToggle, posting, onSend }
+      ? {
+          showInternalToggle: visibility.internalToggle,
+          posting,
+          onSend,
+          // W3 (v2 only): the shared thread is labelled; money warning for all but the tenant.
+          ...(workflowV2 ? { sharedThreadNotice: role === "tenant" ? ("label" as const) : ("label_and_warning" as const) } : {}),
+        }
       : null;
 
   const costLabel = costLabelFor(order, visibility.cost);

@@ -593,3 +593,28 @@ describe("[R6] email outbox: claim and finish (dark dispatcher)", () => {
     expect(bad.error?.code).toBe("22023");
   });
 });
+
+// ── Request-linked office threads (OfficeMessages.request_id) ──────
+describe("[R6] request-linked office threads: who can read them", () => {
+  test("office ↔ worker: admin and that worker; office ↔ landlord: admin and the owner; nobody else", async () => {
+    const id = await newRequest("Office thread visibility");
+    await ok("admin", "mr_triage", id, { p_request_id: id, p_priority: "Normal", p_category: null });
+    await offer(id, W().worker.id, 15800);
+    await ok("admin", "mr_request_info", id, { p_request_id: id, p_from: "worker", p_question: "Can you bring a ladder?" });
+    await ok("admin", "mr_request_info", id, { p_request_id: id, p_from: "landlord", p_question: "Is the attic unlocked?" });
+    const read = async (p: Parameters<typeof rpc>[0]) => {
+      const { data, error } = await kit.clients[p].from("OfficeMessages").select("thread_user_id, body").eq("request_id", id);
+      expect(error).toBeNull();
+      return (data ?? []).map((m: { body: string }) => m.body).sort();
+    };
+    expect(await read("admin")).toEqual(["Can you bring a ladder?", "Is the attic unlocked?"]);
+    expect(await read("worker")).toEqual(["Can you bring a ladder?"]);
+    expect(await read("landlord")).toEqual(["Is the attic unlocked?"]);
+    expect(await read("tenant")).toEqual([]);
+    expect(await read("worker2")).toEqual([]);
+    expect(await read("landlord2")).toEqual([]);
+    // Each party is told through the feed, too (the message itself stays inbox-backed).
+    const rows = await notesFor(id, "info_requested");
+    expect(rows.map((r) => r.persona)).toEqual(["landlord"]);
+  });
+});

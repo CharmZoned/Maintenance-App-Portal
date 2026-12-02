@@ -2,6 +2,7 @@ import type { RequestWorkflowV2 } from "@/lib/maintenance-workflow";
 import type { WorkOrder } from "@/types";
 import { AdminWorkflowPanel } from "./admin/admin-workflow-panel";
 import { LandlordApprovalPanel } from "./landlord-approval-panel";
+import { RequestOfficeThreads } from "./office-threads";
 import { TenantProgressPanel } from "./tenant-progress-panel";
 import { WorkerOfferPanel, type WorkerCompletionKit } from "./worker-offer-panel";
 
@@ -62,6 +63,8 @@ export function WorkflowSlot({ requestId, order, view, onChanged, completion, wo
   return (
     <div id={WORKFLOW_SLOT_ID} tabIndex={-1} className="flex min-w-0 flex-col gap-4 outline-none md:gap-6">
       {panel}
+      {/* W3: request-linked private office threads (admin, worker on the job/offer, owner). */}
+      <RequestOfficeThreads requestId={requestId} order={order} view={view} />
     </div>
   );
 }
