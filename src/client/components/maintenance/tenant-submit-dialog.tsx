@@ -337,7 +337,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Requests / New request
               </p>
-              <DialogTitle className="mt-2 text-2xl font-semibold leading-8">
+              <DialogTitle className="lg-section mt-2">
                 Request maintenance
               </DialogTitle>
               <DialogDescription className="mt-2 text-sm text-muted-foreground">
@@ -413,7 +413,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
                 rows={4}
                 placeholder="Drips constantly from cold side…"
                 disabled={fieldsDisabled}
-                className="min-h-[100px] text-[0.9375rem]"
+                className="min-h-[100px]"
                 aria-required="true"
                 required
               />

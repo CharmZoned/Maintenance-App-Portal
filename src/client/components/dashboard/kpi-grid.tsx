@@ -33,7 +33,7 @@ export function KpiGrid({
             <span className="lg-caption break-words font-medium text-muted-foreground">
               {tile.label}
             </span>
-            <span className="lg-heading break-words text-foreground">{tile.value}</span>
+            <span className="lg-stat break-words text-foreground">{tile.value}</span>
             <span
               title={tile.detail}
               className="lg-caption break-words text-muted-foreground xl:line-clamp-2"

@@ -280,7 +280,7 @@ export function UsersPage({
                   <div className="min-w-0 space-y-1">
                     <p className="truncate font-medium">{displayName(user)}</p>
                     {user.full_name ? (
-                      <p className="truncate text-[13px] text-muted-foreground">{user.email}</p>
+                      <p className="text-xs truncate text-muted-foreground">{user.email}</p>
                     ) : null}
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <Badge variant={statusVariant(user.account_status)}>{user.account_status}</Badge>
@@ -382,7 +382,7 @@ export function UsersPage({
                       ) : null}
                     </div>
                   ) : !role ? (
-                    <p className="self-end pb-1.5 text-[13px] text-muted-foreground">
+                    <p className="text-xs self-end pb-1.5 text-muted-foreground">
                       Pick a role to link their record, or use Approve… to do both and approve.
                     </p>
                   ) : null}

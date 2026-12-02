@@ -82,7 +82,7 @@ BEGIN
     SELECT office_rows.id,
            CASE
              WHEN office_rows.assignee IS NULL OR office_rows.hold_start IS NULL THEN NULL
-             WHEN office_rows.created_at < office_rows.hold_start THEN NULL
+             WHEN office_rows.created_at <= office_rows.hold_start THEN NULL  -- a tie with the hand-over is not provable: office-only
              WHEN office_rows.released_at IS NOT NULL AND office_rows.released_at >= office_rows.hold_start THEN NULL
              WHEN EXISTS (
                SELECT 1 FROM public."MaintenanceRequestStatusHistory" AS history

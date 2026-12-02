@@ -299,7 +299,7 @@ export function AwaitingVerificationSection({
                   <p className="text-sm text-muted-foreground">
                     {[place, rent].filter(Boolean).join(" · ") || "Rent charge unavailable"}
                   </p>
-                  <p className="text-[0.8125rem] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {reported ? (
                       <>
                         Reported{" "}
@@ -347,7 +347,7 @@ export function AwaitingVerificationSection({
 function ReferenceLine({ payment, className }: { payment: ReportedZellePayment; className?: string }) {
   if (!payment.client_reference && !payment.bank_confirmation_ref) return null;
   return (
-    <p className={cn("break-words text-[0.8125rem] text-muted-foreground", className)}>
+    <p className={cn("text-xs break-words text-muted-foreground", className)}>
       {payment.client_reference ? (
         <>
           Memo reference <span className="font-medium text-foreground">{payment.client_reference}</span>

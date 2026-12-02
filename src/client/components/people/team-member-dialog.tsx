@@ -165,7 +165,7 @@ export function TeamMemberDialog({
               onChange={(e) => setEmail(e.target.value)}
               aria-describedby={`${uid}-email-hint`}
             />
-            <p id={`${uid}-email-hint`} className="text-[12px] text-muted-foreground">
+            <p id={`${uid}-email-hint`} className="text-xs text-muted-foreground">
               They sign up with this email to get access.
             </p>
           </div>
@@ -190,7 +190,7 @@ export function TeamMemberDialog({
 
         <fieldset>
           <legend className="text-sm font-medium text-foreground">Trades / services</legend>
-          <p className="mb-2 text-[12px] text-muted-foreground">
+          <p className="text-xs mb-2 text-muted-foreground">
             Jobs offered to the team only reach people whose trades match the request.
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -200,7 +200,7 @@ export function TeamMemberDialog({
                 <label
                   key={c}
                   className={cn(
-                    "inline-flex min-h-9 cursor-pointer items-center rounded-sm border px-2.5 text-[13px] transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40",
+                    "text-sm inline-flex min-h-9 cursor-pointer items-center rounded-sm border px-2.5 transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40",
                     on
                       ? "border-primary bg-brand-tint/40 font-medium text-foreground"
                       : "border-border bg-card text-muted-foreground hover:bg-muted/50",
@@ -224,7 +224,7 @@ export function TeamMemberDialog({
             />
             <span>
               Active
-              <span className="block text-[12px] text-muted-foreground">
+              <span className="text-xs block text-muted-foreground">
                 Turn off when they no longer take new work. Their past jobs stay.
               </span>
             </span>
@@ -241,7 +241,7 @@ export function TeamMemberDialog({
         </div>
 
         {error ? (
-          <p role="alert" className="flex items-start gap-1.5 rounded-sm bg-destructive-tint px-3 py-2 text-[13px] text-destructive">
+          <p role="alert" className="text-sm flex items-start gap-1.5 rounded-sm bg-destructive-tint px-3 py-2 text-destructive">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {error}
           </p>

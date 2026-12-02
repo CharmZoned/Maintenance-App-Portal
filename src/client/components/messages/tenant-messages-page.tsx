@@ -48,7 +48,7 @@ export function TenantMessagesPage({
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         The right people, in one place
       </p>
-      <h2 className="text-[2.125rem] font-semibold leading-[2.625rem] tracking-[-0.01em] text-foreground">
+      <h2 className="lg-title text-foreground">
         Messages
       </h2>
       <p className="text-sm text-muted-foreground md:hidden">Your home. Your conversations.</p>
@@ -67,7 +67,7 @@ export function TenantMessagesPage({
       >
         ← Back to inbox
       </button>
-      <h2 className="text-2xl font-semibold leading-8 text-foreground">Messages</h2>
+      <h2 className="lg-section text-foreground">Messages</h2>
     </header>
   );
 
@@ -77,7 +77,7 @@ export function TenantMessagesPage({
       className="overflow-hidden rounded-lg border border-border bg-card"
     >
       <div className="flex items-center justify-between gap-3 px-5 py-5">
-        <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">Inbox</h3>
+        <h3 className="lg-section text-foreground">Inbox</h3>
         <p className="text-xs text-brand-text" aria-hidden={unread > 0 ? undefined : true}>
           {unread > 0 ? `${unread} unread` : "All caught up"}
         </p>
@@ -121,7 +121,7 @@ export function TenantMessagesPage({
                   </div>
                   <p
                     className={cn(
-                      "mt-1 truncate text-[13px]",
+                      "text-sm mt-1 truncate",
                       c.empty ? "italic text-muted-foreground/80" : "text-muted-foreground",
                     )}
                   >
@@ -200,7 +200,7 @@ export function TenantMessagesPage({
     <section aria-label={`Conversation ${selected.title}`} className={conversationPaneClass}>
       <div className="shrink-0 space-y-3 border-b border-border px-5 py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <h3 className="text-lg font-semibold leading-[1.625rem] text-foreground">{selected.title}</h3>
+          <h3 className="lg-section text-foreground">{selected.title}</h3>
           {selectedRequestId != null ? (
             <Button
               type="button"

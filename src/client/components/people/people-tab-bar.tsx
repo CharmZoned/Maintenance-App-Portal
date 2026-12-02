@@ -95,7 +95,7 @@ export function PeopleTabBar({
                   <span
                     aria-label={`${approvalsCount} waiting`}
                     className={cn(
-                      "rounded-xs px-1.5 py-px text-[11px] font-medium",
+                      "lg-micro rounded-xs px-1.5 py-px",
                       isActive ? "bg-brand-tint text-brand-text" : "bg-muted text-muted-foreground",
                     )}
                   >

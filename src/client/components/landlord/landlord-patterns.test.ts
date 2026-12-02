@@ -85,8 +85,9 @@ describe("landlord pattern components", () => {
     expect(intro).toContain("Documents");
     expect(intro).toContain("Keep every lease, notice and shared document in one place.");
     expect(intro).toContain("<h1");
-    expect(intro).toContain("lg-heading");
-    expect(intro).toContain("md:lg-display");
+    // One page-title level on every screen and breakpoint (type scale in styles.css).
+    expect(intro).toContain('<h1 class="lg-title');
+    expect(intro).not.toMatch(/md:lg-|lg-display|lg-heading/);
     expect(intro).not.toContain("md:text-[2.125rem]");
 
     expect(renderToStaticMarkup(createElement(LandlordPropertyHeading, { name: "Maple Court" }))).toContain(

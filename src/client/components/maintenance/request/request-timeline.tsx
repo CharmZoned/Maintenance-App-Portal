@@ -69,7 +69,7 @@ export function RequestTimeline({
       className="flex flex-col gap-4 rounded-md border border-border bg-card p-4 md:p-5"
       aria-labelledby="request-timeline-heading"
     >
-      <h2 id="request-timeline-heading" className="text-[17px] font-semibold leading-[22px] text-foreground">
+      <h2 id="request-timeline-heading" className="lg-section text-foreground">
         Timeline
       </h2>
       {entries.length === 0 ? (
@@ -118,7 +118,7 @@ function roleTagFor(entry: TimelineEntry): string | null {
 function Avatar({ initials }: { initials: string }) {
   return (
     <span
-      className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-[11px] font-medium leading-none text-foreground"
+      className="lg-micro flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-foreground"
       aria-hidden
     >
       {initials}
@@ -199,7 +199,7 @@ function MessageRow({ entry, when }: { entry: TimelineEntry; when: string }) {
     </p>
   );
   const text = (
-    <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px] text-foreground">{entry.text}</p>
+    <p className="text-sm whitespace-pre-wrap break-words leading-[22px] text-foreground">{entry.text}</p>
   );
   return (
     <li className="flex gap-3">

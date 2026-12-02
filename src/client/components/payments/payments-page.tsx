@@ -73,7 +73,7 @@ export function PaymentsPage({
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-[2.125rem] font-semibold leading-[2.625rem] tracking-[-0.02em] text-foreground">
+            <h2 className="lg-title text-foreground">
               {title}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">{meta}</p>

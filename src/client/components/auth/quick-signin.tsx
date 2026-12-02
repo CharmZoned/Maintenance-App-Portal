@@ -109,7 +109,7 @@ export function QuickSignIn({
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400/50",
               )}
             >
-              <span className="block text-[13px] font-semibold text-pink-950">
+              <span className="text-sm block font-semibold text-pink-950">
                 {busy ? "Signing in…" : account.roleLabel}
               </span>
               <span className="block text-xs text-pink-900/75">

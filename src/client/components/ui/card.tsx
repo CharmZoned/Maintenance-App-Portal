@@ -23,7 +23,7 @@ CardHeader.displayName = "CardHeader";
 /** Sentence case, 17px semibold — never an uppercase tracked label. */
 const CardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("text-[1.0625rem] font-semibold leading-tight", className)} {...props} />
+    <div ref={ref} className={cn("lg-section", className)} {...props} />
   ),
 );
 CardTitle.displayName = "CardTitle";

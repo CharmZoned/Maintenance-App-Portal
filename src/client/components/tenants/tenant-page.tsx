@@ -57,7 +57,7 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
         <button
           type="button"
           onClick={() => navigate("/tenants")}
-          className="inline-flex items-center gap-1.5 text-[1.375rem] font-semibold leading-tight tracking-[-0.01em] transition-colors duration-150 hover:text-muted-foreground"
+          className="lg-title inline-flex items-center gap-1.5 transition-colors duration-150 hover:text-muted-foreground"
         >
           <ArrowLeft className="size-4 text-muted-foreground" aria-hidden />
           Tenants
@@ -71,7 +71,7 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
               <User className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-[1.375rem] font-semibold leading-tight tracking-[-0.01em]">{tenant.first_name} {tenant.last_name}</h1>
+              <h1 className="lg-title">{tenant.first_name} {tenant.last_name}</h1>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 {tenant.email && <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {tenant.email}</span>}
                 {tenant.phone && <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3" /> {tenant.phone}</span>}
@@ -85,7 +85,7 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
 
         {activeLease && (
           <Card className="p-5">
-            <div className="text-[1.0625rem] font-semibold leading-tight">Active lease</div>
+            <div className="lg-section">Active lease</div>
             <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-4">
               <Field label="Property">{activeLease.property_name ?? "—"}</Field>
               <Field label="Unit">{activeLease.unit_name ?? "—"}</Field>
@@ -98,7 +98,7 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
         )}
 
         <Card className="p-5">
-          <h2 className="mb-3 text-[1.0625rem] font-semibold leading-tight">About</h2>
+          <h2 className="lg-section mb-3">About</h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <Field label="Date of birth">{tenant.date_of_birth ? formatDate(tenant.date_of_birth) : "—"}</Field>
             <Field label="Emergency contact">{tenant.emergency_contact || "—"}</Field>
@@ -109,14 +109,14 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
           </div>
           {tenant.notes && (
             <>
-              <div className="mt-4 text-[0.9375rem] font-semibold leading-tight">Notes</div>
+              <div className="lg-subsection mt-4">Notes</div>
               <p className="mt-1 whitespace-pre-wrap text-sm">{tenant.notes}</p>
             </>
           )}
         </Card>
 
         <Card className="p-5">
-          <h2 className="mb-3 text-[1.0625rem] font-semibold leading-tight">Lease history</h2>
+          <h2 className="lg-section mb-3">Lease history</h2>
           {leases.length === 0 ? (
             <p className="text-sm text-muted-foreground">No leases yet.</p>
           ) : (

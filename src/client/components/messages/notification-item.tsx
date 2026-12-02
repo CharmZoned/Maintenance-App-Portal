@@ -42,7 +42,7 @@ export function NotificationItem({
           {item.sentence}
         </p>
         {item.detail ? (
-          <p className={cn("line-clamp-2 text-[13px] text-muted-foreground", landlord ? "leading-normal" : "mt-0.5")}>
+          <p className={cn("text-xs line-clamp-2 text-muted-foreground", landlord ? "leading-normal" : "mt-0.5")}>
             {item.detail}
           </p>
         ) : null}

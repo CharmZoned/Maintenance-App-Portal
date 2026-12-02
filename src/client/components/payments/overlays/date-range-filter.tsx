@@ -70,7 +70,7 @@ export function DateRangeFilterDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[390px] gap-5 sm:max-w-[420px]">
         <DialogHeader className="space-y-1 text-left">
-          <DialogTitle className="text-xl font-semibold">Filter by date</DialogTitle>
+          <DialogTitle className="lg-section">Filter by date</DialogTitle>
           <DialogDescription className="text-xs font-medium uppercase tracking-wide text-warning">
             Test preview · Quick ranges are selectable.
           </DialogDescription>

@@ -116,7 +116,7 @@ function Figure({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="min-w-0">
       <dt className="stat-label">{label}</dt>
-      <dd className="mt-1 text-base font-semibold tabular-nums text-foreground">{value}</dd>
+      <dd className="lg-subsection mt-1 tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }

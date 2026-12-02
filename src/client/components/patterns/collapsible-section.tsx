@@ -56,7 +56,7 @@ export function CollapsibleSection({ sectionId, title, count, summary, status, a
   const change = onOpenChange ?? saved.setOpen;
   const heading = <>
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-      <span className="text-base font-semibold">{title}</span>
+      <span className="lg-section">{title}</span>
       {count !== undefined ? <span className="text-sm tabular-nums text-muted-foreground">{count}</span> : null}
       {status}
     </span>
