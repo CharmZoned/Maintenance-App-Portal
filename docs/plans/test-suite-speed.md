@@ -1,46 +1,57 @@
 # Test suite speed plan
 
 **Decision record:** [ADR-0011](../adr/0011-test-suite-speed.md) (Proposed)
-**Base:** `staging` at `39adde1`, measured 2026-12-02 on a 4-core machine
+**Base:** `staging` at `3fe8799`, measured 2026-12-02 on a 4-core machine
 **Status:** not started — waiting on the ADR
 
 ## Goal
 
-Same tests, less waiting. No test is removed, skipped or weakened.
+Same tests, less waiting. No test is removed, skipped or weakened, and every file that
+`pnpm test` runs today still runs.
 
 | | Today | After step 1 | After step 2 (deferred) |
 |---|---|---|---|
-| `pnpm test` | 64 s | about 26 s | about 19 s |
-| `pnpm test:smoke` | 88 s | about 53 s | — |
-| CI run, start to finish | about 2 min | a little over 1 min (estimate) | — |
+| `pnpm test` | 91 s | about 36 s | about 29 s |
+| `pnpm test:smoke` | 86 s | about 54 s | — |
+| CI run, start to finish | a little over 2 min | about a minute and a half (estimate) | — |
 
 The first two rows were measured with prototypes kept outside the repository. The CI row
-is an estimate until step 1 runs there.
+is an estimate until step 1 runs there. All figures are for `3fe8799`; they move as tests
+are added, which is why the acceptance checks below compare before and after instead of
+naming a number.
 
 ## What the measurements showed
 
-`pnpm test` spends its 64 s in three roughly equal parts:
+`pnpm test` runs 104 files: 1,623 passed, 8 skipped, 10 todo. Its 91 s splits three ways:
 
-1. **About 22 s hashing passwords.** The emulator's `hashPassword` and `checkPassword`
-   (`tests/emulator/auth.ts`) call `scryptSync` at its default cost: 27 ms a call, 813
-   calls a run. At a low cost the same calls total 1.3 s.
-2. **About 22 s starting 93 test files one after another.** `fileParallelism: false` in
-   `vitest.config.ts` applies to every file, but only 24 files use the emulator. The other
-   69 files (848 tests) finish in 11 s when run in parallel.
-3. **About 20 s of real work.** Queries, plus about two dozen database resets at about
-   0.26 s each.
+1. **About 29 s hashing passwords.** The emulator's `hashPassword` and `checkPassword`
+   (`tests/emulator/auth.ts`) call `scryptSync` at its default cost: 27 ms a call, 1,073
+   calls a run. At a low cost the same calls total 1.7 s.
+2. **About 27 s starting 104 test files one after another.** `fileParallelism: false` in
+   `vitest.config.ts` applies to every file, but only 29 files use the shared emulator.
+   The other 75 files (981 tests) finish in 15 s when run in parallel.
+3. **About 35 s of real work.** Queries, and a database reset at the top of most files.
 
 Other figures:
 
 | Measurement | Result |
 |---|---|
-| Emulator start (91 migrations into PGlite) | 1.5 s |
-| Database tests, one worker, default hashing | 41 s |
-| Database tests, one worker, cheap hashing | 21 s |
-| Database tests, cheap hashing, an emulator per worker, 2 / 4 workers | 13 s / 11 s |
-| Memory per emulator process | about 500 MB |
-| Smoke suite on 4 workers, by file / fully parallel | 53 s / 43 s |
-| `pnpm test:browser` with cheap hashing | 122 s (125 s without) |
+| Emulator start (106 migrations into PGlite) | 1.8 s |
+| One database reset with the standard world | about 0.35 s |
+| Shared-emulator group alone, one worker, default hashing | 48 s |
+| Shared-emulator group alone, one worker, cheap hashing | 21 s |
+| Parallel group alone | 15 s |
+| Both groups in one vitest command (step 1) | 35–37 s over five runs |
+| Both groups as two vitest commands started together | 26 s |
+| Shared-emulator group alone, an emulator per worker, 2 / 4 workers | 16 s / 13 s |
+| Both groups in one command, four emulators (step 2) | 29 s over three runs |
+| Memory per emulator process | about 460 MB |
+| Smoke suite on 4 workers, parallel by file | 53–55 s over two runs |
+| `pnpm test:browser` | 126 s |
+
+In one command the two groups slow each other down on four cores: 21 s and 15 s apart,
+36 s together. Started as two commands they take 26 s. The plan keeps one command because
+the dashboard reads one results file; the gap is recorded here in case it matters later.
 
 ## Step 1 — remove the waste
 
@@ -56,42 +67,78 @@ One pull request into `staging`. Test tooling only; no application code.
 
 ### 1.2 Two test groups in one command
 
-- Turn `vitest.config.ts` into two projects, still run by `pnpm test`:
-  - **`unit`** — `tests/unit/**` and `src/**`, no emulator, files in parallel.
-  - **`db`** — `tests/requirements/**`, `tests/workflows/**`, and the emulator-backed
-    tests now in `tests/unit/`; emulator started once; one file at a time.
-- Three files in `tests/unit/` use the emulator: `demo-files-emulator.test.ts`,
+Turn `vitest.config.ts` into two projects, still run by `pnpm test`.
+
+**Start from the include list in `vitest.config.ts` on the commit the work is based on,
+and place every entry in one of the two groups.** Do not retype the list from this
+document. On `3fe8799` that list is `tests/{unit,requirements,workflows,harness,catalogue,migrations,concurrency}/**`
+and `src/**`, and it sorts like this:
+
+| Group | Runs | Contains on `3fe8799` |
+|---|---|---|
+| **`db`** — uses the shared emulator | one file at a time | `tests/requirements/**`, `tests/workflows/**`, `tests/harness/**`, `tests/catalogue/**`, `tests/concurrency/**`, and the three emulator-backed files in `tests/unit/` |
+| **`unit`** — everything else | files in parallel | the rest of `tests/unit/**`, `src/**`, `tests/migrations/**` |
+
+Notes on the placement:
+
+- `tests/migrations/**` builds its own in-process database (`EmulatorDb.createUpTo`). So
+  do `tests/unit/staging-reset-storage.test.ts` and
+  `tests/unit/staging-rebuild-guard.test.ts`. None of them share state, so they run in the
+  parallel group. The prototype ran them there and all passed.
+- `tests/concurrency/**` talks to a real Postgres through `DATABASE_URL` and is skipped
+  without it. It goes in the serial group because that database is shared too.
+- Three files in `tests/unit/` use the shared emulator: `demo-files-emulator.test.ts`,
   `request-page-data.test.ts`, and one `describe` block in `admin-dashboard.test.ts`
   (“loading from the portal database”). Rename the first two to `*.db.test.ts` and move
   that one block into `admin-dashboard.db.test.ts`. The `db` project then includes
   `tests/unit/**/*.db.test.ts` and the `unit` project excludes it.
 - Give the `unit` project a Supabase URL that cannot answer (for example
   `http://127.0.0.1:9`). A test filed in the wrong group then fails immediately instead of
-  passing by accident.
-- **Known trap:** in vitest 3.2.4, `fileParallelism: false` on one project is not honoured
-  when another project runs in parallel. The database files then collide on the shared
-  database (76 and 101 failures in two prototype runs). Pin the `db` project to one worker with
-  `poolOptions: { forks: { singleFork: true } }`. That configuration passed all 1,390
-  tests three runs in a row at about 26 s.
-- The dashboard runner (`tests/dashboard/run.ts`) needs no change. It runs one vitest
-  command and reads one JSON file; the prototype's JSON still listed all 93 files and
-  1,400 tests. Its tag filter (`-t`) works across both projects.
+  passing by accident. This does not catch a test that builds its own database, which is
+  why those are placed by hand above.
+
+Two things the prototype found:
+
+- **`fileParallelism: false` on one project is not honoured** in vitest 3.2.4 when another
+  project runs in parallel. The serial files then collide on the shared emulator (76 and
+  101 failures in two runs). Pin the `db` project to one worker with
+  `poolOptions: { forks: { singleFork: true } }`.
+- **Path filters still work across projects.** `vitest run tests/catalogue`,
+  `tests/migrations` and `tests/concurrency` found 16, 21 and 8 tests, the same as today.
+  So `pnpm test:catalogue`, `pnpm test:migrations`, `pnpm test:concurrency` and the
+  `concurrency (postgres 17)` CI job need no change. Confirm this again on the real
+  change: that CI job fails if it finds no files.
+
+The dashboard runner (`tests/dashboard/run.ts`) needs no change. It runs one vitest
+command and reads one JSON file; the prototype's JSON listed all 104 files and the same
+totals. Its tag filter (`-t`) works across both projects.
 
 ### 1.3 Smoke suite on several workers
 
 - In `playwright.smoke.config.ts`, use several workers when running against the local
   emulator. Keep `workers: 1` when `SMOKE_BASE_URL` is set, so the deployed staging site
   is still visited by one browser at a time.
-- Start with parallel files (53 s). Fully parallel is faster (43 s) but puts more load on
-  the three-second landing check in `tests/smoke/role-landing.spec.ts`.
+- Run files in parallel, not individual tests. Fully parallel was faster in one earlier
+  run but puts more load on the three-second landing check in
+  `tests/smoke/role-landing.spec.ts`.
 - If that check fails from contention in CI, give it its own Playwright project that runs
   alone before the rest. Do not raise its three-second budget to make it pass.
 
-### 1.4 Keep the Chromium download between CI runs
+### 1.4 Keep the Chromium download between CI runs (only if it pays)
 
-- In the `browser smoke (emulator)` job of `.github/workflows/ci.yml`, cache Playwright's
-  browser folder, keyed on the Playwright version in `pnpm-lock.yaml`. Install only on a
-  cache miss. The install step takes 16–22 s today.
+The `Install Chromium` step in the `browser smoke (emulator)` job takes 21–30 s. It does
+two things: downloads the browser, and installs the system libraries the browser needs
+(`--with-deps`). Only the download can be cached. The libraries are not kept on a
+GitHub-hosted runner and must be installed on every run.
+
+- Cache Playwright's browser folder (`~/.cache/ms-playwright`), keyed on the Playwright
+  version in `pnpm-lock.yaml`.
+- On a cache miss, run `pnpm exec playwright install --with-deps chromium` as today.
+- On a cache hit, run `pnpm exec playwright install-deps chromium`. Never skip the
+  system libraries: a warm cache without them fails to launch the browser.
+- How much of the 21–30 s is download and how much is system libraries has not been
+  measured. Measure it on the pull request. If the step saves less than about 5 s, leave
+  the workflow as it is and drop this item.
 - Pin the cache action by commit SHA, like the other actions in the workflow.
 - Do not rename jobs or add path filters: the job names are required checks
   ([`docs/ops/ci-required-checks.md`](../ops/ci-required-checks.md)).
@@ -103,15 +150,22 @@ One pull request into `staging`. Test tooling only; no application code.
 
 ### Acceptance for step 1
 
-- `pnpm test` reports the same counts as before the change (1,390 passed, 10 todo at the
-  time of writing) and finishes in under 35 s on a 4-core machine.
+Before changing anything, run `pnpm test` on the starting commit and record the totals
+(files, passed, skipped, todo) and the time. Then:
+
+- `pnpm test` reports the same totals as that record. On `3fe8799` they are 104 files,
+  1,623 passed, 8 skipped, 10 todo; use the starting commit's own numbers, not these.
+- `pnpm test` takes at most half the recorded time on the same machine.
 - `pnpm test --project unit` passes with no emulator running.
+- `pnpm test:catalogue`, `pnpm test:migrations` and `pnpm test:concurrency` each report
+  the same test counts as on the starting commit.
+- The `concurrency (postgres 17)` CI job passes on the pull request.
 - `pnpm test:smoke` passes three times in a row locally and on the pull request.
 - `pnpm test:all` and `pnpm test:ui` still produce the dashboard and `report.html`.
 - `pnpm typecheck:tests` passes.
 - CI job names are unchanged and all required checks report.
 - The pull request states before and after timings for `pnpm test`, `pnpm test:smoke`,
-  and the two CI jobs.
+  and each CI job.
 
 ## What to run, and when
 
@@ -120,36 +174,45 @@ A habit for people and agents, not a CI rule. CI always runs everything.
 | When | Run | Takes |
 |---|---|---|
 | While editing | The test file you are working on: `pnpm exec vitest run <path>` | seconds |
-| After a change with no database or schema work | `pnpm test --project unit` | about 10 s |
-| After a migration or a change to `src/client/lib/data.ts` | `pnpm test` | about 26 s |
+| After a change with no database or schema work | `pnpm test --project unit` | about 15 s |
+| After a migration or a change to `src/client/lib/data.ts` | `pnpm test` | about 36 s |
 | One requirement or workflow | `pnpm exec tsx tests/dashboard/run.ts data R4` | seconds |
-| Before pushing | `pnpm test` | about 26 s |
+| Before pushing | `pnpm test` | about 36 s |
 | After changing screens or sign-in | `pnpm test:smoke`; `pnpm test:browser` for full flows | about 1 min; about 2 min |
 
 Times are for after step 1. `--project unit` exists only after step 1.2.
 
-## Step 2 — a database per worker (deferred)
+## Step 2 — an emulator per worker (deferred)
 
 Start this when the `db` group alone takes more than 40 s, or `pnpm test` is back over
-45 s. Today it would save about 7 s.
+60 s. Today it would save about 7 s.
 
-- Global setup starts one emulator process per worker on consecutive ports
-  (`tests/emulator/cli.ts --port N`), and waits for each `/__emulator/health`.
+- Global setup starts one emulator process per worker (`tests/emulator/cli.ts --port N`)
+  and waits for each `/__emulator/health`.
 - A setup file maps `VITEST_POOL_ID` to that worker's port before `tests/support/ports.ts`
   and `src/client/lib/supabase.ts` are imported.
-- Remove the single-worker pin from the `db` project.
+- Remove the single-worker pin from the `db` project. Keep `tests/concurrency/**` serial;
+  it shares one real Postgres.
 - Size the worker count from the machine's cores, and budget about 500 MB per emulator.
-- The prototype of exactly this passed all database tests on 2, 3 and 4 workers.
+- **Start as many emulators as the pool has workers.** A per-project worker limit was not
+  honoured in the prototype: with two emulators and four workers, two workers shared an
+  emulator and 39 tests failed. With one emulator per worker all tests passed.
+- **Do not use a fixed block of ports.** The emulator ports (54330–54333 today) sit inside
+  the range Linux hands out for outgoing connections (32768–60999). During prototyping a
+  fourth emulator on 54344 failed to start with “address already in use”. Ask the system
+  for a free port, or use a block below 32768.
 - Once it exists, the same pattern can make `pnpm test:browser` parallel. Nothing cheaper
   speeds that suite up.
 
 ## Step 3 — keep it fast
 
 - Record the timings from step 1 in `tests/README.md` with the date and core count.
-- When `pnpm test` passes 45 s again, find the cause before adding workers. The split in
+- When `pnpm test` passes 60 s again, find the cause before adding workers. The split in
   “What the measurements showed” is the checklist: hashing, start-up, real work.
-- New tests that use `tests/support/harness.ts` go in `tests/requirements/`,
-  `tests/workflows/`, or a `*.db.test.ts` file. Everything else stays database-free.
+- New tests that use `tests/support/harness.ts` go in a folder the `db` group includes, or
+  in a `*.db.test.ts` file. Everything else stays off the shared emulator.
+- A new test folder is added to one of the two groups in the same pull request that adds
+  it to the include list.
 
 ## Not doing
 
@@ -164,8 +227,11 @@ Start this when the `db` group alone takes more than 40 s, or `pnpm test` is bac
 
 | Risk | Handling |
 |---|---|
-| A database test lands in the parallel group | The unreachable URL makes it fail on first run |
+| A test folder is left out of both groups, so its tests silently stop running | Groups are built from the live include list; acceptance compares file and test totals before and after |
+| A shared-emulator test lands in the parallel group | The unreachable URL makes it fail on first run |
+| A path-filtered script or the concurrency CI job finds no files | Checked in acceptance; that CI job fails on an empty run |
 | The three-second landing check fails under load | Run it alone first (1.3); do not relax the budget |
 | CI runners have fewer cores than the machine these numbers came from | Hashing savings do not depend on cores; parallel savings shrink. Re-measure on the pull request |
-| A vitest upgrade changes how projects and pools interact | The acceptance check on test counts catches a silent drop; the trap in 1.2 is written down |
+| A vitest upgrade changes how projects and pools interact | The totals check catches a silent drop; the two traps in 1.2 are written down |
+| An emulator port is already taken | Exists today with one port; step 2 multiplies it, so step 2 stops using fixed ports |
 | Someone copies the cheap hash into application code | Comment at the constant; the file lives under `tests/` |
