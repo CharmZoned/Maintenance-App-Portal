@@ -3,7 +3,10 @@
  * finance reports from `fin_report`.
  *
  *   A/R aging          open balances per landlord, 0 / 30 / 60 / 90+ days past due, as of a date
- *   Payouts due        closed jobs whose worker is still due, grouped by worker, with "Record payout"
+ *   Payouts due        closed jobs with a worker payment to record, grouped by worker, with "Record payout":
+ *                      the job's pay (assigned worker due), or what is still outstanding after
+ *                      an adjustment for any worker of the job, a former one too (a top-up
+ *                      owed to them, or a clawback owed back, shown negative)
  *   Job profitability  original vs final comp and price, markup, profit, margin, flag (filterable);
  *                      jobs with an unknown cost are left out by the server
  *   Cash-in            payments and refunds received, by method and reference
@@ -21,9 +24,11 @@ import {
   EXCEPTION_LABEL,
   METHOD_LABEL,
   money,
+  payoutKindFor,
   REPORT_KINDS,
   REPORT_LABEL,
   type ArAgingRow,
+  type PayoutItemKind,
   type CashInRow,
   type ExceptionRow,
   type PayoutDueRow,
@@ -253,6 +258,27 @@ export function groupPayoutsByWorker(rows: readonly PayoutDueRow[]) {
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const DUE_KIND_LABEL: Record<PayoutItemKind, string> = {
+  payout: "Job pay",
+  adjustment: "Top-up owed",
+  clawback: "Clawback (owed back)",
+};
+
+/**
+ * A Payouts due row as a payout dialog job. The row's amount is signed (a
+ * clawback is negative); the dialog takes the positive default the server
+ * records for no amount (the agreed pay, or the outstanding balance) and the
+ * direction from the worker's status.
+ */
+export function payoutJobFromRow(row: PayoutDueRow): PayoutJob {
+  return {
+    requestId: row.request_id,
+    label: `${row.request_number ? `#${row.request_number} ` : ""}${row.title}`,
+    defaultCents: row.amount_cents == null ? null : Math.abs(row.amount_cents),
+    kind: payoutKindFor(row.worker_payout_status) ?? "payout",
+  };
+}
+
 function PayoutsDueTable({ rows, onOpen, onPaid }: { rows: PayoutDueRow[]; onOpen: (id: number) => void; onPaid: () => void }) {
   const [paying, setPaying] = useState<{ staffId: number; name: string; jobs: PayoutJob[] } | null>(null);
   const groups = useMemo(() => groupPayoutsByWorker(rows), [rows]);
@@ -274,21 +300,18 @@ function PayoutsDueTable({ rows, onOpen, onPaid }: { rows: PayoutDueRow[]; onOpe
                   setPaying({
                     staffId: g.staffId,
                     name: g.name,
-                    jobs: g.rows.map((r) => ({
-                      requestId: r.request_id,
-                      label: `${r.request_number ? `#${r.request_number} ` : ""}${r.title}`,
-                      defaultCents: r.amount_cents,
-                    })),
+                    jobs: g.rows.map(payoutJobFromRow),
                   })
                 }
               >
                 Record payout
               </Button>
             </div>
-            <Table label={`Payouts due to ${g.name}`} head={["Job", "Closed", "Days", "Landlord", "Amount"]}>
+            <Table label={`Payouts due to ${g.name}`} head={["Job", "For", "Closed", "Days", "Landlord", "Amount"]}>
               {g.rows.map((r) => (
-                <tr key={r.request_id}>
+                <tr key={r.request_id} data-kind={payoutKindFor(r.worker_payout_status) ?? undefined}>
                   <RequestCell number={r.request_number} title={r.title} id={r.request_id} onOpen={onOpen} />
+                  <td className="px-3 py-2 text-right">{DUE_KIND_LABEL[payoutKindFor(r.worker_payout_status) ?? "payout"]}</td>
                   <td className={NUM}>{r.closed_at ? formatDate(r.closed_at) : "—"}</td>
                   <td className={NUM}>{r.days_since_close ?? "—"}</td>
                   <td className="px-3 py-2 text-right">

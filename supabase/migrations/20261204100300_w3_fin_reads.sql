@@ -13,7 +13,9 @@
 --                                (20261203120100_w2_r2_next_action_reads_money_text).
 --                                Diff: admin adds `finance` (the MaintenanceRequestFinancials
 --                                row — cached, else derived — plus invoice, invoices,
---                                transactions, payout_items, adjustments); the owning
+--                                transactions, payout_items, adjustments, worker_balances:
+--                                every worker of the job with their own payout status and
+--                                what is still outstanding, fin_worker_statuses); the owning
 --                                landlord adds `my_invoice` {invoice_number, total_cents,
 --                                paid_cents, balance_cents, status, due_date}; a worker adds
 --                                `my_payout` {amount_cents, status, paid_at}. The tenant
@@ -96,6 +98,20 @@ BEGIN
       SELECT jsonb_agg(to_jsonb(adj) ORDER BY adj.id DESC)
       FROM public."FinancialAdjustments" AS adj
       WHERE adj.request_id = p_request_id
+    ), '[]'::jsonb),
+    -- Every worker of the job (the assigned one first, then former workers with
+    -- a live payout item): own status and outstanding (> 0 owed to them, < 0
+    -- owed back), so the office can settle a former worker's balance too.
+    'worker_balances', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'staff_id', s.staff_id,
+               'staff_name', NULLIF(trim(concat_ws(' ', staff.first_name, staff.last_name)), ''),
+               'status', s.status,
+               'outstanding_cents', s.outstanding_cents,
+               'is_assigned', s.is_assigned
+             ) ORDER BY s.is_assigned DESC, s.staff_id)
+      FROM private.fin_worker_statuses(p_request_id) AS s
+      LEFT JOIN public."Staff" AS staff ON staff.id = s.staff_id
     ), '[]'::jsonb)
   );
 END;
@@ -380,26 +396,35 @@ BEGIN
     ) AS grouped;
 
   ELSIF v_kind = 'payouts_due' THEN
-    SELECT array_agg(row_json ORDER BY row_json ->> 'closed_at', (row_json ->> 'request_id')::bigint)
+    -- One row per (job, worker) with something to record (fin_worker_statuses):
+    -- due (the assigned worker; amount = the agreed pay), adjusted / clawback_pending
+    -- (any worker of the job, a former one too; amount = what is still
+    -- outstanding, signed: > 0 owed to the worker, < 0 owed back).
+    SELECT array_agg(row_json ORDER BY row_json ->> 'closed_at', (row_json ->> 'request_id')::bigint,
+                     (row_json ->> 'staff_id')::bigint)
     INTO v_out
     FROM (
       SELECT jsonb_build_object(
         'request_id', request.id,
         'request_number', request.request_number,
         'title', request.title,
-        'staff_id', request.assigned_staff_id,
+        'staff_id', s.staff_id,
         'staff_name', trim(concat_ws(' ', staff.first_name, staff.last_name)),
-        'amount_cents', (private.v2_approved_version(request.id)).worker_comp_cents,
+        'worker_payout_status', s.status,
+        'amount_cents', CASE WHEN s.status = 'due'
+                             THEN (private.v2_approved_version(request.id)).worker_comp_cents
+                             ELSE s.outstanding_cents END,
         'closed_at', request.admin_closed_at,
         'days_since_close', v_today - (request.admin_closed_at AT TIME ZONE 'UTC')::date,
         'landlord_billing_status', d.landlord_billing_status
       ) AS row_json
       FROM public."MaintenanceRequests" AS request
       CROSS JOIN LATERAL private.fin_derive(request.id) AS d
-      LEFT JOIN public."Staff" AS staff ON staff.id = request.assigned_staff_id
+      CROSS JOIN LATERAL private.fin_worker_statuses(request.id) AS s
+      LEFT JOIN public."Staff" AS staff ON staff.id = s.staff_id
       WHERE request.workflow_version = 2
         AND request.work_stage = 'closed'
-        AND d.worker_payout_status = 'due'
+        AND s.status IN ('due', 'adjusted', 'clawback_pending')
         AND (p_from IS NULL OR (request.admin_closed_at AT TIME ZONE 'UTC')::date >= p_from)
         AND (p_to IS NULL OR (request.admin_closed_at AT TIME ZONE 'UTC')::date <= p_to)
     ) AS rows_;
@@ -550,7 +575,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_report(text, date, date) IS
-  'W3 (contract §1.3): admin finance reports. ar_aging: open balance per landlord as of p_to of the invoices issued between p_from and p_to and still live at p_to (one voided later still counts), in 0/30/60/90+ day buckets past due. payouts_due: closed jobs whose worker payout is due (closed between p_from and p_to). job_profitability: original vs final comp and price, markup, profit, margin, flag and adjustments of closed jobs (closed between p_from and p_to), excluding cost_known = false. cash_in: payments and refunds received between p_from and p_to by method and reference. exceptions (current state): closed_uninvoiced, payout_pending (landlord paid > 7 days ago), negative_margin, ledger_drift.';
+  'W3 (contract §1.3): admin finance reports. ar_aging: open balance per landlord as of p_to of the invoices issued between p_from and p_to and still live at p_to (one voided later still counts), in 0/30/60/90+ day buckets past due. payouts_due: one row per closed job and worker with something to record (closed between p_from and p_to): due (the assigned worker, amount = the agreed pay), adjusted / clawback_pending (any worker of the job, a former one too, amount = what is still outstanding, < 0 owed back). job_profitability: original vs final comp and price, markup, profit, margin, flag and adjustments of closed jobs (closed between p_from and p_to), excluding cost_known = false. cash_in: payments and refunds received between p_from and p_to by method and reference. exceptions (current state): closed_uninvoiced, payout_pending (landlord paid > 7 days ago), negative_margin, ledger_drift.';
 
 -- ── get_request_workflow: role-shaped finance keys ─────────────────
 -- Re-created from 20261203120100 (latest); see the header for the diff.

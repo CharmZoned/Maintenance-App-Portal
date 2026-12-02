@@ -179,3 +179,14 @@ The Wave 3 migrations were edited in place (they had never been applied anywhere
   - `Settings.notifications_email_enabled` defaults to `'false'`. While it is off, no `NotificationDeliveries` rows are written.
   - The dispatcher's claim skips rows when email is off, when the recipient is gone, or when the recipient is no longer approved for the row's audience.
 - **Client**: with `FEATURES.maintenanceV2` off, the client makes no `fin_*` call. The Finance rail entry, the `/finance` route (not found) and the Settings "Maintenance pricing" tab are hidden, and the Billed figures use the legacy computation.
+
+## Amendment 2: worker payouts across workers (PR #135 review, round 2)
+
+Supersedes the "Payouts per (request, worker)" and "Settling adjustments" bullets of Amendment 1 where they differ. The migrations were again edited in place.
+
+- **Per-worker status** (§1.2): `private.fin_worker_statuses(request)` gives every worker of the job their own status: the assigned worker, and every worker with a live `payout` item (a worker paid before a reopen and reassignment). `paid` / `adjusted` / `clawback_pending` come from that worker's outstanding balance; `scheduled` from a pending payout; only the assigned worker is `due` (closed) or `not_due`.
+- **Request status** aggregates them, first match wins: `due`, `adjusted`, `clawback_pending`, `scheduled`, `not_due`, `paid`. `settlement_status` is `settled` only when every worker of the job is paid with nothing outstanding (and the landlord side is paid or written off, and the job is closed).
+- **Attribution**: `FinancialAdjustments` carries no staff id. A worker-side adjustment belongs to the worker whose live paid `payout` item is the most recent one recorded before it. Each adjustment counts for exactly one worker. An adjustment recorded before any live paid payout belongs to nobody, and the payout amount settles it.
+- **`fin_record_payout`**: the assigned worker as before. A former worker is accepted only while their own status is `adjusted` (an `adjustment` item) or `clawback_pending` (a `clawback` item). Otherwise the call is refused with 22023 `p_items`. Nobody ever gets a second live `payout` item. A NULL amount means that worker's default: the agreed pay for `due`, and |outstanding| for a settlement.
+- **`fin_report('payouts_due')`**: one row per closed job and worker whose own status is `due`, `adjusted` or `clawback_pending`. New key `worker_payout_status` (that worker's). `amount_cents` is the agreed pay for `due`, and the signed outstanding otherwise (< 0: owed back).
+- **Admin `finance` view**: new key `worker_balances` = [{staff_id, staff_name, status, outstanding_cents, is_assigned}], one entry per row of `fin_worker_statuses`. The request page offers one payout / top-up / clawback action per payable worker and defaults the amount to |outstanding| for a settlement.
