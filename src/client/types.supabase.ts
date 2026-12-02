@@ -35,6 +35,54 @@ export type MaintenancePriceVersionKind =
 export type MaintenancePriceVersionStatus = "draft" | "proposed" | "approved" | "superseded" | "rejected" | "legacy";
 export type MarkupFlag = "in_band" | "out_of_band" | "above_35" | "below_cost";
 
+/** W2 (docs/plans/maintenance-workflow-v2-rpc-contract.md §0.1): what every v2 mutation returns. */
+export type WorkflowEnvelope<R extends Record<string, unknown> = Record<string, Json>> = {
+  request_id: number;
+  row_version: number;
+  work_stage: MaintenanceWorkStage;
+  /** RPC-specific, shaped for the caller; {} when empty. */
+  result: R;
+};
+/** W2 mutations take these two last (contract §0). */
+export type WorkflowMutationTail = {
+  p_expected_version: number;
+  p_idempotency_key: string;
+};
+export type WorkflowViewerRole = "admin" | "worker" | "landlord" | "tenant";
+export type WorkflowWaitingOn = "office" | "worker" | "landlord" | "tenant";
+export type WorkflowAction =
+  | "triage"
+  | "answer_info"
+  | "price_and_offer"
+  | "respond_offer"
+  | "review_worker_response"
+  | "approve_price"
+  | "review_landlord_response"
+  | "schedule_visit"
+  | "start_work"
+  | "complete_work"
+  | "review_change_order"
+  | "resolve_hold"
+  | "resume_work"
+  | "ratify_emergency"
+  | "verify_completion"
+  | "confirm_fix";
+export type LandlordApprovalKind = "initial" | "change_order" | "emergency_ratification";
+/** get_request_workflow (contract §2): common keys; admin / worker / landlord add their own. v1 rows return only {request_id, workflow_version: 1}. */
+export type RequestWorkflowView = {
+  request_id: number;
+  workflow_version: 1 | 2;
+  work_stage?: MaintenanceWorkStage;
+  row_version?: number;
+  viewer_role?: WorkflowViewerRole;
+  my_action?: WorkflowAction | null;
+  waiting_on?: WorkflowWaitingOn | null;
+  hold_kind?: MaintenanceHoldKind | null;
+  is_emergency?: boolean;
+  visit?: { visit_no: number; window_start: string; window_end: string | null; status: string } | null;
+  [key: string]: Json | undefined;
+};
+
 export interface Database {
   public: {
     Tables: {
@@ -750,6 +798,8 @@ export interface Database {
           author_user_id: string | null;
           author_role: Database["public"]["Enums"]["app_role"];
           body: string;
+          /** W2: the request this message is about (NULL = general); only a party to the request may link it. */
+          maintenance_request_id: number | null;
         };
         Insert: {
           id?: number;
@@ -758,6 +808,7 @@ export interface Database {
           author_user_id?: string | null;
           author_role: Database["public"]["Enums"]["app_role"];
           body: string;
+          maintenance_request_id?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["OfficeMessages"]["Insert"]>;
         Relationships: [];
@@ -1089,6 +1140,204 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      // ── W2 workflow RPCs (contract §2, §3; EXECUTE for authenticated only) ──
+      get_request_workflow: {
+        Args: { p_request_id: number };
+        Returns: RequestWorkflowView;
+      };
+      list_my_offers: {
+        Args: Record<string, never>;
+        Returns: {
+          offer_id: number;
+          request_id: number;
+          request_number: string;
+          title: string;
+          category: string;
+          area_label: string;
+          worker_amount_cents: number;
+          status: string;
+          expires_at: string | null;
+          priority: string;
+        }[];
+      };
+      list_my_pending_approvals: {
+        Args: Record<string, never>;
+        Returns: {
+          approval_id: number;
+          request_id: number;
+          request_number: string;
+          title: string;
+          property_name: string | null;
+          unit_name: string | null;
+          landlord_price_cents: number;
+          kind: LandlordApprovalKind;
+          expires_at: string | null;
+          previous_approved_cents: number | null;
+        }[];
+      };
+      admin_workflow_queue: {
+        Args: { p_filter?: "needs_office" | "waiting_worker" | "waiting_landlord" | "all_open" };
+        Returns: {
+          request_id: number;
+          request_number: string;
+          title: string;
+          work_stage: MaintenanceWorkStage;
+          my_action: WorkflowAction | null;
+          waiting_on: WorkflowWaitingOn | null;
+          priority: string;
+          is_emergency: boolean;
+          current_landlord_price_cents: number | null;
+          markup_flag: MarkupFlag | null;
+          updated_at: string;
+        }[];
+      };
+      mr_triage: {
+        Args: { p_request_id: number; p_priority: string | null; p_category: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_request_info: {
+        Args: { p_request_id: number; p_from: "tenant" | "worker" | "landlord"; p_question: string } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_provide_info: {
+        Args: { p_request_id: number; p_answer: string } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_create_offer: {
+        Args: {
+          p_request_id: number;
+          p_staff_id: number;
+          p_lines: Json;
+          p_markup_bps: number | null;
+          p_markup_flat_cents: number | null;
+          p_landlord_override_cents: number | null;
+          p_note: string | null;
+          p_scope_worker: string | null;
+          p_scope_landlord: string | null;
+          p_expires_at: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id: number; offer_id: number }>;
+      };
+      mr_worker_respond: {
+        Args: {
+          p_offer_id: number;
+          p_action: "accept" | "counter" | "decline" | "ask";
+          p_counter_cents: number | null;
+          p_reason: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ offer_id: number; status: string }>;
+      };
+      mr_admin_respond: {
+        Args: {
+          p_offer_id: number;
+          p_action: "accept_counter" | "counter" | "reject_counter";
+          p_comp_cents: number | null;
+          p_markup_bps: number | null;
+          p_markup_flat_cents: number | null;
+          p_override_cents: number | null;
+          p_reason: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id?: number }>;
+      };
+      mr_withdraw_offer: {
+        Args: { p_request_id: number; p_reason: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_landlord_decide: {
+        Args: {
+          p_approval_id: number;
+          p_decision: "approve" | "reject" | "ask" | "reconsider";
+          p_note: string | null;
+          p_target_cents: number | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ approval_id: number; status: string }>;
+      };
+      mr_record_verbal_approval: {
+        Args: { p_approval_id: number; p_note: string } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ approval_id: number; status: string }>;
+      };
+      mr_reassign: {
+        Args: { p_request_id: number; p_reason: string } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_declare_emergency: {
+        Args: {
+          p_request_id: number;
+          p_reason: string;
+          p_staff_id: number;
+          p_lines: Json;
+          p_until: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id: number; approval_id: number }>;
+      };
+      mr_ratify_emergency: {
+        Args: { p_approval_id: number; p_decision: "ratify" | "dispute"; p_note: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ approval_id: number; status: string }>;
+      };
+      mr_schedule_visit: {
+        Args: { p_request_id: number; p_window_start: string; p_window_end: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ visit_no: number }>;
+      };
+      mr_start_work: {
+        Args: { p_request_id: number } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_hold: {
+        Args: {
+          p_request_id: number;
+          p_hold_kind: "parts" | "access" | "other";
+          p_note: string | null;
+          p_follow_up: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_resume: {
+        Args: { p_request_id: number } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_propose_change_order: {
+        Args: {
+          p_request_id: number;
+          p_scope_change: string;
+          p_worker_delta_cents: number | null;
+          p_materials_delta_cents: number | null;
+          p_reason: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ change_order_id: number }>;
+      };
+      mr_decide_change_order: {
+        Args: {
+          p_change_order_id: number;
+          p_action: "accept" | "reject";
+          p_lines: Json | null;
+          p_markup_bps: number | null;
+          p_markup_flat_cents: number | null;
+          p_override_cents: number | null;
+          p_reason: string | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ change_order_id: number; version_id?: number; material?: boolean }>;
+      };
+      mr_mark_work_complete: {
+        Args: { p_request_id: number; p_notes: string; p_final_lines: Json | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_verify_and_close: {
+        Args: { p_request_id: number; p_note: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope;
+      };
+      mr_reopen: {
+        Args: { p_request_id: number; p_reason: string } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id: number }>;
+      };
+      mr_cancel: {
+        Args: {
+          p_request_id: number;
+          p_cancel_code: MaintenanceCancelCode;
+          p_note: string | null;
+          p_fee_cents: number | null;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ version_id?: number }>;
+      };
       offer_maintenance_request: {
         Args: {
           p_request_id: number;
