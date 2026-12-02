@@ -1,0 +1,4 @@
+{
+  "$comment": "Views in public that may run with the owner's rights (no security_invoker = true). Each needs a reason a reviewer agreed to. Prefer fixing the view.",
+  "views": {}
+}
