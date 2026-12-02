@@ -1,5 +1,5 @@
 import { compareCreatedDesc, formatActivityStamp, isOpenRequest } from "@/lib/request-status";
-import type { Property, WorkOrder } from "@/types";
+import type { WorkOrder } from "@/types";
 
 /** Path of the unit page (route contract §4: `/properties/:id/units/:unitId`). */
 export function unitPagePath(propertyId: number, unitId: number): string {
@@ -15,30 +15,6 @@ export function splitRequests<T extends Pick<WorkOrder, "status" | "created_at" 
     open: sorted.filter((o) => isOpenRequest(o)),
     past: sorted.filter((o) => !isOpenRequest(o)),
   };
-}
-
-/** Open request count per unit id. Common-area requests (no unit) are skipped. */
-export function openRequestCountByUnit(
-  orders: readonly Pick<WorkOrder, "status" | "unit_id">[],
-): Map<number, number> {
-  const counts = new Map<number, number>();
-  for (const o of orders) {
-    if (o.unit_id == null || !isOpenRequest(o)) continue;
-    counts.set(o.unit_id, (counts.get(o.unit_id) ?? 0) + 1);
-  }
-  return counts;
-}
-
-/** Open request count per property id. */
-export function openRequestCountByProperty(
-  orders: readonly Pick<WorkOrder, "status" | "property_id">[],
-): Map<number, number> {
-  const counts = new Map<number, number>();
-  for (const o of orders) {
-    if (o.property_id == null || !isOpenRequest(o)) continue;
-    counts.set(o.property_id, (counts.get(o.property_id) ?? 0) + 1);
-  }
-  return counts;
 }
 
 /** "No open requests" / "1 open request" / "2 open requests". */
@@ -75,18 +51,4 @@ export function requestRowContext(
     parts.push(`Reported ${inlineStamp(order.created_at)}`);
   }
   return parts.filter(Boolean).join(" · ");
-}
-
-/**
- * A landlord with exactly one property skips the list and lands on that
- * property (navigate with `replace`, so Back doesn't loop). Returns the path,
- * or null to show the list.
- */
-export function singlePropertyRedirect(opts: {
-  isLandlord: boolean;
-  loading: boolean;
-  properties: readonly Pick<Property, "id">[];
-}): string | null {
-  if (!opts.isLandlord || opts.loading || opts.properties.length !== 1) return null;
-  return `/properties/${opts.properties[0].id}`;
 }

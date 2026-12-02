@@ -188,12 +188,14 @@ AS $function$
   FROM public."MaintenanceRequests" AS request
   JOIN public."Landlords" AS landlord ON landlord.id = request.submitted_by_landlord_id
   WHERE request.id = ANY (COALESCE(p_request_ids, ARRAY[]::bigint[]))
+    -- One screen's worth of ids; a longer list returns nothing.
+    AND COALESCE(cardinality(p_request_ids), 0) <= 500
     AND (SELECT private.current_role()) IS NOT NULL
     AND private.can_select_maintenance_request(request.id)
 $function$;
 
 COMMENT ON FUNCTION public.list_request_reporter_names(bigint[]) IS
-  'Display name of the landlord who filed each given request, for requests the caller can see. Name only; never email, phone or notes.';
+  'Display name of the landlord who filed each given request (at most 500 ids per call), for requests the caller can see. Name only; never email, phone or notes.';
 
 REVOKE ALL ON FUNCTION public.list_request_reporter_names(bigint[]) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.list_request_reporter_names(bigint[]) TO authenticated, service_role;

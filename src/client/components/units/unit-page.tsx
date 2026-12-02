@@ -86,23 +86,24 @@ export function UnitPage({
       try {
         if (!opts?.quiet) setLoading(true);
         setLoadFailed(false);
-        const [p, units, wos] = await Promise.all([
+        // Requests and documents are read for this unit only, so a busy
+        // property can't push them past a row cap.
+        const docsRead = listPropertyDocuments({ property_id: propertyId, unit_id: unitId }).then(
+          (list) => ({ ok: true as const, list }),
+          () => ({ ok: false as const, list: [] as PropertyDocument[] }),
+        );
+        const [p, units, wos, docResult] = await Promise.all([
           getProperty(propertyId),
           listUnits(propertyId),
-          listWorkOrders({ property_id: propertyId }),
+          listWorkOrders({ property_id: propertyId, unit_id: unitId, skip_staff_notes: true }),
+          docsRead,
         ]);
         const u = units.find((row) => row.id === unitId && row.property_id === propertyId) ?? null;
         setProperty(p);
         setUnit(u);
         setOrders(wos.filter((w) => w.unit_id === unitId));
-        try {
-          setDocsFailed(false);
-          const list = await listPropertyDocuments({ property_id: propertyId });
-          setDocs(list.filter((d) => d.unit_id === unitId));
-        } catch {
-          setDocsFailed(true);
-          setDocs([]);
-        }
+        setDocsFailed(!docResult.ok);
+        setDocs(docResult.list.filter((d) => d.unit_id === unitId));
       } catch (err) {
         setLoadFailed(true);
         setError((err as Error).message);
@@ -260,6 +261,8 @@ export function UnitPage({
               </span>
               <p className="min-w-0 truncate text-sm font-medium">{tenantName}</p>
             </>
+          ) : unit.status === "occupied" ? (
+            <p className="text-sm text-muted-foreground">Occupied. The current tenant isn’t shown here.</p>
           ) : (
             <p className="text-sm text-muted-foreground">No current tenant. This unit is vacant.</p>
           )}

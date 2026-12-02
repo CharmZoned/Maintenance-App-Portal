@@ -296,11 +296,16 @@ export function PeoplePage({
               onAdd={canMutatePortfolio ? openNewLandlord : undefined}
               onEdit={
                 canMutatePortfolio
-                  ? (id) => {
-                      const l = landlordList.data.find((x) => x.id === id);
-                      if (!l) return;
-                      setEditingLandlord(l);
-                      setLandlordDialog(true);
+                  ? async (id) => {
+                      // The People list may still be loading or have failed:
+                      // fetch the one landlord rather than ignore the click.
+                      try {
+                        const l = landlordList.data.find((x) => x.id === id) ?? (await data.getLandlord(id));
+                        setEditingLandlord(l);
+                        setLandlordDialog(true);
+                      } catch (err) {
+                        setError((err as Error).message);
+                      }
                     }
                   : undefined
               }

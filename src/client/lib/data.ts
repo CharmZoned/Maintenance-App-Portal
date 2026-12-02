@@ -118,7 +118,7 @@ const REST_PAGE_SIZE = 1000;
 /** Chunk size for PostgREST `.in()` filters (URL length / practical batching). */
 const IN_FILTER_CHUNK = 200;
 
-async function selectAllPages<T>(
+export async function selectAllPages<T>(
   fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
@@ -1510,6 +1510,8 @@ async function setRequestPrice(table: RequestPriceTable, requestId: number, amou
 export async function listWorkOrders(params?: {
   status?: string;
   property_id?: number;
+  /** One unit's requests (unit page). */
+  unit_id?: number;
   /** Home widgets: non-closed statuses only (accurate open counts without Closed rows). */
   open_only?: boolean;
   limit?: number;
@@ -1520,6 +1522,7 @@ export async function listWorkOrders(params?: {
 }): Promise<WorkOrder[]> {
   let q = supabase.from("MaintenanceRequests").select("*").order("created_at", { ascending: false });
   if (params?.property_id) q = q.eq("property_id", params.property_id);
+  if (params?.unit_id) q = q.eq("unit_id", params.unit_id);
   if (params?.status) q = q.eq("status", workOrderStatusToDb(params.status as WorkOrderStatus));
   else if (params?.open_only) q = q.in("status", [...WORK_ORDER_OPEN_STATUSES_DB]);
   if (params?.closed_since) q = q.gte("closed_at", params.closed_since);
@@ -3084,6 +3087,8 @@ function mapPropertyDocument(
 
 export async function listPropertyDocuments(params?: {
   property_id?: number;
+  /** One unit's documents (unit page). */
+  unit_id?: number;
   /** Cap rows (Home uses 3; default DOC_LIST_LIMIT). */
   limit?: number;
 }): Promise<PropertyDocument[]> {
@@ -3097,6 +3102,7 @@ export async function listPropertyDocuments(params?: {
     .order("created_at", { ascending: false })
     .limit(limit);
   if (params?.property_id != null) q = q.eq("property_id", params.property_id);
+  if (params?.unit_id != null) q = q.eq("unit_id", params.unit_id);
   const { data, error } = await q;
   if (error) throwSb(error);
   const rows = data ?? [];

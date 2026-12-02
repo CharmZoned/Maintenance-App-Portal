@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  openRequestCountByProperty,
-  openRequestCountByUnit,
   openRequestsLabel,
   requestRowContext,
-  singlePropertyRedirect,
   splitRequests,
   unitPagePath,
 } from "./property-requests";
@@ -26,37 +23,6 @@ describe("splitRequests", () => {
     const { open, past } = splitRequests(rows);
     expect(open.map((r) => r.id)).toEqual([3, 2]);
     expect(past.map((r) => r.id)).toEqual([4, 1]);
-  });
-});
-
-describe("open request counts", () => {
-  const rows = [
-    { status: "open" as const, unit_id: 1, property_id: 10 },
-    { status: "in_progress" as const, unit_id: 1, property_id: 10 },
-    { status: "closed" as const, unit_id: 1, property_id: 10 },
-    { status: "scheduled" as const, unit_id: 2, property_id: 10 },
-    { status: "open" as const, unit_id: null, property_id: 10 },
-    { status: "open" as const, unit_id: 5, property_id: 20 },
-  ];
-
-  it("counts open requests per unit and skips common areas", () => {
-    const byUnit = openRequestCountByUnit(rows);
-    expect(byUnit.get(1)).toBe(2);
-    expect(byUnit.get(2)).toBe(1);
-    expect(byUnit.get(5)).toBe(1);
-    expect(byUnit.size).toBe(3);
-  });
-
-  it("counts open requests per property, common areas included", () => {
-    const byProperty = openRequestCountByProperty(rows);
-    expect(byProperty.get(10)).toBe(4);
-    expect(byProperty.get(20)).toBe(1);
-  });
-
-  it("words the count plainly", () => {
-    expect(openRequestsLabel(0)).toBe("No open requests");
-    expect(openRequestsLabel(1)).toBe("1 open request");
-    expect(openRequestsLabel(2)).toBe("2 open requests");
   });
 });
 
@@ -83,22 +49,5 @@ describe("requestRowContext", () => {
     expect(
       requestRowContext({ ...base, status: "closed", completed_at: "2026-11-14" }, { showPlace: false }),
     ).toMatch(/^Fixed /);
-  });
-});
-
-describe("singlePropertyRedirect", () => {
-  it("sends a landlord with exactly one property straight to it", () => {
-    expect(singlePropertyRedirect({ isLandlord: true, loading: false, properties: [{ id: 7 }] })).toBe(
-      "/properties/7",
-    );
-  });
-
-  it("waits for loading, and leaves several properties and staff on the list", () => {
-    expect(singlePropertyRedirect({ isLandlord: true, loading: true, properties: [{ id: 7 }] })).toBeNull();
-    expect(
-      singlePropertyRedirect({ isLandlord: true, loading: false, properties: [{ id: 7 }, { id: 8 }] }),
-    ).toBeNull();
-    expect(singlePropertyRedirect({ isLandlord: true, loading: false, properties: [] })).toBeNull();
-    expect(singlePropertyRedirect({ isLandlord: false, loading: false, properties: [{ id: 7 }] })).toBeNull();
   });
 });

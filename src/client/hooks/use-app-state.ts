@@ -277,6 +277,7 @@ export function useAppState(
   const listWorkOrders = useCallback(async (params?: {
     status?: string;
     property_id?: number;
+    unit_id?: number;
     open_only?: boolean;
     limit?: number;
     skip_staff_notes?: boolean;

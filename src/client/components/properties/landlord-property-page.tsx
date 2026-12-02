@@ -39,6 +39,7 @@ import {
   type UnitCardModel,
 } from "@/lib/landlord-properties";
 import { officeMessageHref } from "@/lib/messages";
+import { unitPagePath } from "./property-requests";
 import { addMonths, cn, currentPeriod } from "@/lib/utils";
 import { LandlordShareDocumentDialog } from "@/components/documents/landlord-share-document-dialog";
 import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
@@ -315,7 +316,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
           }
           onRentRoll={() => navigate(rentRollHref({ propertyId: id, period: rentPeriod }))}
           onHistory={(tenantId) => navigate(rentHistoryHref(tenantId))}
-          onOpenUnit={(unitId) => navigate(`/properties/${id}/units/${unitId}`)}
+          onOpenUnit={(unitId) => navigate(unitPagePath(id, unitId))}
         />
       )}
     </PageShell>

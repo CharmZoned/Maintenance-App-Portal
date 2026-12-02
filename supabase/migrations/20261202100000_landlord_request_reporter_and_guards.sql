@@ -1,6 +1,7 @@
 -- Landlord wave A1 (delta on top of 20261130140000_landlord_create_maintenance_request
 -- and 20261201230500_rls_common_area_and_landlord_privacy):
---   * MaintenanceRequests.submitted_by_landlord_id + index + single-reporter CHECK.
+--   * MaintenanceRequests.submitted_by_landlord_id + index + single-reporter CHECK,
+--     backfilled for requests landlords filed under 20261130140000.
 --   * Require submitted_by_landlord_id = current_landlord_id() on landlord INSERT.
 --   * Block non-admin updates to submitted_by_landlord_id. property_id is already
 --     locked for non-admins by private.protect_maintenance_request() (20261201230500),
@@ -29,6 +30,56 @@ ALTER TABLE public."MaintenanceRequests"
   ADD CONSTRAINT requests_single_reporter CHECK (
     num_nonnulls(submitted_by_tenant_id, submitted_by_landlord_id) <= 1
   );
+
+-- ── Backfill requests landlords filed before this column existed ─────
+-- 20261130140000 already let landlords file requests. Their "Created"
+-- history row (from_status NULL) records changed_by_role = 'landlord'; set
+-- the reporter on those rows only, so office-filed requests stay NULL. The
+-- filer is the landlord linked to that user, else the property's owner.
+
+CREATE OR REPLACE FUNCTION private.backfill_landlord_request_reporters()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_count integer;
+BEGIN
+  UPDATE public."MaintenanceRequests" AS request
+     SET submitted_by_landlord_id = filed.landlord_id
+    FROM (
+      SELECT DISTINCT ON (r.id)
+             r.id,
+             COALESCE(link.landlord_id, property.landlord_id) AS landlord_id
+        FROM public."MaintenanceRequests" AS r
+        JOIN public."MaintenanceRequestStatusHistory" AS created
+          ON created.maintenance_request_id = r.id
+         AND created.from_status IS NULL
+         AND created.changed_by_role = 'landlord'::public.app_role
+        LEFT JOIN public."Units" AS unit ON unit.id = r.unit_id
+        LEFT JOIN public."Properties" AS property
+          ON property.id = COALESCE(unit.property_id, r.property_id)
+        LEFT JOIN public.user_roles AS link
+          ON link.user_id = created.changed_by_user_id
+         AND link.landlord_id IS NOT NULL
+       WHERE r.submitted_by_tenant_id IS NULL
+         AND r.submitted_by_landlord_id IS NULL
+       ORDER BY r.id, created.created_at
+    ) AS filed
+   WHERE request.id = filed.id
+     AND filed.landlord_id IS NOT NULL;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$function$;
+
+COMMENT ON FUNCTION private.backfill_landlord_request_reporters() IS
+  'One-off (20261202100000): sets submitted_by_landlord_id on requests a landlord filed before the column existed. Office-filed rows stay NULL. Returns rows updated.';
+
+REVOKE ALL ON FUNCTION private.backfill_landlord_request_reporters() FROM public, anon, authenticated;
+
+SELECT private.backfill_landlord_request_reporters();
 
 -- ── Landlord INSERT (requires submitted_by_landlord_id) ─────────────
 

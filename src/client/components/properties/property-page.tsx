@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { unitPagePath } from "./property-requests";
 import { withFrom } from "@/lib/back-link";
 import { ArrowLeft, Building2, MapPin, Pencil, Plus, Wrench } from "lucide-react";
 import { useApp } from "@/context";
@@ -159,7 +160,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            navigate(`/properties/${id}/units/${u.id}`);
+                            navigate(unitPagePath(id, u.id));
                           }}
                           className="rounded-xs text-left underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
                         >

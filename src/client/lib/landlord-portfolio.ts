@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
-import { listUserAccounts, type UserAccountRow } from "./data";
+import { listUserAccounts, selectAllPages, type UserAccountRow } from "./data";
+import { WORK_ORDER_OPEN_STATUSES_DB } from "./mappers";
 import { portalStatusFromAccounts } from "./people-portal-status";
 import { officeThreadId } from "./messages";
 import type { PortalStatusKind } from "@/components/people/portal-status";
@@ -41,11 +42,6 @@ export interface LandlordPortfolio {
   portal_status: PortalStatusKind;
 }
 
-const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
-
-/** Request statuses that count as finished. Everything else is open. */
-const CLOSED_STATUSES = new Set(["closed"]);
-
 const STATUS_RANK: Record<string, number> = {
   approved: 0,
   pending: 1,
@@ -62,32 +58,34 @@ function linkedAccount(accounts: UserAccountRow[], landlordId: number): UserAcco
   )[0];
 }
 
-function throwIf(error: { message: string } | null): void {
-  if (error) throw new Error(error.message);
-}
-
 export async function listLandlordsWithPortfolio(): Promise<LandlordPortfolio[]> {
   // Accounts first: the RPC is the admin gate, so a non-admin fails here
   // before any other read.
   const accounts = await listUserAccounts();
 
-  const [landlordsRes, propertiesRes, unitsRes, requestsRes] = await Promise.all([
-    supabase
-      .from("Landlords")
-      .select("id, first_name, last_name, company_name, email, mobile_phone")
-      .order("last_name"),
-    supabase.from("Properties").select("id, landlord_id, property_name").order("property_name"),
-    supabase.from("Units").select("id, property_id"),
-    supabase.from("MaintenanceRequests").select("id, unit_id, property_id, status").neq("status", "Closed"),
+  // Paged: PostgREST caps a response at 1000 rows, and a short read would
+  // under-count units and open requests without an error.
+  const [landlords, properties, units, requests] = await Promise.all([
+    selectAllPages((from, to) =>
+      supabase
+        .from("Landlords")
+        .select("id, first_name, last_name, company_name, email, mobile_phone")
+        .order("id")
+        .range(from, to),
+    ),
+    selectAllPages((from, to) =>
+      supabase.from("Properties").select("id, landlord_id, property_name").order("id").range(from, to),
+    ),
+    selectAllPages((from, to) => supabase.from("Units").select("id, property_id").order("id").range(from, to)),
+    selectAllPages((from, to) =>
+      supabase
+        .from("MaintenanceRequests")
+        .select("id, unit_id, property_id")
+        .in("status", [...WORK_ORDER_OPEN_STATUSES_DB])
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  throwIf(landlordsRes.error);
-  throwIf(propertiesRes.error);
-  throwIf(unitsRes.error);
-  throwIf(requestsRes.error);
-
-  const properties = propertiesRes.data ?? [];
-  const units = unitsRes.data ?? [];
-  const requests = requestsRes.data ?? [];
 
   const unitProperty = new Map(units.map((u) => [u.id, u.property_id]));
   const unitsByProperty = new Map<number, number>();
@@ -97,7 +95,6 @@ export async function listLandlordsWithPortfolio(): Promise<LandlordPortfolio[]>
 
   const openByProperty = new Map<number, number>();
   for (const r of requests) {
-    if (CLOSED_STATUSES.has(lower(r.status))) continue;
     // Common-area requests carry only property_id; unit requests may carry
     // just unit_id, so fall back to the unit's property.
     const propertyId = r.property_id ?? (r.unit_id != null ? unitProperty.get(r.unit_id) : undefined);
@@ -117,8 +114,10 @@ export async function listLandlordsWithPortfolio(): Promise<LandlordPortfolio[]>
     propsByLandlord.set(p.landlord_id, list);
   }
 
-  const rows = (landlordsRes.data ?? []).map((l): LandlordPortfolio => {
-    const props = propsByLandlord.get(l.id) ?? [];
+  const rows = landlords.map((l): LandlordPortfolio => {
+    const props = (propsByLandlord.get(l.id) ?? []).sort((x, y) =>
+      x.name.localeCompare(y.name, undefined, { sensitivity: "base" }),
+    );
     const account = linkedAccount(accounts, l.id);
     return {
       id: l.id,
