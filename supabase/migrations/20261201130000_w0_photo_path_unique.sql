@@ -17,10 +17,14 @@
 --    The portal always writes a fresh random path before uploading, so the
 --    legitimate flow never hits either case.
 -- 4. Storage UPDATE (replace a stored file in place) is narrowed to admin, or
---    the maintenance user who uploaded it while the request is not Closed.
---    No portal path replaces a file (every upload, including "retry missing
---    photo", is upsert: false, i.e. an INSERT), so tenants do not need it;
---    before D1 tenants had no UPDATE either. Completed-job proof is frozen.
+--    the maintenance user who uploaded it while the request is not Closed, or
+--    the landlord who uploaded it on their own draft (PR #111 / LP-B1,
+--    20261130140000: can_upload_maintenance_photo passes for a landlord only
+--    while the request they created is Open and unassigned, so it is never
+--    Closed either). No portal path replaces a file (every upload, including
+--    "retry missing photo" and the landlord report-an-issue "Try again", is
+--    upsert: false, i.e. an INSERT), so tenants do not need it; before D1
+--    tenants had no UPDATE either. Completed-job proof is frozen.
 
 -- ── 1. Archive and remove duplicates ───────────────────────────────
 
@@ -135,7 +139,7 @@ CREATE POLICY maintenance_photos_storage_update
         AND (
           (SELECT private.current_role()) = 'admin'::public.app_role
           OR (
-            (SELECT private.current_role()) = 'maintenance'::public.app_role
+            (SELECT private.current_role()) IN ('maintenance'::public.app_role, 'landlord'::public.app_role)
             AND photo.uploaded_by_user_id = (SELECT auth.uid())
             AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
             AND NOT (SELECT private.maintenance_request_is_closed(photo.maintenance_request_id))
@@ -154,7 +158,7 @@ CREATE POLICY maintenance_photos_storage_update
         AND (
           (SELECT private.current_role()) = 'admin'::public.app_role
           OR (
-            (SELECT private.current_role()) = 'maintenance'::public.app_role
+            (SELECT private.current_role()) IN ('maintenance'::public.app_role, 'landlord'::public.app_role)
             AND photo.uploaded_by_user_id = (SELECT auth.uid())
             AND (SELECT private.can_upload_maintenance_photo(photo.maintenance_request_id))
             AND NOT (SELECT private.maintenance_request_is_closed(photo.maintenance_request_id))
