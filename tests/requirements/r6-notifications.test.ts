@@ -289,6 +289,12 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       })
       .select("user_id");
     expectRlsWriteDenied(forged, "must not write another user's preference");
+    const landed = await sql<{ n: number }>(
+      `select 1 as n from public."NotificationPreferences"
+        where user_id = $1 and event_type = 'visit.scheduled' and channel = 'push'`,
+      [world.users.tenant.id],
+    );
+    expect(landed, "forged preference key must be absent after the denied write").toHaveLength(0);
   });
 
   test("NotificationActivity is recipient-owned; clients cannot insert or reassign", async (ctx) => {
@@ -339,6 +345,13 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       .eq("event_id", eventId)
       .select("event_id");
     expectRlsWriteDenied(moved, "clients cannot reassign activity");
+    const [activity] = await sql<{ recipient_user_id: string }>(
+      `select recipient_user_id from public."NotificationActivity" where event_id = $1::uuid`,
+      [eventId],
+    );
+    expect(activity?.recipient_user_id, "activity recipient must still be the tenant").toBe(
+      world.users.tenant.id,
+    );
   });
 
   test("push subscription endpoints and keys are never visible to another user", async (ctx) => {
@@ -349,24 +362,36 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
-    if (!(await skipUnlessColumns(ctx, sub.schema, sub.name, ["user_id", "endpoint"]))) {
+    const cols = await relationColumns(sub.schema, sub.name);
+    const authCol = cols.has("auth_secret") ? "auth_secret" : cols.has("auth") ? "auth" : null;
+    if (!cols.has("user_id") || !cols.has("endpoint") || !cols.has("p256dh") || !authCol) {
+      ctx.skip();
       return;
     }
     const endpoint = `https://fcm.googleapis.com/fcm/send/r6-qa-${world.users.tenant.id.slice(0, 8)}`;
+    const qualified = `${quoteIdent(sub.schema)}.${quoteIdent(sub.name)}`;
     try {
       await sql(
-        `insert into ${quoteIdent(sub.schema)}.${quoteIdent(sub.name)}
-           (user_id, endpoint, p256dh, auth_secret, vapid_key_version)
+        `insert into ${qualified} (user_id, endpoint, p256dh, ${quoteIdent(authCol)}, vapid_key_version)
          values ($1, $2, $3, $4, 'vapid-qa')`,
         [world.users.tenant.id, endpoint, "B" + "A".repeat(86), "auth-secret-r6"],
       );
-    } catch {
-      /* unique / check constraints: table exists; the read probes below still run */
+    } catch (err) {
+      if (err instanceof EmulatorError && err.code === "42703") {
+        ctx.skip();
+        return;
+      }
+      throw err;
     }
 
     if (sub.schema === "private") {
-      await expectSqlDenied("landlord", `select endpoint, p256dh, auth_secret from private.${quoteIdent(sub.name)}`);
-      await expectSqlDenied("tenant", `select endpoint from private.${quoteIdent(sub.name)}`);
+      const [seeded] = await sql<{ endpoint: string }>(
+        `select endpoint from ${qualified} where endpoint = $1`,
+        [endpoint],
+      );
+      expect(seeded?.endpoint, "superuser insert must land the tenant endpoint").toBe(endpoint);
+      await expectSqlDenied("landlord", `select endpoint, p256dh, ${quoteIdent(authCol)} from ${qualified}`);
+      await expectSqlDenied("tenant", `select endpoint from ${qualified}`);
       const rest = await (await clientFor("landlord")).from(sub.name).select("*");
       expect(rest.error, "private push table must not be on the PostgREST API").not.toBeNull();
       return;
@@ -382,28 +407,28 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       (typeof row.user_id === "string" && row.user_id) ||
       (typeof row.recipient_user_id === "string" && row.recipient_user_id) ||
       null;
+    const hasKeyColumn = (row: Record<string, unknown>) =>
+      Object.keys(row).some((key) => /endpoint|p256dh|^auth$|auth_secret/i.test(key));
     const mineRows = (mine.data ?? []) as Array<Record<string, unknown>>;
     const theirRows = (theirs.data ?? []) as Array<Record<string, unknown>>;
-    if (mineRows.length === 0 && theirRows.length === 0) {
-      ctx.skip();
-      return;
-    }
-    for (const row of [...mineRows, ...theirRows]) {
-      const owner = ownerOf(row);
-      if (!owner) {
-        ctx.skip();
-        return;
-      }
-      const leaked = Object.keys(row).some((key) => /endpoint|p256dh|auth/i.test(key));
-      if (owner !== world.users.tenant.id && owner !== world.users.landlord.id) {
-        expect(leaked, "key columns on a row that is not the caller").toBe(false);
-      }
-      if (owner !== world.users.landlord.id) {
-        expect(theirRows).not.toContainEqual(row);
+    expect(
+      mineRows.some((row) => row.endpoint === endpoint),
+      "seeded endpoint must appear in the tenant result",
+    ).toBe(true);
+    expect(
+      theirRows.some((row) => row.endpoint === endpoint),
+      "seeded endpoint must not appear in any landlord row",
+    ).toBe(false);
+    for (const row of mineRows) {
+      if (hasKeyColumn(row) && ownerOf(row) !== world.users.tenant.id) {
+        expect.fail(`tenant saw a key column on a row owned by ${ownerOf(row) ?? "nobody"}`);
       }
     }
-    expect(theirRows.some((row) => ownerOf(row) === world.users.tenant.id)).toBe(false);
-    expect(theirRows.some((row) => Object.keys(row).some((key) => /endpoint|p256dh|^auth$/i.test(key)))).toBe(false);
+    for (const row of theirRows) {
+      if (hasKeyColumn(row) && ownerOf(row) !== world.users.landlord.id) {
+        expect.fail(`landlord saw a key column on a row owned by ${ownerOf(row) ?? "nobody"}`);
+      }
+    }
   });
 
   test("anon and authenticated cannot inspect the delivery queue or claim leases", async (ctx) => {
