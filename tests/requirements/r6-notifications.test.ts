@@ -17,6 +17,7 @@ import * as data from "@/lib/data";
 import {
   anonClient,
   clientFor,
+  EmulatorError,
   expectDenied,
   outbox,
   resetWorld,
@@ -29,15 +30,75 @@ import {
   assertGenericNotificationCopy,
   createNotificationCapture,
   dispatchFunctionPresent,
+  expectRlsWriteDenied,
   notificationContractRelations,
   notificationRoutines,
   publicRelationExists,
   relationRls,
+  relationColumns,
+  skipUnlessColumns,
   skipUnlessNotificationContract,
   webPushScaffoldPaths,
 } from "../support/notification-contract";
 
 let world: World;
+
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+async function expectSqlDenied(persona: "tenant" | "landlord", query: string): Promise<void> {
+  try {
+    await sqlAs(persona, query);
+    expect.fail(`expected ${persona} to be denied: ${query}`);
+  } catch (err) {
+    expect(err).toBeInstanceOf(EmulatorError);
+    expect((err as EmulatorError).code).toBe("42501");
+  }
+}
+
+/** Superuser event + activity row so RLS SELECT can be tested against a real id. */
+async function seedActivityFor(
+  recipientUserId: string,
+  propertyId: number,
+  unitId: number,
+  submitter: { tenantId: number } | { landlordId: number },
+): Promise<string | null> {
+  const eventCols = await relationColumns("private", "notification_events");
+  if (!["id", "event_type", "source_key", "request_id"].every((col) => eventCols.has(col))) return null;
+  const reporter =
+    "tenantId" in submitter
+      ? {
+          sql: `insert into public."MaintenanceRequests"
+                  (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority)
+                values ($1, $2, $3, 'R6 activity seed', 'Fixture.', 'Plumbing', true, 'Normal') returning id`,
+          params: [unitId, propertyId, submitter.tenantId],
+        }
+      : {
+          sql: `insert into public."MaintenanceRequests"
+                  (unit_id, property_id, submitted_by_landlord_id, title, description, category, permission_to_enter, priority)
+                values ($1, $2, $3, 'R6 activity seed', 'Fixture.', 'Plumbing', true, 'Normal') returning id`,
+          params: [unitId, propertyId, submitter.landlordId],
+        };
+  const [request] = await sql<{ id: string }>(reporter.sql, reporter.params);
+  const eventId = crypto.randomUUID();
+  try {
+    await sql(
+      `insert into private.notification_events (id, event_type, source_key, request_id, metadata)
+       values ($1::uuid, 'request.released', $2, $3, '{}'::jsonb)`,
+      [eventId, `r6-qa:${eventId}`, Number(request.id)],
+    );
+    await sql(
+      `insert into public."NotificationActivity"
+         (event_id, recipient_user_id, event_type, request_id, in_app_key, href, presentation)
+       values ($1::uuid, $2::uuid, 'request.released', $3, $4, $5, 'default')`,
+      [eventId, recipientUserId, Number(request.id), `event:${eventId}`, `/maintenance/${Number(request.id)}`],
+    );
+  } catch {
+    return null;
+  }
+  return eventId;
+}
 
 beforeAll(async () => {
   world = await resetWorld();
@@ -150,10 +211,20 @@ describe("[R6] Notifications — current staging (no product email/push)", () =>
 describe("[R6] Notifications — fake transports must stay distinct from Auth mail", () => {
   test("a capture used for product mail does not share Auth outbox()", async () => {
     const capture = createNotificationCapture();
-    expect(capture.email).toEqual([]);
+    const before = await outbox();
+    await capture.sendEmail({
+      to: "probe@test.local",
+      eventId: "evt-capture-probe",
+      idempotencyKey: "lg:evt-capture-probe:user:email",
+      template: "request.created",
+      subject: "Landlord Gopher",
+      text: "You have a maintenance update.",
+    });
+    expect(await outbox()).toHaveLength(before.length);
+    expect(capture.email).toEqual([
+      expect.objectContaining({ eventId: "evt-capture-probe", to: "probe@test.local" }),
+    ]);
     expect(capture.push).toEqual([]);
-    const authMail = await outbox();
-    expect(authMail).not.toBe(capture.email as unknown);
   });
 
   test("generic lock-screen copy rejects names, addresses, prices, and chat excerpts", () => {
@@ -161,6 +232,8 @@ describe("[R6] Notifications — fake transports must stay distinct from Auth ma
     expect(() => assertGenericNotificationCopy("Emergency at Maple Court")).toThrow(/not generic/);
     expect(() => assertGenericNotificationCopy("Tina wrote: On my way")).toThrow(/not generic/);
     expect(() => assertGenericNotificationCopy("Invoice $120.00")).toThrow(/not generic/);
+    expect(() => assertGenericNotificationCopy("12 Oak Street")).toThrow(/not generic/);
+    expect(() => assertGenericNotificationCopy("Jane wrote: the sink is leaking")).toThrow(/not generic/);
   });
 });
 
@@ -171,17 +244,51 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
+    if (
+      !(await skipUnlessColumns(ctx, "public", "NotificationPreferences", [
+        "user_id",
+        "event_type",
+        "channel",
+        "enabled",
+      ]))
+    ) {
+      return;
+    }
     const tenant = await clientFor("tenant");
     const landlord = await clientFor("landlord");
-    const own = await tenant.from("NotificationPreferences").select("*");
-    expect(own.error).toBeNull();
-    const forged = await landlord.from("NotificationPreferences").insert({
-      user_id: world.users.tenant.id,
-      event_type: "request.created",
-      channel: "email",
-      enabled: true,
-    });
-    expectDenied(forged, "must not write another user's preference");
+    const seeded = await tenant
+      .from("NotificationPreferences")
+      .upsert(
+        {
+          user_id: world.users.tenant.id,
+          event_type: "request.created",
+          channel: "email",
+          enabled: true,
+        },
+        { onConflict: "user_id,event_type,channel" },
+      )
+      .select("user_id, event_type, channel");
+    expect(seeded.error).toBeNull();
+    expect(seeded.data?.length).toBeGreaterThan(0);
+
+    const seen = await landlord.from("NotificationPreferences").select("user_id, event_type, channel");
+    expect(seen.error).toBeNull();
+    expect(
+      (seen.data ?? []).some(
+        (row) => row.user_id === world.users.tenant.id && row.event_type === "request.created" && row.channel === "email",
+      ),
+    ).toBe(false);
+
+    const forged = await landlord
+      .from("NotificationPreferences")
+      .insert({
+        user_id: world.users.tenant.id,
+        event_type: "visit.scheduled",
+        channel: "push",
+        enabled: true,
+      })
+      .select("user_id");
+    expectRlsWriteDenied(forged, "must not write another user's preference");
   });
 
   test("NotificationActivity is recipient-owned; clients cannot insert or reassign", async (ctx) => {
@@ -190,21 +297,48 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
+    if (
+      !(await skipUnlessColumns(ctx, "public", "NotificationActivity", [
+        "event_id",
+        "recipient_user_id",
+        "event_type",
+        "in_app_key",
+        "href",
+      ]))
+    ) {
+      return;
+    }
+    const eventId = await seedActivityFor(world.users.tenant.id, world.property.id, world.units.a.id, {
+      tenantId: world.tenants.tenant.id,
+    });
+    if (!eventId) {
+      ctx.skip();
+      return;
+    }
+
     const tenant = await clientFor("tenant");
-    expectDenied(
+    const landlord = await clientFor("landlord");
+    expectRlsWriteDenied(
       await tenant.from("NotificationActivity").insert({
-        event_id: "00000000-0000-0000-0000-000000000001",
+        event_id: eventId,
         recipient_user_id: world.users.tenant.id,
-      }),
+        event_type: "request.released",
+        in_app_key: `event:${eventId}`,
+        href: "/maintenance/1",
+      }).select("event_id"),
       "clients cannot insert activity",
     );
-    const landlord = await clientFor("landlord");
-    const seen = await landlord.from("NotificationActivity").select("*");
-    expect((seen.data ?? []).every((row) => {
-      const recipient = (row as { recipient_user_id?: string; user_id?: string }).recipient_user_id
-        ?? (row as { user_id?: string }).user_id;
-      return recipient === world.users.landlord.id;
-    })).toBe(true);
+
+    const seen = await landlord.from("NotificationActivity").select("event_id, recipient_user_id");
+    expect(seen.error).toBeNull();
+    expect((seen.data ?? []).some((row) => row.event_id === eventId)).toBe(false);
+
+    const moved = await tenant
+      .from("NotificationActivity")
+      .update({ recipient_user_id: world.users.landlord.id })
+      .eq("event_id", eventId)
+      .select("event_id");
+    expectRlsWriteDenied(moved, "clients cannot reassign activity");
   });
 
   test("push subscription endpoints and keys are never visible to another user", async (ctx) => {
@@ -215,15 +349,61 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
+    if (!(await skipUnlessColumns(ctx, sub.schema, sub.name, ["user_id", "endpoint"]))) {
+      return;
+    }
+    const endpoint = `https://fcm.googleapis.com/fcm/send/r6-qa-${world.users.tenant.id.slice(0, 8)}`;
+    try {
+      await sql(
+        `insert into ${quoteIdent(sub.schema)}.${quoteIdent(sub.name)}
+           (user_id, endpoint, p256dh, auth_secret, vapid_key_version)
+         values ($1, $2, $3, $4, 'vapid-qa')`,
+        [world.users.tenant.id, endpoint, "B" + "A".repeat(86), "auth-secret-r6"],
+      );
+    } catch {
+      /* unique / check constraints: table exists; the read probes below still run */
+    }
+
+    if (sub.schema === "private") {
+      await expectSqlDenied("landlord", `select endpoint, p256dh, auth_secret from private.${quoteIdent(sub.name)}`);
+      await expectSqlDenied("tenant", `select endpoint from private.${quoteIdent(sub.name)}`);
+      const rest = await (await clientFor("landlord")).from(sub.name).select("*");
+      expect(rest.error, "private push table must not be on the PostgREST API").not.toBeNull();
+      return;
+    }
+
     const tenant = await clientFor("tenant");
     const landlord = await clientFor("landlord");
     const mine = await tenant.from(sub.name).select("*");
-    expect(mine.error === null || mine.error).toBeTruthy();
     const theirs = await landlord.from(sub.name).select("*");
-    const rows = (theirs.data ?? []) as Array<Record<string, unknown>>;
-    expect(rows.every((r) => !("endpoint" in r) || r.user_id === world.users.landlord.id)).toBe(true);
-    expect(rows.every((r) => !("p256dh" in r) || r.user_id === world.users.landlord.id)).toBe(true);
-    expect(rows.every((r) => !("auth" in r) || r.user_id === world.users.landlord.id)).toBe(true);
+    expect(mine.error).toBeNull();
+    expect(theirs.error).toBeNull();
+    const ownerOf = (row: Record<string, unknown>) =>
+      (typeof row.user_id === "string" && row.user_id) ||
+      (typeof row.recipient_user_id === "string" && row.recipient_user_id) ||
+      null;
+    const mineRows = (mine.data ?? []) as Array<Record<string, unknown>>;
+    const theirRows = (theirs.data ?? []) as Array<Record<string, unknown>>;
+    if (mineRows.length === 0 && theirRows.length === 0) {
+      ctx.skip();
+      return;
+    }
+    for (const row of [...mineRows, ...theirRows]) {
+      const owner = ownerOf(row);
+      if (!owner) {
+        ctx.skip();
+        return;
+      }
+      const leaked = Object.keys(row).some((key) => /endpoint|p256dh|auth/i.test(key));
+      if (owner !== world.users.tenant.id && owner !== world.users.landlord.id) {
+        expect(leaked, "key columns on a row that is not the caller").toBe(false);
+      }
+      if (owner !== world.users.landlord.id) {
+        expect(theirRows).not.toContainEqual(row);
+      }
+    }
+    expect(theirRows.some((row) => ownerOf(row) === world.users.tenant.id)).toBe(false);
+    expect(theirRows.some((row) => Object.keys(row).some((key) => /endpoint|p256dh|^auth$/i.test(key)))).toBe(false);
   });
 
   test("anon and authenticated cannot inspect the delivery queue or claim leases", async (ctx) => {
@@ -251,9 +431,38 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       ctx.skip();
       return;
     }
-    const other = await clientFor("landlord2");
-    const seen = await other.from("NotificationActivity").select("*");
-    expect((seen.data ?? []).length).toBe(0);
+    if (!(await skipUnlessColumns(ctx, "public", "NotificationActivity", ["event_id", "recipient_user_id"]))) {
+      return;
+    }
+    const eventId = await seedActivityFor(
+      world.users.landlord2.id,
+      world.otherProperty.id,
+      world.units.other.id,
+      { landlordId: world.otherLandlord.id },
+    );
+    if (!eventId) {
+      ctx.skip();
+      return;
+    }
+
+    const before = await (await clientFor("landlord2"))
+      .from("NotificationActivity")
+      .select("event_id");
+    expect(before.error).toBeNull();
+    expect((before.data ?? []).some((row) => row.event_id === eventId)).toBe(true);
+
+    await sql(`update public.user_roles set account_status = 'suspended' where user_id = $1`, [
+      world.users.landlord2.id,
+    ]);
+    try {
+      const after = await (await clientFor("landlord2")).from("NotificationActivity").select("event_id");
+      expect(after.error).toBeNull();
+      expect((after.data ?? []).some((row) => row.event_id === eventId)).toBe(false);
+    } finally {
+      await sql(`update public.user_roles set account_status = 'approved' where user_id = $1`, [
+        world.users.landlord2.id,
+      ]);
+    }
   });
 });
 
@@ -292,17 +501,9 @@ describe("[R6] Notifications — role/access matrix (skip until contract)", () =
   test.todo("common-area unit_id NULL uses property ownership, not every occupant");
   test.todo("reassignment and property transfer are rechecked before send");
 
-  test("internal-only request comments never email or push the tenant or owner", async (ctx) => {
-    await skipUnlessNotificationContract(ctx);
-    const comments = await sqlAs(
-      "landlord",
-      `select body from public."MaintenanceRequestComments"
-        where visibility = 'office' limit 5`,
-      [],
-      { rollback: true },
-    );
-    expect(Array.isArray(comments)).toBe(true);
-  });
+  test.todo(
+    "internal-only request comments never email or push the tenant or owner (insert visibility=internal, then assert no delivery/capture row for tenant or owner)",
+  );
 });
 
 describe("[R6] Notifications — PR #136 remaining acceptance (planned)", () => {

@@ -13,6 +13,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { expect } from "vitest";
 import { sql } from "./harness";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -127,6 +128,52 @@ export async function skipUnlessNotificationContract(ctx: { skip: (note?: string
   }
 }
 
+export async function relationColumns(schema: string, name: string): Promise<Set<string>> {
+  const rows = await sql<{ column_name: string }>(
+    `select column_name
+       from information_schema.columns
+      where table_schema = $1 and table_name = $2`,
+    [schema, name],
+  );
+  return new Set(rows.map((r) => r.column_name));
+}
+
+/** Skip until every named column exists (avoids treating 42703 as an RLS denial). */
+export async function skipUnlessColumns(
+  ctx: { skip: (note?: string) => void },
+  schema: string,
+  name: string,
+  required: readonly string[],
+): Promise<boolean> {
+  const cols = await relationColumns(schema, name);
+  if (required.some((col) => !cols.has(col))) {
+    ctx.skip();
+    return false;
+  }
+  return true;
+}
+
+type WriteResult = { data: unknown; error: { code?: string; message?: string } | null };
+
+/**
+ * A cross-user write was refused by privilege or RLS — not by a missing column.
+ * `42703` / PostgREST schema-cache misses must fail this probe.
+ */
+export function expectRlsWriteDenied(result: WriteResult, why: string): void {
+  const code = result.error?.code ?? "";
+  const message = result.error?.message ?? "";
+  expect(
+    code !== "42703" && code !== "PGRST204" && !/undefined column|could not find the/i.test(message),
+    `${why}: schema mismatch (${code || "ok"} ${message})`.trim(),
+  ).toBe(true);
+  const rows = Array.isArray(result.data) ? result.data.length : result.data == null ? 0 : 1;
+  const denied =
+    code === "42501" ||
+    /permission denied|row-level security/i.test(message) ||
+    (result.error === null && rows === 0);
+  expect(denied, `${why}: expected 42501 or zero rows, got ${code || "success"}`).toBe(true);
+}
+
 /** In-memory product email/push capture. Distinct from Auth `outbox()`. */
 export interface CapturedEmail {
   to: string;
@@ -165,11 +212,15 @@ export function createNotificationCapture() {
   };
 }
 
-const PII_IN_PAYLOAD = /(Maple Court|Tina|Rae Renter|\$\d|\d+\.\d{2}|On my way|password|Bearer )/i;
+const PII_FIXTURES = /Maple Court|Tina|Rae Renter|On my way|password|Bearer /i;
+const STREET_ADDRESS =
+  /\b\d{1,5}\s+[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)*\s+(?:street|st\.?|avenue|ave\.?|road|rd\.?|court|ct\.?|lane|ln\.?|drive|dr\.?|blvd\.?|way|place|pl\.?)\b/i;
+const CHAT_EXCERPT = /\bwrote\s*:|[“"][^”"]{8,}[”"]/;
+const CURRENCY = /\$\s*\d|\b\d+\.\d{2}\b/;
 
 /** Generic lock-screen / email copy must not leak tenant, address, price, or chat. */
 export function assertGenericNotificationCopy(text: string): void {
-  if (PII_IN_PAYLOAD.test(text)) {
+  if (PII_FIXTURES.test(text) || STREET_ADDRESS.test(text) || CHAT_EXCERPT.test(text) || CURRENCY.test(text)) {
     throw new Error(`notification copy is not generic: ${text.slice(0, 180)}`);
   }
 }
