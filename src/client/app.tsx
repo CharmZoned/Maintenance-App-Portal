@@ -679,6 +679,8 @@ export function App() {
             </AdminWorkspace>
           ) : (
             <PortalWorkspace
+              path={path}
+              search={search}
               items={navItems}
               active={activeFor(route, isStaffShell)}
               homeHref={homePath}

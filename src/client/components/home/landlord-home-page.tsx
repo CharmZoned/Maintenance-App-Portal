@@ -15,6 +15,7 @@ import {
 import { useApp } from "@/context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useViewerScope } from "@/hooks/use-viewer-scope";
+import { isLandlordActivityView } from "@/lib/portal-nav";
 import { CollapsibleSection, SectionStatusChip, ShowAllLink } from "@/components/patterns/collapsible-section";
 import { CompactKpiGrid } from "@/components/patterns/compact-kpi-grid";
 import { UpdatedAgo } from "@/components/patterns/updated-ago";
@@ -344,6 +345,8 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
     canCreateWorkOrders,
   } = useApp();
   const chrome = useShellChrome();
+  const isPhone = useMediaQuery("(max-width: 767px)");
+  const activityOnly = isPhone && isLandlordActivityView(search);
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [bundleLoading, setBundleLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
@@ -467,7 +470,7 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
 
   let body: ReactNode;
   if (portfolioLoading) {
-    body = <LoadingHome greeting={greeting} onMessage={onMessage} />;
+    body = activityOnly ? <LoadingActivity navigate={navigate} /> : <LoadingHome greeting={greeting} onMessage={onMessage} />;
   } else if (portfolioError && properties.length === 0) {
     body = (
       <ErrorHome
@@ -486,7 +489,7 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
       />
     );
   } else if (bundle == null || bundleLoading) {
-    body = (
+    body = activityOnly ? <LoadingActivity navigate={navigate} /> : (
       <LoadingHome
         greeting={greeting}
         subtitle={portfolioSubtitle("ready", { properties: properties.length, units: unitCount }, now)}
@@ -535,6 +538,32 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
       {body}
     </PageShell>
   );
+}
+
+/** The focused phone view keeps the same frame while its data loads. */
+function MobileActivityView({ navigate, updatedAt = null, children }: {
+  navigate: (to: string) => void; updatedAt?: number | null; children: ReactNode;
+}) {
+  return <div className="space-y-3">
+    <header><h1 id="owner-activity-heading" className="lg-title">Recent activity</h1><UpdatedAgo updatedAt={updatedAt} /></header>
+    <ShowAllLink label="Back to Home" href="/home" onNavigate={navigate} />
+    <section id="owner-activity" aria-labelledby="owner-activity-heading" className="min-w-0 rounded-lg border border-border bg-card p-3">
+      {children}
+    </section>
+  </div>;
+}
+
+function LoadingActivity({ navigate }: { navigate: (to: string) => void }) {
+  return <MobileActivityView navigate={navigate}>
+    <div role="status" aria-busy="true" aria-label="Loading recent activity">
+      <span className="sr-only">Loading recent activity</span>
+      <div aria-hidden className="space-y-4 py-2">
+        {Array.from({ length: 3 }, (_, index) => <div key={index} className="space-y-2">
+          <Bone className="h-4 w-3/4" /><Bone className="h-3 w-1/2" />
+        </div>)}
+      </div>
+    </div>
+  </MobileActivityView>;
 }
 
 function LoadingHome({
@@ -730,18 +759,13 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
   const retry = <Button type="button" variant="secondary" size="touch" onClick={onRetry}>Retry</Button>;
   const unavailable = (name: string) => <div className="space-y-2"><p className="text-sm text-muted-foreground">{name} couldn&apos;t be loaded.</p>{retry}</div>;
   const activity = model.activity.days.flatMap((day) => day.items);
-  const activityOnly = new URLSearchParams(search).get("section") === "activity";
-  const activitySection = <CollapsibleSection sectionId="owner-activity" title="Recent activity" defaultOpen collapsible={!activityOnly}
-      summary={model.activity.unavailable ? "Activity unavailable" : activity[0]?.event ?? "Nothing new across your properties"}>
-      {model.activity.unavailable ? unavailable("Recent activity") : <ul className="divide-y divide-border">{activity.map(item => <li key={item.id} className="py-2">
-        {item.href ? <a {...go(navigate, item.href)} className="block min-h-11 rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="block text-sm">{item.event}</span><span className="block text-xs text-muted-foreground">{item.meta}</span></a> : <><p className="text-sm">{item.event}</p><p className="text-xs text-muted-foreground">{item.meta}</p></>}
-      </li>)}</ul>}
-    </CollapsibleSection>;
-  if (activityOnly) return <div className="space-y-3">
-    <header><h1 className="lg-title">Recent activity</h1><UpdatedAgo updatedAt={updatedAt} /></header>
-    <ShowAllLink total={0} label="Back to Home" href="/home" onNavigate={navigate} />
-    {activitySection}
-  </div>;
+  const activityOnly = isLandlordActivityView(search);
+  const activityContent = model.activity.unavailable ? unavailable("Recent activity") : activity.length ? <ul className="divide-y divide-border">
+    {activity.map(item => <li key={item.id} className="py-2">
+      {item.href ? <a {...go(navigate, item.href)} className="block min-h-11 rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="block text-sm">{item.event}</span><span className="block text-xs text-muted-foreground">{item.meta}</span></a> : <><p className="text-sm">{item.event}</p><p className="text-xs text-muted-foreground">{item.meta}</p></>}
+    </li>)}
+  </ul> : <p className="text-sm text-muted-foreground">Nothing new across your properties.</p>;
+  if (activityOnly) return <MobileActivityView navigate={navigate} updatedAt={updatedAt}>{activityContent}</MobileActivityView>;
   return <div className="space-y-3">
     <header className="space-y-1">
       <h1 className="lg-title">{model.greeting}</h1>
@@ -775,7 +799,10 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
       {model.attentionPartial ? retry : null}
     </CollapsibleSection>
 
-    {activitySection}
+    <CollapsibleSection sectionId="owner-activity" title="Recent activity" defaultOpen
+      summary={model.activity.unavailable ? "Activity unavailable" : activity[0]?.event ?? "Nothing new across your properties"}>
+      {activityContent}
+    </CollapsibleSection>
 
     <CollapsibleSection sectionId="owner-messages" title="Messages" defaultOpen={false}
       summary={unreadMessages === undefined ? "Unread count unavailable" : unreadMessages ? `${unreadMessages} unread conversations` : "No unread conversations"}
@@ -783,7 +810,7 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
       {model.messages.unavailable ? unavailable("Messages") : model.messages.threads.length ? <ul className="divide-y divide-border">{model.messages.threads.map(thread => <li key={thread.id}>
         <a {...go(navigate, thread.href)} className="block min-h-11 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className={cn("block break-words text-sm", thread.unread && "font-semibold")}>{thread.name}</span><span className="mt-1 block break-words text-xs text-muted-foreground">{thread.preview}</span><span className="block text-xs text-muted-foreground">{thread.time}{thread.unread ? " · Unread" : ""}</span></a>
       </li>)}</ul> : <p className="text-sm">No conversations yet.</p>}
-      <ShowAllLink total={0} label="Open messages" href="/messages" onNavigate={navigate} />
+      <ShowAllLink label="Open messages" href="/messages" onNavigate={navigate} />
     </CollapsibleSection>
 
     <CollapsibleSection sectionId="owner-support" title="Support" summary="Contact Landlord Gopher">

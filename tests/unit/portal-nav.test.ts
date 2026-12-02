@@ -3,12 +3,28 @@ import {
   displayNameFromEmail,
   initialsFromName,
   navItemsForAudience,
+  isLandlordActivityView,
+  landlordMobileActiveItem,
   PORTAL_BRAND,
   roleLabel,
   withNavCounts,
 } from "@/lib/portal-nav";
 
 describe("portal-nav", () => {
+  test("landlord phone destinations and highlights use the supplied router state", () => {
+    const items = navItemsForAudience("landlord", { mobile: true });
+    const activity = items.find(item => item.id === "activity")!;
+    expect(activity.href).toBe("/home?section=activity");
+    expect(items.find(item => item.id === "rent")?.href).toBe("/rent");
+    expect(isLandlordActivityView("?section=activity")).toBe(true);
+    expect(isLandlordActivityView("?section=other")).toBe(false);
+    expect(landlordMobileActiveItem("home", "/home", "?section=activity")).toBe("activity");
+    expect(landlordMobileActiveItem("home", "/home", "")).toBe("home");
+    expect(landlordMobileActiveItem("home", "/rent", "")).toBe("rent");
+    expect(landlordMobileActiveItem("home", "/rent/history/1", "")).toBe("rent");
+    expect(landlordMobileActiveItem("messages", "/messages", "?section=activity")).toBe("messages");
+  });
+
   test("brand is Landlord Gopher for every shell", () => {
     expect(PORTAL_BRAND).toBe("Landlord Gopher");
   });

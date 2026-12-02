@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ViewerScopeProvider } from "@/hooks/use-viewer-scope";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
@@ -20,6 +20,10 @@ import {
 const now = new Date(2026, 10, 16, 9, 30);
 const monthYear = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 const month = now.toLocaleDateString(undefined, { month: "long" });
+
+const media = vi.hoisted(() => ({ phone: false }));
+vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => media.phone }));
+afterEach(() => { media.phone = false; });
 
 function property(partial: Partial<Property> & Pick<Property, "id" | "name">): Property {
   return {
@@ -143,17 +147,17 @@ function renderReady(model: ReturnType<typeof buildReadyHome>) {
  * Without this the month in the subtitle follows today's date and the
  * `monthYear` assertions fail once the calendar leaves November 2026.
  */
-function renderPage(state: Partial<AppStateValue>) {
+function renderPage(state: Partial<AppStateValue>, search = "") {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
   try {
-    return renderPageAtCurrentTime(state);
+    return renderPageAtCurrentTime(state, search);
   } finally {
     vi.useRealTimers();
   }
 }
 
-function renderPageAtCurrentTime(state: Partial<AppStateValue>) {
+function renderPageAtCurrentTime(state: Partial<AppStateValue>, search = "") {
   return renderToStaticMarkup(
     createElement(AppContext.Provider, {
       value: state as AppStateValue,
@@ -164,7 +168,7 @@ function renderPageAtCurrentTime(state: Partial<AppStateValue>) {
           displayName: "Lena Owner",
           onSignOut: () => undefined,
         },
-        children: createElement(LandlordHomePage, { navigate: () => undefined }),
+        children: createElement(LandlordHomePage, { navigate: () => undefined, search }),
       }),
     }),
   );
@@ -413,6 +417,26 @@ describe("buildReadyHome", () => {
 });
 
 describe("LandlordHomePage states", () => {
+  it.each([
+    { loading: true, error: null, properties: [] },
+    { loading: false, error: null, properties: [maple] },
+  ])("keeps the mobile activity frame while portfolio or activity data is loading: %j", (state) => {
+    media.phone = true;
+    const html = renderPage(state, "?section=activity");
+    expect(html).toContain('aria-label="Loading recent activity"');
+    expect(html).toMatch(/<h1[^>]*>Recent activity<\/h1>/);
+    expect(html).toMatch(/<a[^>]*href="\/home"[^>]*>Back to Home<\/a>/);
+    expect(html).not.toContain('aria-label="Loading home"');
+    expect(html).not.toContain('md:grid-cols-4');
+    expect(html).not.toContain('data-compact-kpis');
+  });
+
+  it("keeps the desktop loading home for an activity query", () => {
+    const html = renderPage({ loading: true, properties: [] }, "?section=activity");
+    expect(html).toContain('aria-label="Loading home"');
+    expect(html).not.toContain('aria-label="Loading recent activity"');
+  });
+
   it("shows the loading skeleton before the portfolio arrives", () => {
     const html = visibleText(renderPage({ loading: true, error: null, properties: [] }));
     expect(html).toContain("Loading home");
@@ -669,11 +693,11 @@ describe("landlord mobile home", () => {
     });
   }
 
-  function renderMobile(model: ReturnType<typeof buildReadyHome>, unreadMessages?: number) {
+  function renderMobile(model: ReturnType<typeof buildReadyHome>, unreadMessages?: number, search = "") {
     return renderToStaticMarkup(createElement(ViewerScopeProvider, {
       value: { userId: "owner-1", role: "landlord", page: "/home", unreadMessages },
       children: createElement(MobileReadyHome, {
-        model, updatedAt: now.getTime(), navigate: () => undefined,
+        model, search, updatedAt: now.getTime(), navigate: () => undefined,
         onDownload: () => undefined, downloadingId: null, onRetry: () => undefined,
         onReport: () => undefined, onMessage: () => undefined,
       }),
@@ -718,7 +742,10 @@ describe("landlord mobile home", () => {
   it("keeps unavailable and partial data visible in closed headers rather than showing all clear", () => {
     const html = visibleText(renderMobile(mobileModel({ orders: null, charges: null, leases: null, documents: null, inbox: null })));
     expect(html).toContain("Partial data");
-    expect(html).toContain("Unavailable");
+    const grid = html.match(/<ul[^>]*aria-label="Portfolio"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+    const rentTile = grid.match(/<a[^>]*href="\/rent"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+    expect(rentTile).toContain("Rent collected");
+    expect(rentTile).toContain("Unavailable");
     expect(html).toContain("Unread count unavailable");
     expect(html).not.toContain("Nothing needs you right now");
     expect(html).not.toContain("No unread conversations");
@@ -749,5 +776,20 @@ describe("landlord mobile home", () => {
     const messages = html.slice(html.indexOf('id="owner-messages"'), html.indexOf('id="owner-support"'));
     expect(messages).toContain('aria-expanded="false"');
     expect(messages).toContain('hidden=""');
+  });
+
+  it("renders the activity deep link with one heading, an expanded list and a Home link", () => {
+    const model = mobileModel({ orders: [order({ id: 17, title: "Activity-only repair", status: "open", created_at: "2026-11-15T12:00:00Z" })] });
+    const html = renderMobile(model, 0, "?section=activity");
+    expect(html).toMatch(/<h1[^>]*>Recent activity<\/h1>/);
+    expect(html.match(/<h[1-6][^>]*>Recent activity<\/h[1-6]>/g)).toHaveLength(1);
+    expect(html).toContain('id="owner-activity"');
+    expect(html).not.toContain('id="owner-attention"');
+    expect(html).not.toContain('aria-expanded');
+    expect(html).not.toContain('hidden=""');
+    expect(html).toMatch(/<a[^>]*href="\/home"[^>]*>Back to Home<\/a>/);
+    const firstEvent = model.activity.days.flatMap(day => day.items)[0].event;
+    const escapedEvent = renderToStaticMarkup(createElement("span", null, firstEvent)).slice(6, -7);
+    expect(html.split(escapedEvent)).toHaveLength(2);
   });
 });
