@@ -25,11 +25,11 @@ export async function listRequestReporterNames(requestIds: number[]): Promise<Ma
 }
 
 /**
- * True when a request was filed by a landlord rather than a tenant. For a
- * tenant viewing a landlord-filed request on their unit, this means view only:
- * no reply, no fix confirmation, no photos from the tenant.
+ * True when a request was filed by a landlord (submitted_by_landlord_id set)
+ * rather than a tenant. What a viewer may then do on it is decided by
+ * requestPermissions() in components/maintenance/request/role-visibility.ts.
  */
-export function isReportedByOther(order: Pick<WorkOrder, "submitted_by_landlord_id">): boolean {
+export function isLandlordFiledRequest(order: Pick<WorkOrder, "submitted_by_landlord_id">): boolean {
   return order.submitted_by_landlord_id != null;
 }
 
@@ -38,7 +38,7 @@ export function tenantReporterLabel(
   order: Pick<WorkOrder, "submitted_by_landlord_id" | "tenant_first_name" | "tenant_last_name">,
   landlordName: string | null | undefined,
 ): string {
-  if (isReportedByOther(order)) return landlordName?.trim() || "Your landlord";
+  if (isLandlordFiledRequest(order)) return landlordName?.trim() || "Your landlord";
   return [order.tenant_first_name, order.tenant_last_name].filter(Boolean).join(" ") || "You";
 }
 
@@ -52,7 +52,7 @@ export function useRequestReporterNames(
   const key = useMemo(
     () =>
       orders
-        .filter(isReportedByOther)
+        .filter(isLandlordFiledRequest)
         .map((o) => o.id)
         .sort((a, b) => a - b)
         .join(","),

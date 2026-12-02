@@ -1,6 +1,8 @@
 import type { RequestViewerRole } from "@/lib/request-timeline";
 import { parseRoute, type Route } from "@/hooks/use-router";
 import { safeInternalPath } from "@/lib/safe-redirect";
+import { isLandlordFiledRequest } from "@/lib/request-reporters";
+import type { WorkOrder } from "@/types";
 
 export type { RequestViewerRole };
 
@@ -105,6 +107,60 @@ const VISIBILITY: Record<RequestViewerRole, RequestSectionVisibility> = {
 
 export function sectionsForRole(role: RequestViewerRole): RequestSectionVisibility {
   return VISIBILITY[role];
+}
+
+/**
+ * A worker looking at a job they do not hold (a pool offer, or one assigned to
+ * someone else): RLS refuses messages and photos from them, so the page hides
+ * the controls that could only fail, and leaves out the tenant's name.
+ */
+export function workerHoldsJob(
+  order: Pick<WorkOrder, "assigned_staff_id">,
+  viewerStaffId: number | null | undefined,
+): boolean {
+  if (order.assigned_staff_id == null) return false;
+  return viewerStaffId == null || order.assigned_staff_id === viewerStaffId;
+}
+
+/** What one viewer may see and do on one request. */
+export interface RequestPermissions {
+  /** sectionsForRole(role), narrowed for this request. */
+  visibility: RequestSectionVisibility;
+  /** Worker who does not hold this job: no messages, no photos, no tenant name. */
+  outsider: boolean;
+  /** May post on the timeline (the page still closes the composer once completed). */
+  canSend: boolean;
+  /** May upload photos, including retrying their own failed uploads. */
+  canAddPhotos: boolean;
+  /** Tenant may see and answer "Is it fixed?" / "Still a problem". */
+  canAnswerFix: boolean;
+}
+
+/**
+ * The one place that decides what a viewer may do on a request. Mirrors RLS:
+ * - a worker who does not hold the job cannot message on it or add photos;
+ * - a tenant viewing a landlord-filed request on their unit is view only (D3):
+ *   no messages, photos, internal notes or fix answers.
+ * Every write callback on the request page is derived from this, so a control
+ * never shows for a write the database will refuse.
+ */
+export function requestPermissions(
+  role: RequestViewerRole,
+  order: Pick<WorkOrder, "assigned_staff_id" | "submitted_by_landlord_id">,
+  viewerStaffId: number | null | undefined,
+): RequestPermissions {
+  const base = sectionsForRole(role);
+  const outsider = role === "maintenance" && !workerHoldsJob(order, viewerStaffId);
+  const tenantViewOnly = role === "tenant" && isLandlordFiledRequest(order);
+  const visibility: RequestSectionVisibility =
+    outsider || tenantViewOnly ? { ...base, composer: false, addPhotos: false, internalNotes: false } : base;
+  return {
+    visibility,
+    outsider,
+    canSend: visibility.composer,
+    canAddPhotos: visibility.addPhotos,
+    canAnswerFix: role === "tenant" && !tenantViewOnly,
+  };
 }
 
 /**

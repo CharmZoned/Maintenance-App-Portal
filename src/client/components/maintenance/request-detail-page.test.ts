@@ -19,7 +19,12 @@ import {
   RequestLoadingState,
   RequestNotAvailableState,
 } from "@/components/maintenance/request/request-states";
-import { backLinkFromSearch, notAvailableActionFor } from "@/components/maintenance/request/role-visibility";
+import {
+  backLinkFromSearch,
+  notAvailableActionFor,
+  requestPermissions,
+  sectionsForRole,
+} from "@/components/maintenance/request/role-visibility";
 import type { StaffMember } from "@/lib/data";
 import { photosCounterLabel } from "@/components/maintenance/request/request-photos-card";
 import type { MaintenanceComment, MaintenancePhoto, MaintenanceStatusEvent, WorkOrder } from "@/types";
@@ -407,6 +412,34 @@ describe("request page: completion, offers and links", () => {
     expect(workerHoldsJob({ assigned_staff_id: 5 }, 4)).toBe(false);
     expect(workerHoldsJob({ assigned_staff_id: 4 }, 4)).toBe(true);
     expect(workerHoldsJob({ assigned_staff_id: 4 }, null)).toBe(true);
+  });
+
+  describe("requestPermissions", () => {
+    it("tenant on a landlord-filed request: view only", () => {
+      const p = requestPermissions("tenant", { assigned_staff_id: 4, submitted_by_landlord_id: 2 }, null);
+      expect(p).toMatchObject({ canSend: false, canAddPhotos: false, canAnswerFix: false, outsider: false });
+      expect(p.visibility).toMatchObject({ composer: false, addPhotos: false, internalNotes: false });
+    });
+
+    it("tenant on their own request: may message, add photos and answer the fix check", () => {
+      const p = requestPermissions("tenant", { assigned_staff_id: 4, submitted_by_landlord_id: null }, null);
+      expect(p).toMatchObject({ canSend: true, canAddPhotos: true, canAnswerFix: true, outsider: false });
+      expect(p.visibility).toEqual(sectionsForRole("tenant"));
+    });
+
+    it("worker who does not hold the job: outsider, no messages or photos", () => {
+      const p = requestPermissions("maintenance", { assigned_staff_id: 5, submitted_by_landlord_id: null }, 4);
+      expect(p).toMatchObject({ outsider: true, canSend: false, canAddPhotos: false, canAnswerFix: false });
+      expect(p.visibility).toMatchObject({ composer: false, addPhotos: false, internalNotes: false, actionsPanel: true });
+      const holder = requestPermissions("maintenance", { assigned_staff_id: 4, submitted_by_landlord_id: 2 }, 4);
+      expect(holder).toMatchObject({ outsider: false, canSend: true, canAddPhotos: true });
+    });
+
+    it("admin: full rights on any request, never the tenant fix answers", () => {
+      const p = requestPermissions("admin", { assigned_staff_id: null, submitted_by_landlord_id: 2 }, 1);
+      expect(p).toMatchObject({ outsider: false, canSend: true, canAddPhotos: true, canAnswerFix: false });
+      expect(p.visibility).toEqual(sectionsForRole("admin"));
+    });
   });
 
   it("tenant fix state and summary", () => {
