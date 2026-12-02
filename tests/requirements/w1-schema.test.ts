@@ -429,6 +429,95 @@ describe("[W1] new requests get their workflow version from the server setting",
   });
 });
 
+// ── #111 (LP-B1): landlord-created requests ────────────────────────
+// 20261130140000_landlord_create_maintenance_request (staging PR #111) lets an
+// approved landlord INSERT an Open, unassigned request on their own property.
+// INSERT stays table-level (only UPDATE became per-column in 20261202100500),
+// so the landlord needs no column grant, and the zy_mr_workflow_defaults
+// BEFORE INSERT trigger treats the landlord's row exactly like a tenant's.
+describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same server defaults", () => {
+  const landlordDraft = (title: string, unitId: number | null) => ({
+    title,
+    description: "Reported by the owner.",
+    category: "General repair",
+    property_id: world.property.id,
+    unit_id: unitId,
+    permission_to_enter: true,
+  });
+
+  test("[W1] setting off: the landlord's request is v1 with no stage; setting on: v2 'submitted'", async () => {
+    await setV2("false");
+    await signInApp("landlord");
+    const v1 = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: loose rail", world.units.a.id));
+    expect(await mr(v1.id)).toMatchObject({
+      workflow_version: 1, work_stage: null, row_version: 0, status: "Open", submitted_by_tenant_id: null,
+    });
+
+    await setV2("true");
+    try {
+      const v2 = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: hallway light", null));
+      expect(await mr(v2.id)).toMatchObject({
+        workflow_version: 2, work_stage: "submitted", row_version: 0, status: "Open", submitted_by_tenant_id: null,
+        unit_id: null, property_id: world.property.id,
+      });
+      // Photos on the draft still work on a v2 row (status is Open while submitted).
+      const photo = await data.uploadMaintenancePhoto(v2.id, pngFile("owner.png"));
+      expect(photo.maintenance_request_id).toBe(v2.id);
+    } finally {
+      await setV2("false");
+    }
+  });
+
+  test("[W1] a landlord cannot choose the version, stage or other v2 fields either", async () => {
+    const base = {
+      title: "Owner sneaky",
+      description: "Trying to pick the workflow.",
+      category: "Other",
+      status: "Open",
+      property_id: world.property.id,
+      unit_id: world.units.a.id,
+      submitted_by_tenant_id: null,
+      is_test_data: false,
+    };
+    const extras = { workflow_version: 2, work_stage: "closed", row_version: 50, hold_kind: "parts", cancel_code: "other" };
+    const v1 = expectOk(await clients.landlord.from("MaintenanceRequests").insert({ ...base, ...extras }).select("*").single()) as {
+      id: number;
+    };
+    expect(await mr(v1.id)).toMatchObject({ workflow_version: 1, work_stage: null, row_version: 0, hold_kind: null, cancel_code: null });
+
+    await setV2("true");
+    try {
+      const v2 = expectOk(
+        await clients.landlord
+          .from("MaintenanceRequests")
+          .insert({ ...base, ...extras, workflow_version: 1, work_stage: "in_progress" })
+          .select("*")
+          .single(),
+      ) as { id: number };
+      expect(await mr(v2.id)).toMatchObject({ workflow_version: 2, work_stage: "submitted", status: "Open", row_version: 0, hold_kind: null });
+
+      // #111's own refusals still hold under v2: no pre-assigned or pre-scheduled row.
+      const assigned = await clients.landlord
+        .from("MaintenanceRequests")
+        .insert({ ...base, assigned_staff_id: world.staff.worker.id })
+        .select();
+      expect(assigned.error).not.toBeNull();
+    } finally {
+      await setV2("false");
+    }
+  });
+
+  test("[W1] the landlord stays read-only on the row they created: no UPDATE on any column", async () => {
+    await signInApp("landlord");
+    const wo = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: read-only", null));
+    for (const patch of [{ title: "Renamed" }, { priority: "Urgent" }, { status: "Closed" }, { work_stage: "closed" }]) {
+      const res = await clients.landlord.from("MaintenanceRequests").update(patch as never).eq("id", wo.id).select();
+      expect(res.error !== null || (res.data ?? []).length === 0, JSON.stringify(patch)).toBe(true);
+    }
+    expect(await mr(wo.id)).toMatchObject({ title: "Owner: read-only", status: "Open", row_version: 0 });
+  });
+});
+
 // ── stage → status ──────────────────────────────────────────────────
 describe("[W1] legacy status follows the v2 stage", () => {
   test("[W1] private.legacy_status_for_stage maps every stage (§5.1)", async () => {
