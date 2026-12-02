@@ -807,10 +807,9 @@ export interface Database {
           status: MaintenanceInvoiceStatus;
           issued_at: string | null;
           due_date: string | null;
-          issued_by: string | null;
+          // issued_by, voided_by, idempotency_key: not granted to authenticated (W3 review m4);
+          // admins read them through get_request_workflow → finance.
           voided_at: string | null;
-          voided_by: string | null;
-          idempotency_key: string | null;
           created_at: string;
         };
         Insert: Record<string, never>;
@@ -823,7 +822,7 @@ export interface Database {
           invoice_id: number;
           request_id: number;
           type: LandlordTransactionType;
-          /** Signed: payment / credit / write_off > 0, refund < 0. */
+          /** Signed: payment / credit / write_off > 0, refund and credit / write-off reversals < 0. */
           amount_cents: number;
           currency: string;
           method: FinanceMethod | null;
@@ -832,8 +831,7 @@ export interface Database {
           processor: "manual" | "stripe" | "stripe_connect";
           processor_ref: string | null;
           reverses_id: number | null;
-          recorded_by: string | null;
-          idempotency_key: string | null;
+          // recorded_by, idempotency_key: not granted to authenticated (W3 review m4).
           created_at: string;
         };
         Insert: Record<string, never>;
@@ -852,8 +850,7 @@ export interface Database {
           currency: string;
           processor: "manual" | "stripe" | "stripe_connect";
           processor_ref: string | null;
-          idempotency_key: string | null;
-          created_by: string | null;
+          // idempotency_key, created_by: not granted to authenticated (W3 review m4).
           created_at: string;
           voided_at: string | null;
         };
@@ -866,6 +863,7 @@ export interface Database {
           id: number;
           payout_id: number;
           request_id: number;
+          staff_id: number;
           price_version_id: number;
           amount_cents: number;
           currency: string;
@@ -1837,6 +1835,11 @@ export interface Database {
       };
       fin_my_billed: {
         Args: { p_year: number };
+        Returns: Json[];
+      };
+      // ── W3 notifications: fan-out failures (approved admins only) ──
+      admin_list_notification_failures: {
+        Args: { p_limit?: number };
         Returns: Json[];
       };
       // ── W3 markup settings (contract §3; admin only) ──

@@ -33,4 +33,6 @@ export function resolveFeatureFlags(env: FeatureFlagEnv): FeatureFlags {
   };
 }
 
-export const FEATURES: FeatureFlags = resolveFeatureFlags(import.meta.env);
+// `import.meta.env` is Vite's; outside Vite (Playwright specs importing shared modules
+// under plain Node) it is undefined, and every flag is off.
+export const FEATURES: FeatureFlags = resolveFeatureFlags(import.meta.env ?? {});

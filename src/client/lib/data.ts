@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { centsToDollars, sumCents, toCents } from "./money";
 import type { BilledRow } from "./billed-spend";
 import { financeApi, type BilledInvoice } from "./finance";
+import { FEATURES } from "./feature-flags";
 import {
   mapLandlord,
   mapProperty,
@@ -1481,14 +1482,18 @@ async function loadPricesByRequestIds(
  * - v2 requests count once invoiced: issued invoices from `fin_my_billed`,
  *   dated by when the invoice was issued (`completed_at` carries that date and
  *   `landlord_price` the invoice total). A failed invoice read leaves them out.
+ *
+ * FEATURES.maintenanceV2 off (`opts.v2`, read at call time): exactly the legacy
+ * computation, every closed request by its landlord price, and no finance call.
  */
-export async function listBilledRequests(closedSince: string): Promise<BilledRow[]> {
-  const { data, error } = await supabase
+export async function listBilledRequests(closedSince: string, opts: { v2?: boolean } = {}): Promise<BilledRow[]> {
+  const v2 = opts.v2 ?? FEATURES.maintenanceV2;
+  let query = supabase
     .from("MaintenanceRequests")
     .select("id, property_id, closed_at, created_at")
-    .eq("status", workOrderStatusToDb("closed"))
-    .eq("workflow_version", 1)
-    .gte("closed_at", closedSince);
+    .eq("status", workOrderStatusToDb("closed"));
+  if (v2) query = query.eq("workflow_version", 1);
+  const { data, error } = await query.gte("closed_at", closedSince);
   if (error) throwSb(error);
   const rows = data ?? [];
   const prices = new Map<number, number>();
@@ -1508,6 +1513,7 @@ export async function listBilledRequests(closedSince: string): Promise<BilledRow
     completed_at: r.closed_at,
     created_at: r.created_at,
   }));
+  if (!v2) return legacy;
   const since = new Date(closedSince);
   const year = Number.isNaN(since.getTime()) ? new Date().getFullYear() : since.getFullYear();
   let invoices: BilledInvoice[] = [];

@@ -1,4 +1,5 @@
 import type { PortalAudience } from "./safe-redirect";
+import { FEATURES } from "./feature-flags";
 
 /**
  * Icon for a nav row, by name (the admin rail draws them with Lucide; the names
@@ -38,10 +39,13 @@ export const PORTAL_BRAND = "Landlord Gopher";
  *
  * `isAdmin` only matters for the staff shell: destinations that are restricted
  * to admins (Finance, Settings) are left out when it is false. It defaults to true.
+ *
+ * `maintenanceV2` (default FEATURES.maintenanceV2, read at call time): Finance is
+ * a maintenance workflow v2 destination, so it is left out when the flag is off.
  */
 export function navItemsForAudience(
   audience: PortalAudience,
-  opts?: { isAdmin?: boolean },
+  opts?: { isAdmin?: boolean; maintenanceV2?: boolean },
 ): PortalNavItem[] {
   switch (audience) {
     case "tenant":
@@ -69,7 +73,8 @@ export function navItemsForAudience(
     case "staff":
     default: {
       const isAdmin = opts?.isAdmin ?? true;
-      const items: Array<PortalNavItem & { adminOnly?: boolean }> = [
+      const v2 = opts?.maintenanceV2 ?? FEATURES.maintenanceV2;
+      const items: Array<PortalNavItem & { adminOnly?: boolean; v2Only?: boolean }> = [
         { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: "home" },
         {
           id: "maintenance",
@@ -80,8 +85,8 @@ export function navItemsForAudience(
         },
         { id: "properties", label: "Properties", href: "/properties", icon: "building" },
         { id: "rent", label: "Rent", href: "/rent", icon: "dollar" },
-        // Maintenance finance (W3): invoices, payments, payouts. Admin only.
-        { id: "finance", label: "Finance", href: "/finance", icon: "dollar", adminOnly: true },
+        // Maintenance finance (W3): invoices, payments, payouts. Admin only, v2 only.
+        { id: "finance", label: "Finance", href: "/finance", icon: "dollar", adminOnly: true, v2Only: true },
         {
           id: "people",
           label: "People",
@@ -101,8 +106,8 @@ export function navItemsForAudience(
         { id: "settings", label: "Settings", href: "/settings", icon: "settings", adminOnly: true },
       ];
       return items
-        .filter((item) => isAdmin || !item.adminOnly)
-        .map(({ adminOnly: _adminOnly, ...item }) => item);
+        .filter((item) => (isAdmin || !item.adminOnly) && (v2 || !item.v2Only))
+        .map(({ adminOnly: _adminOnly, v2Only: _v2Only, ...item }) => item);
     }
   }
 }

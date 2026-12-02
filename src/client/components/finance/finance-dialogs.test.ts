@@ -289,7 +289,7 @@ describe("IssueInvoiceDialog and ReasonDialog", () => {
     await type("#fin-reason", "Wrong price");
     await click("Void invoice", document.querySelector('[role="dialog"]')!);
     expect(lastCall(fake, "fin_void_invoice").args).toMatchObject({ p_invoice_id: 77, p_reason: "Wrong price" });
-    expect(text()).toContain("Refund it before voiding");
+    expect(text()).toContain("Refund payments and reverse credits or write-offs before voiding");
     expect(hasButton("Void invoice")).toBe(true);
   });
 });
