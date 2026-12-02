@@ -1,6 +1,6 @@
 # Terminology conflicts
 
-These findings describe the portal at the [pinned staging revision](https://github.com/CharmZoned/Maintenance-App-Portal/commit/984ba1a0cb90cce5e4e0179b33962a00e8a0711a). Evidence from the separate public website is labeled with its own source revision. Equivalent labels appear together when they refer to the same action or object. Where a term is overloaded, the functional finding identifies the relevant scope, fields or side effects. Dictionary entries include additional locations and low-risk labels. The [decision register](TERMINOLOGY_DECISION_REGISTER.md) provides approval fields.
+These findings describe the portal at the [pinned staging revision](https://github.com/CharmZoned/Maintenance-App-Portal/commit/984ba1a0cb90cce5e4e0179b33962a00e8a0711a). Evidence from the separate public website is labeled with its own source revision. Equivalent labels appear together when they refer to the same action or object. Where a term is overloaded, the functional finding identifies the relevant scope, fields or side effects. Dictionary entries include additional locations and low-risk labels. The [decision register](TERMINOLOGY_DECISION_REGISTER.md) records the selected wording and scope. The original recommendations below retain the starting point for decisions already approved.
 
 - [P0 · Resolve before rollout](#p0--resolve-before-rollout)
 - [P1 · Resolve for the main copy rollout](#p1--resolve-for-the-main-copy-rollout)
@@ -24,7 +24,7 @@ These findings describe the portal at the [pinned staging revision](https://gith
 
 Admin and Administrator refer to the privilege role. Staff is a route audience or directory term. The office is the shared contact and sender. Property manager is a contact persona with an unavailable placeholder on tenant Home.
 
-#### Recommendation
+#### Original recommendation
 
 **Administrator role / the office contact / Team member directory**. Gives each audience an accurate word without translating a persona into a permission.
 
@@ -49,7 +49,7 @@ Other options include Admin role / Management office contact / Team member direc
 
 Same owner role and ownership relationship. A Landlords directory record can exist before a linked login. The filter and breadcrumb express different uses of the same relationship.
 
-#### Recommendation
+#### Original recommendation
 
 **Property owner / Property owner record**. Already used in public self-identification and names the relationship clearly.
 
@@ -74,7 +74,7 @@ Other options include Landlord / Landlord record or Owner / Owner record. High. 
 
 The maintenance role is an access role. Team member is a Staff profile that can represent office staff, a contractor or a technician and can precede account linking. Unmatched pending sign-ups may carry the technical maintenance token with no assigned Staff link.
 
-#### Recommendation
+#### Original recommendation
 
 **Maintenance technician role / Team member record**. Uses the job-facing term already present in sign-in. The Team label names a wider directory.
 
@@ -98,7 +98,7 @@ Other options include Maintenance worker role / Team member record or Maintenanc
 
 Advisory intent metadata, granted role and directory association are three facts. An administrator may assign and link together. Sign-in eligibility then depends on account approval and the linked record for applicable roles.
 
-#### Recommendation
+#### Original recommendation
 
 **Requested portal role / Assigned portal role / Link record**. Names what the user requested and what the office granted.
 
@@ -122,7 +122,7 @@ Other options include Requested access / Portal role / Link profile or Sign-up r
 
 Identical account stage can surface as Approved or Active. Email confirmation, account review, directory match and invitation delivery are independent. The People chip called Not invited comes from the absence of a matching account by link or email.
 
-#### Recommendation
+#### Original recommendation
 
 **Pending approval / Approved / Rejected / Suspended, plus No matching account and Confirm your email**. States the operation or condition the system actually reads.
 
@@ -146,7 +146,7 @@ Other options include Awaiting review / Access approved / Rejected / Access susp
 
 The staged account flow requires email verification and office approval. Application notification events cover maintenance and messages. Hosted Auth templates and any manual approval email service remain unverified.
 
-#### Recommendation
+#### Original recommendation
 
 **Sign in to check your approval status**. Describes the known way to check status before making a service promise.
 
@@ -170,7 +170,7 @@ Other options include We’ll contact you after review, with a verified support 
 
 Vendor association, vendor creation and a Staff assignment use different writes. A vendor-only list row can show a provider name while the queue still requires a Staff assignment.
 
-#### Recommendation
+#### Original recommendation
 
 **Link vendor / Add vendor / Assigned team member**. Makes record creation, association and accountable assignment visible.
 
@@ -195,7 +195,7 @@ Other options include Select vendor / Create vendor / Assignee or Vendor associa
 
 Open is stored state, inclusive filter and narrower subtitle. Staff assignment changes the status projection. Admin Active includes non-closed rows outside Needs action. Owner top-level Open includes holds, while grouped open excludes holds.
 
-#### Recommendation
+#### Original recommendation
 
 **Shared status map / Open requests / Needs assignment / narrower named counts**. Discloses state, assignment and aggregation scope independently.
 
@@ -219,7 +219,7 @@ Other options include Shared status map / Unresolved requests / Awaiting assignm
 
 Tenant urgent selection persists High. Stored Urgent renders Emergency. Assistance copy is a contact/safety instruction. The owner preference covers both high-priority classes.
 
-#### Recommendation
+#### Original recommendation
 
 **High / Emergency / Urgent repair support**. Keeps the severity ladder recognizable and calls out how to obtain assistance.
 
@@ -243,7 +243,7 @@ Other options include High priority / Emergency / Urgent maintenance help. High.
 
 Shared comments can reach eligible owner, tenant, office and technician. Internal messages may reach the office and a specifically scoped technician. Office notes use their own field. Admin inbox defaults to Internal, and request Timeline starts with the internal switch off.
 
-#### Recommendation
+#### Original recommendation
 
 **Shared with request participants / Internal message / Office notes**. Explicit audience copy reflects the separate storage and write paths.
 
@@ -265,7 +265,7 @@ Other options include Request participants / Office and designated technician / 
 
 The detail composer and inbox composer apply different eligibility checks. A broad closed-message claim exceeds the observed detail behavior.
 
-#### Recommendation
+#### Original recommendation
 
 **Messaging unavailable in this timeline, with inbox policy reviewed**. A surface-scoped label describes the control the user sees while product resolves workflow intent.
 
@@ -289,7 +289,7 @@ Other options include Request conversation closed, with a separately approved gl
 
 Office edits two scoped amounts. Worker-facing Cost is compensation. Owner Billed uses closed requests with recorded owner prices. That calculation tracks a different fact from invoice issuance, payment or disbursement.
 
-#### Recommendation
+#### Original recommendation
 
 **Maintenance pricing / Worker pay / Property owner price / Maintenance amount (detail) / Completed maintenance total (aggregate)**. Names the two amounts and describes the current completed-request projection.
 
@@ -313,7 +313,7 @@ Other options include Maintenance amounts / Technician pay / Landlord price / Co
 
 Zelle reported is an unverified external transfer on an intent. Confirmation writes a Payment. A paid charge, recorded payment, reference and receipt carry separate meanings.
 
-#### Recommendation
+#### Original recommendation
 
 **Payment attempt / Awaiting payment verification / Confirm payment received / Recorded payment**. Plain terms describe the transition from attempt to ledger entry.
 
@@ -336,7 +336,7 @@ Other options include Payment in progress / Transfer reported / Verify Zelle pay
 
 The initiation UI is a disconnected preview and the ledger reads scoped charges and payments. Pending total availability and reported Zelle have different sources.
 
-#### Recommendation
+#### Original recommendation
 
 **Preview rent payment / Payment ledger**. Sets an accurate expectation about what will happen on click.
 
@@ -360,7 +360,7 @@ Other options include Rent payment preview / Transaction history or View payment
 
 Null unit scopes to the whole property. Audience is a separate choice. Admin, scoped owner and eligible tenants have access under policy, with a personal uploader exception. Maintenance role has no document access from that scope.
 
-#### Recommendation
+#### Original recommendation
 
 **Who can see this document? / Whole property / Office only**. Shows who can see the file and which unit scope applies.
 
@@ -383,7 +383,7 @@ Other options include Document audience / Property-wide / Administrators only or
 
 Both entry buttons open the same property inquiry form. Stored kind is property with listing context. Tour intent and an appointment are absent from the captured fields.
 
-#### Recommendation
+#### Original recommendation
 
 **Ask about this home / Send inquiry**. Describes the shared inquiry and preserves the actual next step.
 
@@ -409,7 +409,7 @@ Other options include Inquire about this listing / Submit inquiry or Ask about a
 
 Current application views map to the same MaintenanceRequests row. A job label describes an actionable worker view. A targeted job offer is a distinct gated v2 entity.
 
-#### Recommendation
+#### Original recommendation
 
 **Maintenance request / My jobs for the technician’s view**. Gives users a stable shared record while retaining a task-oriented technician destination.
 
@@ -433,7 +433,7 @@ Other options include Maintenance request / My assignments or Request / Assigned
 
 Same tenant dialog from Home and Requests. Owner form uses property and location context and submits the same entity. Administrative intake creates a request on behalf of a reporter through a separate action.
 
-#### Recommendation
+#### Original recommendation
 
 **Request maintenance / Submit request / New request and Create request for office intake**. Pairs clear entry and commit wording with the actual role scope.
 
@@ -459,7 +459,7 @@ Other options include Report a maintenance issue / Submit maintenance request / 
 
 Assignment identifies who does the work. Scheduling records attendance and time. A held request's follow-up is a checkpoint. Missed is derived from elapsed visit timing and work state.
 
-#### Recommendation
+#### Original recommendation
 
 **Assign technician / Schedule visit / Arrival window / Follow-up date**. Uses different action/state names for distinct work and timing facts.
 
@@ -483,7 +483,7 @@ Other options include Assign team member / Book visit / Visit window / Follow-up
 
 Recorded completion, evidence and tenant feedback are separate. Eligible tenant response can reopen the same request. Shared owner-filed tenant access has different eligibility.
 
-#### Recommendation
+#### Original recommendation
 
 **Mark completed / Resolution summary / Completion photo / Tenant confirmation**. Tells the office and tenant which milestone was recorded.
 
@@ -506,7 +506,7 @@ Other options include Complete work / Work summary / After photo / Tenant feedba
 
 Permission is the recorded access decision. Contact/arrange entry expresses a condition before entry. Common area is the property-level location and may have no unit. Some forms offer different consent paths.
 
-#### Recommendation
+#### Original recommendation
 
 **Entry permission / Arrange entry first / Common area**. Names the user's actual consent and keeps it distinct from an assigned visit.
 
@@ -528,7 +528,7 @@ Other options include Permission to enter / Schedule entry with tenant / Shared 
 
 Legacy self-claim is frontend-flagged. New v2 rows have an independent server gate defaulting off. Targeted offers, owner approval, visits and price versions have separate records.
 
-#### Recommendation
+#### Original recommendation
 
 **Job offer for legacy / Targeted job offer / Property owner approval for v2**. Makes current and future workflows understandable when they coexist.
 
@@ -552,7 +552,7 @@ Other options include Available job / Technician offer / Owner authorization. Hi
 
 Destination and inbox list serve both conversation kinds. Office DM and request conversation have distinct row stores and audiences. Timeline also includes request history.
 
-#### Recommendation
+#### Original recommendation
 
 **Messages / Inbox / Office conversation / Request conversation / Request timeline**. Uses familiar terms with a clear level and audience for each.
 
@@ -576,7 +576,7 @@ Other options include Conversations / Conversation list / Office messages / Requ
 
 Same own-office thread from all CTA variants. A request association tags the office message while its audience stays with that conversation.
 
-#### Recommendation
+#### Original recommendation
 
 **Message the office / Landlord Gopher office**. Clear recipient and action with concise responsive copy.
 
@@ -598,15 +598,17 @@ Other options include Message Landlord Gopher / Landlord Gopher or Contact the o
 
 #### Functional finding
 
-Nav/KPI uses bounded unread conversations. Bell message rows share inbox reads while event rows use notification reads. Mark-all acts on the displayed snapshot.
+Navigation and dashboard counts count unread inbox conversations. The bell’s mark-all action marks every unread conversation in its loaded inbox, including rows beyond the bell’s message cap. It advances the event read point through the newest displayed event. Newer messages and events remain unread. [Read behavior](../../src/client/lib/notifications.ts#L707)
 
 #### Recommendation
 
-**Unread conversations / Notifications / Mark all as read**. Counts the group the action opens and explains the bounded read action.
+**Unread Conversations / Notifications / Mark All as Read**
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Conversations with new messages / Alerts / Mark shown as read. Medium. Test menu badge, bell, dashboard, day groups, and stale failures.
+**Conversations with New Messages / Notifications / Mark All Read**
+
+Use the same count label wherever the underlying unit is a conversation and pair the action with its actual scope. Verify the capped bell list, concurrent arrivals and failed writes.
 
 <a id="d26"></a>
 ### D26 · External notification channels and settings
@@ -622,15 +624,17 @@ Other options include Conversations with new messages / Alerts / Mark shown as r
 
 #### Functional finding
 
-Account channel preference, browser permission and device subscription are separate facts. Apps use Web Push on supported browsers and devices. Generic notification copy also applies to office messages.
+Account channel preference, browser permission and device subscription are separate facts. Supported desktop and mobile browsers use Web Push. The generic lock-screen text also covers office and request messages.
 
 #### Recommendation
 
-**Device notifications / Enable notifications on this device / You have a new notification.**. Covers phone and desktop and keeps lock-screen wording accurate and private.
+**Device Notifications / Enable Device Notifications / “You have a new notification.”**
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Browser notifications / Enable browser notifications / Open Landlord Gopher for an update. or Push notifications / Turn on device notifications / You have a Landlord Gopher update.. High. Validate provider modes, blocked vs unsupported states, multiple devices and actual iOS/Android receiving.
+**Push Notifications / Turn On Notifications / “Open Landlord Gopher for an update.”**
+
+Give the current-device action its own label. Check supported, blocked and unsupported states and test push on actual devices.
 
 <a id="d27"></a>
 ### D27 · Event vocabulary and new request preference
@@ -646,15 +650,17 @@ Other options include Browser notifications / Enable browser notifications / Ope
 
 #### Functional finding
 
-Notification copy varies by role and output channel. Owner New requests covers only High/Emergency creation. Captured event, preference key and presentation label can differ.
+Administrator intake uses `request.created`. For landlords, the category maps to `request.urgent` for new High or Emergency requests on owned properties. Visit, completion and release are separate events. Assignment release is displayed to administrators.
 
 #### Recommendation
 
-**New requests for office / High-priority and emergency requests for owner / Visit scheduled, Work completed, Technician released assignment**. Expresses event scope and uses the workflow's agreed nouns at each transition.
+**New Maintenance Requests / High-Priority and Emergency Requests / Visit Scheduled / Work Completed / Assignment Released**
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include New maintenance intake / Urgent owner requests / Visit booked, Job completed, Assignment released. Medium. Keep existing preference and event tokens compatible, including alias events, and verify recipient tests.
+**New Requests / New High-Priority and Emergency Requests / Visit Booked / Request Completed / Technician Released Assignment**
+
+Check the in-app and email label for each event and preserve recipient routing and preference keys.
 
 <a id="d28"></a>
 ### D28 · Rent destination titles
@@ -671,15 +677,17 @@ Other options include New maintenance intake / Urgent owner requests / Visit boo
 
 #### Functional finding
 
-Same Rent URL can host office operations or owner period reporting. Owner tenant history and tenant read-only transaction ledger have different grain and data scope.
+The administrator and landlord share the `/rent` route but see different views. The office workspace posts charges and records or verifies payments. The landlord `/rent` page is a monthly rollup, and landlord payment history groups a tenant’s charges by period. Tenant **Payment Ledger** lists charge and payment transactions for the authorized unit.
 
 #### Recommendation
 
-**Rent ledger / Rent roll / Payment history / Payment ledger**. Names each actual view and its purpose.
+**Rent Ledger / Rent Roll / Payment History**
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Rent management / Rent overview / Tenant rent history / Rent transactions. Medium. Preserve navigation and role scope, including the owner's mobile shortcut.
+**Rent Management / Rent Summary / Tenant Payment History**
+
+Verify the three labels on their normal entry points, including the landlord’s mobile shortcut and the selected-tenant context.
 
 <a id="d29"></a>
 ### D29 · Rent measures and charge status
@@ -695,15 +703,17 @@ Other options include Rent management / Rent overview / Tenant rent history / Re
 
 #### Functional finding
 
-Expected excludes waived charges. The office summary can include them when present. Overdue is date-derived. A charge balance, period outstanding amount and post-transaction running balance are different.
+The administrator charged and collected KPIs sum all included rows. Its outstanding KPI is the positive part of aggregate charges minus applied payments. The landlord metrics exclude waived charges and sum each charge’s nonnegative remaining amount. An individual charge balance is a separate calculation. The tenant running balance is the account balance after each ledger entry. Overdue can come from the stored charge status or a past-due balance.
 
 #### Recommendation
 
-**Rent charged / Expected rent / Outstanding rent / Balance after transaction / Unpaid, Partially paid, Paid, Waived**. Clear unit and scope for reporting and ordinary rent language for states.
+**Rent Charged / Expected Rent / Rent Collected / Ledger Balance / Outstanding Rent / Overdue Rent / Charge Balance / Running Balance / Unpaid, Partially Paid, Paid, Overdue, Waived**
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Total charges / Expected collectible rent / Rent due / Running balance / Open, Partial, Paid, Waived. High. Distinguish formulas and test waived, partial, overpaid and future-due cases.
+**Total Charges / Collectible Rent / Applied Payments / Period Balance / Remaining Rent / Past-Due Rent / Charge Balance / Balance After Entry / Open, Partial, Paid, Past Due, Waived**
+
+Keep the landlord and administrator totals distinguishable. Verify waived and overpaid charges, partial and overdue precedence, future-due charges and the tenant mobile and desktop ledger.
 
 <a id="d30"></a>
 ### D30 · Account, rental application and website inquiry
