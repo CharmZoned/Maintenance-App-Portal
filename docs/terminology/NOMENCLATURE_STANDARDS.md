@@ -31,11 +31,14 @@ Use **Requested access**, **Portal role** and **Link profile** in account review
 - **Rent charge** is a billed ledger obligation. **Payment attempt** tracks initiation. **Awaiting payment verification** describes a reported Zelle transfer. Use **Confirm payment received** for the confirmation action and **Recorded payment** for a posted transaction. A **Payment receipt** documents that transaction. Use **Preview rent payment** to enter the tenant preview and **Payment ledger** for the tenant's recorded transactions. **Rent roll** is the landlord's period view, **Rent ledger** the office's posting view and **Payment history** the landlord's tenant or unit history.
 - **Maintenance amounts** names the administrator panel. Use **Technician pay** and **Landlord price** for the respective amounts. Use **Completed maintenance amount** for the landlord amount shown on a completed request and **Completed maintenance total** for the sum of those amounts.
 - **Document type** describes purpose, such as lease or addendum. **File format** describes the file, such as PDF. Use **Shared with** for the audience, **Entire property** for the property-wide scope and **Office administrators** for the administrator-only option.
-- **Messages** is the destination. **Inbox** is the list. One **conversation** groups messages. An **office conversation** is between a portal user and the office. A **request conversation** follows a maintenance request. The **Request timeline** also shows status history. **Unread conversations** counts groups with new qualifying messages.
+- **Messages** is the approved visible label for the destination, conversation list, office conversation, request conversation and request history. Use the recipient or request details as context. An office conversation is between a portal user and the Landlord Gopher Team. A request conversation follows a specific maintenance request, and its history also shows status events. **Unread conversations** counts groups with new qualifying messages.
+- **Available Job** names a self-claim offer. **Technician Offer** names a targeted offer and **Landlord Approval** names pricing approval in the gated workflow.
 
 ## Navigation and labels
 
 Use the same destination label in primary navigation, mobile menus, breadcrumbs, accessibility names and support directions for the same audience. Use the canonical entity as the page title. An approved shorter menu label may retain context in its accessible name and page heading. Use role-specific destination names where the view, action or audience changes, as with **My jobs**, **Rent roll** or **Rent ledger**. Apply the same policy on mobile and desktop.
+
+Use one visible label for the same function across roles and screens. Give users the recipient, request or workflow context they need to distinguish occurrences of the function.
 
 Use a singular noun for an entity, detail page or field. Use plurals for collections and navigation, such as **Maintenance requests**, **Properties**, **Documents** and **Messages**. Use sentence case for navigation, headings, buttons, status chips and form labels. Preserve proper names and the platform's exact **Add to Home Screen** wording. Use the singular form for one result and plural for other counts. Let the number describe its unit, such as **1 unread conversation**, **2 unread conversations** or **3 requests need assignment**.
 
@@ -43,8 +46,9 @@ Use visible text as the basis for the accessible name. Include the action and ob
 
 | UI pattern | Proposed usage |
 | --- | --- |
-| Open intake | **Request Maintenance** for tenant and landlord entry points. **New request** is proposed for administrator intake pending D18. |
-| Commit intake | **Submit request** and **Create request** are proposed pending D18. |
+| Open intake | **Request Maintenance** for tenant, landlord and administrator entry points. |
+| Commit intake | **Submit Maintenance Request** for tenant, landlord and administrator submission. |
+| Entry permission | **Permission to enter** for the field, **Schedule entry with tenant** when entry needs arranging and **Shared area** for a property-wide request location. |
 | Assign and schedule | **Assign technician**, **Schedule visit** and **Reschedule visit** for individual steps. **Assign and schedule** for a combined submission. |
 | Management action | **Add property** for a new property, **Select vendor** for a request association, **Create vendor** for a vendor record, **Save changes** for editing. |
 | Close or cancel | **Close** dismisses a surface, including a submitted request that is still processing. **Cancel** abandons the current draft when that is the actual consequence. |
@@ -78,6 +82,8 @@ Use business terms for actions and state transitions. Use **Start work** for the
 ## Messages and notifications
 
 Identify the audience beside a compose control and in the displayed message. Use **Shared Message** with eligibility-aware supporting copy. Use **Internal Message** with a precise explanation of the office and designated technician audience for that message. Use **Landlord Gopher Notes** for the separate office notes field. These three labels use the casing approved in D10. Use **Messaging unavailable in this timeline** when the completed-request detail composer is disabled.
+
+Use **Message the Landlord Gopher Team** for the office contact button and **Landlord Gopher Team** for the sender label.
 
 Use **Notifications** for the bell and panel and **Notification preferences** for account settings. Use **In-app notifications**, **Email notifications** and **Device notifications** for channels. Keep browser permission, device registration, account preferences and delivery status independently understandable. Use **Mark all as read** for the bounded bell action. Use **New requests** for office intake and **High-priority and emergency requests** for the owner setting.
 
