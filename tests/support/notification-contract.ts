@@ -155,21 +155,57 @@ export async function skipUnlessColumns(
 
 type WriteResult = { data: unknown; error: { code?: string; message?: string } | null };
 
+export type RlsWriteOp = "insert" | "update" | "delete";
+
+export interface RlsWriteDeniedOptions {
+  /** Which statement the client attempted. */
+  op: RlsWriteOp;
+  /**
+   * Privileged (superuser / service-role) read run after the attempt.
+   * Return true only when the target row is unchanged, or the forged row was
+   * never inserted. A row that is merely invisible to the caller afterward is
+   * NOT proof: the write may have committed and then been hidden from
+   * `RETURNING` by the SELECT policy.
+   */
+  verifyUnchanged: () => Promise<boolean> | boolean;
+}
+
 /**
- * A cross-user write was refused by privilege or RLS — not by a missing column.
- * `42703` / PostgREST schema-cache misses must fail this probe.
+ * A cross-user write was refused by privilege or RLS. Not by a missing column,
+ * and not merely hidden from the caller afterward.
+ *
+ * - `42703` / PostgREST schema-cache misses fail the probe.
+ * - Any returned row fails the probe (the write landed and is visible).
+ * - INSERT must be rejected with `42501` / a row-level-security error. An
+ *   error-free empty `RETURNING` fails, even if the row is invisible.
+ * - UPDATE / DELETE may be rejected with `42501`, or silently filtered by RLS
+ *   (no error, zero rows).
+ * - In every case `verifyUnchanged` (a privileged read) must confirm the row
+ *   was not written.
  */
-export function expectRlsWriteDenied(result: WriteResult, why: string): void {
+export async function expectRlsWriteDenied(
+  result: WriteResult,
+  why: string,
+  opts: RlsWriteDeniedOptions,
+): Promise<void> {
   const code = result.error?.code ?? "";
   const message = result.error?.message ?? "";
   expect(
     code !== "42703" && code !== "PGRST204" && !/undefined column|could not find the/i.test(message),
     `${why}: schema mismatch (${code || "ok"} ${message})`.trim(),
   ).toBe(true);
-  const denied =
-    result.error !== null &&
-    (code === "42501" || /permission denied|row-level security/i.test(message));
-  expect(denied, `${why}: expected 42501 / RLS error, got ${code || "success"}`).toBe(true);
+  const rows = Array.isArray(result.data) ? result.data.length : result.data == null ? 0 : 1;
+  expect(rows, `${why}: ${opts.op} returned ${rows} row(s); the write landed`).toBe(0);
+  if (result.error !== null) {
+    const rlsError = code === "42501" || /permission denied|row-level security/i.test(message);
+    expect(rlsError, `${why}: expected 42501 / RLS error, got ${code || "error"} ${message}`.trim()).toBe(true);
+  } else {
+    expect(
+      opts.op,
+      `${why}: insert returned success with an empty RETURNING; that is not a denial`,
+    ).not.toBe("insert");
+  }
+  expect(await opts.verifyUnchanged(), `${why}: privileged read shows the ${opts.op} was written`).toBe(true);
 }
 
 /** In-memory product email/push capture. Distinct from Auth `outbox()`. */
