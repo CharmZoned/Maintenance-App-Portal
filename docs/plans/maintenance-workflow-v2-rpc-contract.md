@@ -191,7 +191,7 @@ All mutations take `p_expected_version int, p_idempotency_key uuid` last; they a
 
 ## 4. Messaging (WS-2 migration, WS-4b UI)
 
-- **Request link on `OfficeMessages`.** WS-2 adds `maintenance_request_id bigint NULL` to `OfficeMessages` (FK to `MaintenanceRequests`, ON DELETE SET NULL), with an index.
+- **Request link on `OfficeMessages`.** WS-2 adds `maintenance_request_id bigint NULL` to `OfficeMessages` (FK to `MaintenanceRequests`, ON DELETE SET NULL), with an index. *Superseded by amendment 2, item 11: the link is staging #127's `request_id`.*
   - RLS: unchanged. The thread is still the user's own office thread.
   - A non-null link requires the author to be an admin, or a user who can see that request (worker with an offer or assignment, owning landlord).
 - **RPC posting.** `mr_request_info`, `mr_provide_info`, `mr_worker_respond(ask)` and `mr_landlord_decide(ask)` post there for workers and landlords.
@@ -267,3 +267,7 @@ These are binding for both the database RPCs and the client. Migrations `2026120
    - Otherwise the warranty version stays `proposed` and the approved price is kept. This follows the plan decision that the warranty version does not replace the approved price.
    - An emergency version whose ratification is pending is not superseded when another version is written. `mr_ratify_emergency` approves it and sends any final cost written meanwhile to the owner.
 10. **Workers who can be offered work.** `p_staff_id` on `mr_create_offer` and `mr_declare_emergency` must be an active `Staff` row with an approved maintenance login. A trade mismatch is allowed; the client lists matching trades first and hides staff with no login.
+11. **One request link on `OfficeMessages`: `request_id`.** Staging #127 added `OfficeMessages.request_id` for "Regarding #MR-…". W2 adopts that column (migration `20261203190000`):
+    - W2's links are copied over and `maintenance_request_id` is dropped.
+    - The workflow RPCs write `request_id`.
+    - `office_messages_insert` is #127's policy plus W2's `private.can_link_office_message` as one more allowed case. So a link may come from an admin, a party who can see the request (a tenant only for a request they reported), the assigned worker, a worker with a live or accepted offer, or the owning landlord.

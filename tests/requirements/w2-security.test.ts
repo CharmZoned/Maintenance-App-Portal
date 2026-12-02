@@ -240,7 +240,7 @@ describe("[W2] authorization: every other role is refused (42501 / P0002) and no
          (select jsonb_agg(to_jsonb(a) order by a.id) from public."LandlordApprovals" a where a.request_id = any($1::bigint[])) as approvals,
          (select jsonb_agg(to_jsonb(c) order by c.id) from public."MaintenanceChangeOrders" c where c.request_id = any($1::bigint[])) as change_orders,
          (select count(*)::int from public."MaintenancePriceVersions" where request_id = any($1::bigint[])) as versions,
-         (select count(*)::int from public."OfficeMessages" where maintenance_request_id = any($1::bigint[])) as messages,
+         (select count(*)::int from public."OfficeMessages" where request_id = any($1::bigint[])) as messages,
          (select count(*)::int from public."MaintenanceRequestComments" where maintenance_request_id = any($1::bigint[])) as comments`,
       [`{${requestIds().join(",")}}`],
     );
@@ -445,14 +445,16 @@ describe("[W2] leaks: tenants, workers and owners see only their slice", () => {
       clients[p].from("OfficeMessages").insert({
         thread_user_id: world.users[p].id, author_user_id: world.users[p].id,
         author_role: p.startsWith("worker") ? "maintenance" : p.startsWith("landlord") ? "landlord" : "tenant",
-        body: "About this job", maintenance_request_id: req,
+        body: "About this job", request_id: req,
       });
     expect((await link("worker2", reassigned)).error).toBeNull(); // holds the open offer
     expect((await link("worker", full)).error).toBeNull(); // assigned
     expect((await link("worker3", full)).error).not.toBeNull();
     expect((await link("landlord", full)).error).toBeNull();
     expect((await link("landlord2", full)).error).not.toBeNull();
-    expect((await link("tenant", full)).error).not.toBeNull();
+    // Staging #127 (union policy): the tenant who reported the request may link it; another tenant may not.
+    expect((await link("tenant", full)).error).toBeNull();
+    expect((await link("tenant2", full)).error).not.toBeNull();
   });
 });
 
@@ -550,7 +552,7 @@ describe("[W2] the approval backstop holds on every path", () => {
       author_user_id: world.users.worker.id,
       author_role: "maintenance",
       body: "Question while offer is live",
-      maintenance_request_id: id,
+      request_id: id,
     });
     expect(liveMsg.error).toBeNull();
 
@@ -565,7 +567,7 @@ describe("[W2] the approval backstop holds on every path", () => {
       author_user_id: world.users.worker.id,
       author_role: "maintenance",
       body: "Should be blocked after expiry",
-      maintenance_request_id: id,
+      request_id: id,
     });
     expect(expiredMsg.error).not.toBeNull();
 
@@ -578,7 +580,7 @@ describe("[W2] the approval backstop holds on every path", () => {
       author_user_id: world.users.worker.id,
       author_role: "maintenance",
       body: "Should be blocked after decline",
-      maintenance_request_id: id2,
+      request_id: id2,
     });
     expect(declinedMsg.error).not.toBeNull();
   });

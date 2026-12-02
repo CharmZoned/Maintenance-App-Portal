@@ -1,7 +1,7 @@
 -- Wave 1 review fixes M2 and minor 1, in private.protect_maintenance_request().
 --
 -- Re-creates the function from its latest definition
--- (20261202100500_w1_legacy_guards) with only these changes:
+-- (20261202130500_w1_legacy_guards) with only these changes:
 --
 --   M2  On a v2 request, category, unit_id, property_id and
 --       submitted_by_tenant_id join the columns that change only under a

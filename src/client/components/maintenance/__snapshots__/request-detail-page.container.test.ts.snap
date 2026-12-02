@@ -97,7 +97,7 @@ exports[`RequestDetailPage container lock: load states > each role's loaded page
 exports[`RequestDetailPage container lock: load states > each role's loaded page > landlord messages the office 1`] = `
 "{
  "calls": [
-  "navigate(\\"/messages?office=me&about=Maple+Court+%C2%B7+Unit+1A+%C2%B7+MR-001000+%C2%B7+Kitchen+faucet+leaking\\")"
+  "navigate(\\"/messages?office=me&about=Maple+Court+%C2%B7+Unit+1A+%C2%B7+MR-001000+%C2%B7+Kitchen+faucet+leaking&regarding=10\\")"
  ],
  "banner": ""
 }"

@@ -360,7 +360,7 @@ describe("[W2] negotiation", () => {
     const o = await offer(id, world.staff.worker.id);
     await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "ask", p_counter_cents: null, p_reason: "Is there parking?" });
     const thread = await sql<{ body: string; author_role: string }>(
-      `select body, author_role from public."OfficeMessages" where maintenance_request_id = $1 and thread_user_id = $2 order by id`,
+      `select body, author_role from public."OfficeMessages" where request_id = $1 and thread_user_id = $2 order by id`,
       [id, world.users.worker.id]);
     expect(thread).toEqual([{ body: "Is there parking?", author_role: "maintenance" }]);
     await expectViews(id, { admin: ["review_worker_response", null] });
@@ -405,7 +405,7 @@ describe("[W2] landlord paths", () => {
     const { id, approval } = await pendingApproval("Owner asks");
     await ok("landlord", "mr_landlord_decide", id, { p_approval_id: approval, p_decision: "ask", p_note: "Which parts?", p_target_cents: null });
     const msgs = await sql<{ body: string; author_role: string }>(
-      `select body, author_role from public."OfficeMessages" where maintenance_request_id = $1 and thread_user_id = $2`, [id, world.users.landlord.id]);
+      `select body, author_role from public."OfficeMessages" where request_id = $1 and thread_user_id = $2`, [id, world.users.landlord.id]);
     expect(msgs).toEqual([{ body: "Which parts?", author_role: "landlord" }]);
     await expectViews(id, { admin: ["review_landlord_response", null], landlord: [null, "office"] });
     await ok("admin", "mr_provide_info", id, { p_request_id: id, p_answer: "A new trap and seals" });
@@ -430,7 +430,7 @@ describe("[W2] landlord paths", () => {
     await expectViews(id, { admin: [null, "landlord"], landlord: ["answer_info", null], tenant: [null, "office"] });
     await ok("landlord", "mr_provide_info", id, { p_request_id: id, p_answer: "Yes, behind the boiler" });
     await expectViews(id, { admin: ["price_and_offer", null], landlord: [null, "office"] });
-    const msgs = await sql(`select author_role from public."OfficeMessages" where maintenance_request_id = $1 order by id`, [id]);
+    const msgs = await sql(`select author_role from public."OfficeMessages" where request_id = $1 order by id`, [id]);
     expect(msgs.map((m) => m.author_role)).toEqual(["admin", "landlord"]);
   });
 

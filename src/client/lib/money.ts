@@ -23,7 +23,7 @@ function centsFromParts(negative: boolean, whole: string, fraction: string): num
   const dollars = Number(whole || "0");
   if (!Number.isSafeInteger(dollars) || dollars > MAX_SAFE_DOLLARS) return null;
   const frac = (fraction + "00").slice(0, 2);
-  const roundUp = fraction.length > 2 && fraction.charCodeAt(2) >= 53; /* '5' */
+  const roundUp = fraction.length > 2 && fraction[2] >= "5"; // third decimal is 5-9 (digits only, so a string compare is exact)
   const magnitude = dollars * 100 + Number(frac) + (roundUp ? 1 : 0);
   if (!Number.isSafeInteger(magnitude)) return null;
   // `0 - 0` is -0; normalise so a negative zero never shows as "-$0".

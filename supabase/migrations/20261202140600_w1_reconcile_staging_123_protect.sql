@@ -4,10 +4,20 @@
 -- property_id guard. Its timestamp sorts after part of this stack, so without this file the
 -- stack's protections and #123's guard would overwrite each other.
 --
--- Body: the latest definition in 20261202110100_w1_protect_v2_locks.sql, unchanged, plus #123's one addition:
+-- Body: the latest definition in 20261202140100_w1_protect_v2_locks.sql, unchanged, plus #123's one addition:
 --   AND NEW.property_id IS NOT DISTINCT FROM OLD.property_id
 -- on the four legacy RPC flows (accept, release, tenant_fix, tenant_reopen).
 -- The non-admin field lock already refuses property_id changes (W0 D3).
+--
+-- Also reconciled with staging #127 (20261202100000_landlord_request_reporter_and_guards),
+-- which sorts before this file and adds MaintenanceRequests.submitted_by_landlord_id with
+-- its own non-admin guard (private.protect_submitted_by_landlord, a separate trigger that
+-- stays in place). The landlord reporter is a submission field like submitted_by_tenant_id,
+-- so it joins the same two locks here:
+--   * the v2 lock (W1 review M2: on a v2 request it changes only under a v2_* flow);
+--   * the non-admin field lock.
+-- It is not in W1's column-level UPDATE grant (20261202130500): it is set at INSERT
+-- (table-level INSERT is unchanged) and no client path updates it.
 
 CREATE OR REPLACE FUNCTION private.protect_maintenance_request()
 RETURNS trigger
@@ -58,6 +68,7 @@ BEGIN
       OR NEW.unit_id IS DISTINCT FROM OLD.unit_id
       OR NEW.property_id IS DISTINCT FROM OLD.property_id
       OR NEW.submitted_by_tenant_id IS DISTINCT FROM OLD.submitted_by_tenant_id
+      OR NEW.submitted_by_landlord_id IS DISTINCT FROM OLD.submitted_by_landlord_id
       OR NEW.assigned_staff_id IS DISTINCT FROM OLD.assigned_staff_id
       OR NEW.scheduled_for IS DISTINCT FROM OLD.scheduled_for
       OR NEW.scheduled_end_at IS DISTINCT FROM OLD.scheduled_end_at
@@ -168,6 +179,7 @@ BEGIN
     OR NEW.unit_id IS DISTINCT FROM OLD.unit_id
     OR NEW.property_id IS DISTINCT FROM OLD.property_id
     OR NEW.submitted_by_tenant_id IS DISTINCT FROM OLD.submitted_by_tenant_id
+    OR NEW.submitted_by_landlord_id IS DISTINCT FROM OLD.submitted_by_landlord_id
     OR NEW.title IS DISTINCT FROM OLD.title
     OR NEW.description IS DISTINCT FROM OLD.description
     OR NEW.category IS DISTINCT FROM OLD.category
@@ -274,3 +286,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+COMMENT ON FUNCTION private.protect_maintenance_request() IS
+  'W1: for every caller (admins, service role and SQL editor included), workflow_version never changes (except v1 to v2 under lg.mr_flow v2_adopt); v2 workflow columns, and the status / category / unit / property / tenant or landlord reporter / assignment / schedule / pool / free-text columns of a v2 request, change only under lg.mr_flow v2_*. Then, for non-admins: cannot rewrite submission fields (incl. priority, vendor, property, either reporter), schedule, pool or tenant-confirmation fields, nor touch a Closed request or move it to Open; started_at/closed_at are server-set; maintenance cannot reassign and needs a stored work photo to complete. accept/release/tenant_fix/tenant_reopen RPCs pass through shape-checked, and none of them may change property_id (staging #123).';

@@ -1052,11 +1052,25 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 | `…130200_w0_record_payment_cents_and_replay` | Review M3: amounts must be whole cents, and a replay with a different payload is refused |
 | `…130300_w0_archive_more_children` | Review M4: the archive also keeps prices, staff notes and thread reads |
 | `…130400_w0_block_worker_reopen_to_open` | A worker can't move a job back to Open, except through the release flow |
+| `…235900_w0_reconcile_staging_123_protect` | Keeps the W0 protect trigger alongside staging #123's `property_id` guard |
+| `…235950_w0_photo_delete_closed_freeze` | Review #128: photo files and the tenant's photo rows can't be deleted once the request is Closed (admin still can) |
+| `20261202120100_w0_reconcile_staging_127` | Re-creates the photo-row DELETE policy, `can_select_maintenance_request` and the request select policy as the union of W0 and staging #127 |
 
 **Reconciled with staging PR #111 (landlord report-an-issue, LP-B1).** `20261130140000_landlord_create_maintenance_request` sorts before every W0 file and re-creates objects W0 also re-creates. The W0 files were edited in place (they have never been applied anywhere) so the final state is the union of both:
 - D5 (`…120400`): `landlord_owns_request_location` calls #111's `landlord_owns_property` for property-level requests; `landlord_owns_request`, `can_select_maintenance_request` and the request select policy keep #111's meaning and column predicates (landlord `INSERT … RETURNING` still works). #111's `maintenance_requests_insert_landlord` policy and `can_upload_maintenance_photo` are not re-created by W0 and stay as #111 wrote them.
 - D1 (`…120000`) and C1 (`…130000`): storage INSERT and DELETE stay bound to the uploader for every role, so a landlord uploads, retries and removes their own photo on their own Open, unassigned, landlord-created draft (LP-B1). Storage UPDATE is admin, or the uploading worker **or landlord** while `can_upload_maintenance_photo` holds and the request is not Closed. Tenants still never replace a file.
 - Proven by the `[W0] landlord report-an-issue (#111, LP-B1) survives the W0 policies` tests.
+
+**Reconciled with staging PR #127 (landlord follow-ups).** `20261202100000_landlord_request_reporter_and_guards` and `20261202120000_tenant_sees_landlord_requests` sort after every W0 file. Staging's files are not edited; `20261202120100_w0_reconcile_staging_127` sorts after them and re-creates the overlapping objects as the union:
+- `maintenance_photos_delete`: #127 lets the reporting landlord delete their own photo row while `can_upload_maintenance_photo` holds; W0 #128 freezes non-admin row deletes once the request is Closed. Final: admin; tenant or landlord uploader while `can_upload_maintenance_photo` holds and the request is not Closed; the failed-upload branch unchanged.
+- `can_select_maintenance_request` and `maintenance_requests_select`: #127's branch (the unit's current tenant reads landlord-filed unit requests) plus D5's single `landlord_owns_request_location` rule. No change in behaviour; D6 internal-comment scoping still applies to the unit tenant.
+- Not re-created: `can_upload_maintenance_photo`, `maintenance_comments_insert`, `office_messages_insert` and `protect_submitted_by_landlord` (W0 never defined them, so #127's version is already the union).
+- Proven by the `[W0] staging #127 (landlord follow-ups) and W0 hold together` tests. `tests/unit/migration-versions-unique.test.ts` fails if two migration files share a 14-digit version.
+
+**Wave 1 migrations renumbered after staging #127.** Supabase identifies a migration by its 14-digit version, and the first two W1 files had the same versions as #127's (`20261202100000`, `20261202110000`). None of the W1 files had been applied anywhere, so all fifteen moved after staging's latest (`20261202120000`) and the W0 #127 reconcile (`20261202120100`), keeping their order: `202612021000xx_w1_*` → `202612021300xx_w1_*` (`…130000_w1_request_workflow_columns` to `…130700_w1_staff_notes_admin_write`) and `202612021100xx_w1_*` → `202612021400xx_w1_*` (`…140000_w1_backstop_validity` to `…140600_w1_reconcile_staging_123_protect`). Wave 1 now sorts after #127, so its final definitions include #127's intent:
+- `…140600_w1_reconcile_staging_123_protect` (the last `protect_maintenance_request`): `submitted_by_landlord_id` joins `submitted_by_tenant_id` in the v2 lock and in the non-admin field lock. #127's own `protect_submitted_by_landlord` trigger stays.
+- `…130500_w1_legacy_guards`: the column-level UPDATE grant does not include `submitted_by_landlord_id`. It is set at INSERT (still table-level) and no client path updates it.
+- `…130000_w1_request_workflow_columns`: the BEFORE INSERT defaults trigger does not touch the reporter columns, so a landlord's v2 request keeps `submitted_by_landlord_id`.
 
 **Client**
 - `src/client/lib/money.ts`: integer-cents helpers.

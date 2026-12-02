@@ -1,6 +1,6 @@
 -- Wave 1 review fix (Comment #12):
 -- Validate all `mr_*` CHECK constraints added NOT VALID in
--- 20261202100000_w1_request_workflow_columns.sql so `pg_constraint.convalidated`
+-- 20261202130000_w1_request_workflow_columns.sql so `pg_constraint.convalidated`
 -- is true and Postgres can use them for query planning.
 -- VALIDATE CONSTRAINT takes SHARE UPDATE EXCLUSIVE (does not block reads/writes).
 

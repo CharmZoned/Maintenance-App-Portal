@@ -2,14 +2,14 @@
  * W1 — Wave 1 schema and pricing core (docs/plans/maintenance-workflow-v2.md
  * §3, §5.1, §8.1, §8.2, §8.4, §9, §11; Appendix B follow-up #1).
  *
- *   20261202100000_w1_request_workflow_columns   v2 columns, stage→status, insert/version/validate triggers
- *   20261202100100_w1_pricing_fn                 private.compute_maintenance_price (parity: w1-pricing-parity)
- *   20261202100200_w1_pricing_tables             pricing/negotiation tables, RLS, guards, resolve_markup_*
- *   20261202100300_w1_approval_backstop          scheduled/in_progress ⇒ approved or emergency
- *   20261202100400_w1_events_idempotency         MaintenanceWorkflowEvents, private.rpc_idempotency
- *   20261202100500_w1_legacy_guards              protect trigger v2 check, legacy price guard, column grants
- *   20261202100600_w1_backfill_legacy_prices     legacy price versions
- *   20261202100700_w1_staff_notes_admin_write    staff notes written by the office only
+ *   20261202130000_w1_request_workflow_columns   v2 columns, stage→status, insert/version/validate triggers
+ *   20261202130100_w1_pricing_fn                 private.compute_maintenance_price (parity: w1-pricing-parity)
+ *   20261202130200_w1_pricing_tables             pricing/negotiation tables, RLS, guards, resolve_markup_*
+ *   20261202130300_w1_approval_backstop          scheduled/in_progress ⇒ approved or emergency
+ *   20261202130400_w1_events_idempotency         MaintenanceWorkflowEvents, private.rpc_idempotency
+ *   20261202130500_w1_legacy_guards              protect trigger v2 check, legacy price guard, column grants
+ *   20261202130600_w1_backfill_legacy_prices     legacy price versions
+ *   20261202130700_w1_staff_notes_admin_write    staff notes written by the office only
  *
  * The Wave 2 RPCs do not exist yet, so v2 rows are moved with superuser SQL
  * under an allowlisted lg.mr_flow via private.set_mr_v2_flow() (what a v2 RPC
@@ -433,9 +433,11 @@ describe("[W1] new requests get their workflow version from the server setting",
 // ── #111 (LP-B1): landlord-created requests ────────────────────────
 // 20261130140000_landlord_create_maintenance_request (staging PR #111) lets an
 // approved landlord INSERT an Open, unassigned request on their own property.
-// INSERT stays table-level (only UPDATE became per-column in 20261202100500),
+// INSERT stays table-level (only UPDATE became per-column in 20261202130500),
 // so the landlord needs no column grant, and the zy_mr_workflow_defaults
 // BEFORE INSERT trigger treats the landlord's row exactly like a tenant's.
+// Staging #127 (20261202100000) adds submitted_by_landlord_id, which the
+// landlord INSERT policy now requires; the defaults trigger leaves it alone.
 describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same server defaults", () => {
   const landlordDraft = (title: string, unitId: number | null) => ({
     title,
@@ -452,6 +454,7 @@ describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same 
     const v1 = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: loose rail", world.units.a.id));
     expect(await mr(v1.id)).toMatchObject({
       workflow_version: 1, work_stage: null, row_version: 0, status: "Open", submitted_by_tenant_id: null,
+      submitted_by_landlord_id: world.landlord.id,
     });
 
     await setV2("true");
@@ -459,7 +462,7 @@ describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same 
       const v2 = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: hallway light", null));
       expect(await mr(v2.id)).toMatchObject({
         workflow_version: 2, work_stage: "submitted", row_version: 0, status: "Open", submitted_by_tenant_id: null,
-        unit_id: null, property_id: world.property.id,
+        submitted_by_landlord_id: world.landlord.id, unit_id: null, property_id: world.property.id,
       });
       // Photos on the draft still work on a v2 row (status is Open while submitted).
       const photo = await data.uploadMaintenancePhoto(v2.id, pngFile("owner.png"));
@@ -478,6 +481,7 @@ describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same 
       property_id: world.property.id,
       unit_id: world.units.a.id,
       submitted_by_tenant_id: null,
+      submitted_by_landlord_id: world.landlord.id,
       is_test_data: false,
     };
     const extras = { workflow_version: 2, work_stage: "closed", row_version: 50, hold_kind: "parts", cancel_code: "other" };
@@ -495,7 +499,10 @@ describe("[W1] a landlord's report-an-issue request (#111, LP-B1) gets the same 
           .select("*")
           .single(),
       ) as { id: number };
-      expect(await mr(v2.id)).toMatchObject({ workflow_version: 2, work_stage: "submitted", status: "Open", row_version: 0, hold_kind: null });
+      expect(await mr(v2.id)).toMatchObject({
+        workflow_version: 2, work_stage: "submitted", status: "Open", row_version: 0, hold_kind: null,
+        submitted_by_landlord_id: world.landlord.id,
+      });
 
       // #111's own refusals still hold under v2: no pre-assigned or pre-scheduled row.
       const assigned = await clients.landlord
@@ -1459,6 +1466,58 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     expect(await mr(id)).toMatchObject({ priority: "Urgent", vendor_id: world.vendor.id });
     // A v2 flow may still re-place a job (Wave 2 RPCs re-price and re-approve it).
     expect((await v2Update(id, `category = 'Electrical'`, [], "v2_offer")).error).toBeNull();
+  });
+
+  test("[W1] staging #127: the landlord reporter is a locked submission field (no UPDATE grant; v2 flow only on v2 rows)", async () => {
+    const [grant] = await sql<{ can: boolean }>(
+      `select has_column_privilege('authenticated', 'public."MaintenanceRequests"', 'submitted_by_landlord_id', 'UPDATE') as can`,
+    );
+    expect(grant.can).toBe(false);
+
+    const fileAsLandlord = async (title: string) =>
+      Number(
+        (
+          await sql<{ id: string }>(
+            `insert into public."MaintenanceRequests" (unit_id, property_id, submitted_by_landlord_id, title, description, category)
+             values (null, $1, $2, $3, 'Common area.', 'Electrical') returning id`,
+            [world.property.id, world.landlord.id, title],
+          )
+        )[0].id,
+      );
+    await setV2("true");
+    let v2: number;
+    try {
+      v2 = await fileAsLandlord("Owner-filed v2");
+    } finally {
+      await setV2("false");
+    }
+    expect(await mr(v2)).toMatchObject({ workflow_version: 2, submitted_by_landlord_id: world.landlord.id });
+
+    // API roles: refused by the column grant (admin included); the landlord too.
+    for (const client of [admin, clients.landlord]) {
+      const res = await client
+        .from("MaintenanceRequests")
+        .update({ submitted_by_landlord_id: world.otherLandlord.id } as never)
+        .eq("id", v2)
+        .select("id");
+      expect(res.error !== null || (res.data ?? []).length === 0).toBe(true);
+    }
+    // v2 lock: outside a v2 flow even the SQL editor cannot re-attribute it; a v2 flow can.
+    const direct = await sqlTry(`update public."MaintenanceRequests" set submitted_by_landlord_id = $2 where id = $1`, [
+      v2,
+      world.otherLandlord.id,
+    ]);
+    expect(direct.error?.code).toBe("42501");
+    expect(await mr(v2)).toMatchObject({ submitted_by_landlord_id: world.landlord.id });
+    // W2 narrows every v2 flow to its own columns (private.v2_flow_columns); none lists the
+    // landlord reporter, so no workflow step re-attributes it either.
+    expect((await v2Update(v2, `submitted_by_landlord_id = $2`, [world.otherLandlord.id])).error?.code).toBe("42501");
+
+    // A v1 row stays repairable from the SQL editor (the office's fix path).
+    const v1 = await fileAsLandlord("Owner-filed v1");
+    expect(
+      (await sqlTry(`update public."MaintenanceRequests" set submitted_by_landlord_id = null where id = $1`, [v1])).error,
+    ).toBeNull();
   });
 
   test("[W1] minor 1: a v2 request is never demoted; only the adoption flow promotes v1 to v2", async () => {

@@ -21,7 +21,7 @@
 --      v2_cancel     mr_cancel
 --
 -- 2. private.protect_maintenance_request() re-created from its latest body
---    (20261202110100_w1_protect_v2_locks). A line diff against that body
+--    (20261202140100_w1_protect_v2_locks). A line diff against that body
 --    shows only: two DECLAREd variables (v_allowed, v_bad) and one new block
 --    placed after the workflow_version immutability check and before the W1
 --    v2 lock. Under one of the flows above the block

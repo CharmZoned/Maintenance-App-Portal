@@ -9,6 +9,11 @@ import type { StaffMember } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/page-shell";
 import { EmptyState, ErrorRetry } from "@/components/patterns";
+import {
+  isReportedByOther,
+  tenantReporterLabel,
+  useRequestReporterNames,
+} from "@/lib/request-reporters";
 import type { TenantHomeContext, WorkOrder } from "@/types";
 import { TenantSubmitDialog } from "./tenant-submit-dialog";
 import { FEATURES } from "@/lib/feature-flags";
@@ -35,11 +40,14 @@ type TenantTab = "open" | "completed";
 const LIST_ERROR = "We couldn't load the requests. Check your connection and try again.";
 const SORT_KEY = "maintenance-list-sort:tenant";
 
-/** Tenant context: `#MR-001002 · Plumbing`. */
-function tenantContext(o: WorkOrder): string {
+/** Tenant context: `#MR-001002 · Plumbing` (plus `Reported by <landlord>` when landlord-filed). */
+function tenantContext(o: WorkOrder, reporterName?: string | null): string {
   const raw = o.request_number?.trim();
   const number = raw ? (raw.startsWith("#") ? raw : `#${raw}`) : null;
-  return [number, o.category || null].filter(Boolean).join(" · ") || "—";
+  const reportedBy = isReportedByOther(o)
+    ? `Reported by ${tenantReporterLabel(o, reporterName)}`
+    : null;
+  return [number, o.category || null, reportedBy].filter(Boolean).join(" · ") || "—";
 }
 
 /**
@@ -209,15 +217,16 @@ export function TenantRequestsPage({
   }, [orders, tab, sort, assigneeNameOf]);
 
   const thumbnails = useRequestThumbnails(useMemo(() => filtered.map((o) => o.id), [filtered]));
+  const reporterNames = useRequestReporterNames(orders);
 
   const items: RequestListItem[] = useMemo(
     () =>
       filtered.map((o) => ({
         order: o,
-        context: tenantContext(o),
+        context: tenantContext(o, reporterNames.get(o.id) ?? null),
         assigneeName: assigneeNameOf(o),
       })),
-    [filtered, assigneeNameOf],
+    [filtered, assigneeNameOf, reporterNames],
   );
 
   // Maintenance workflow v2: stage + who-acts-next for open and work_completed

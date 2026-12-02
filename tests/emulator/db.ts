@@ -51,11 +51,19 @@ export function migrationVersion(file: string): string {
  */
 export type MigrationStop = { before: string } | { through: string };
 
+/** Migration versions are the 14-digit file prefix (yyyymmddhhmmss). */
+const FULL_VERSION = /^\d{14}$/;
+
 function stopsHere(step: PlanStep, stop: MigrationStop): boolean {
   if (step.source === "baseline") return false;
   const version = migrationVersion(step.file);
   if ("before" in stop) return version >= stop.before;
-  return version > stop.through && !version.startsWith(stop.through);
+  // `through` must be a full version: a short prefix such as "202612021" would match every
+  // file of that day and silently apply more than intended.
+  if (!FULL_VERSION.test(stop.through)) {
+    throw new Error(`migration stop 'through' must be a full 14-digit version, got "${stop.through}"`);
+  }
+  return version > stop.through;
 }
 
 /**

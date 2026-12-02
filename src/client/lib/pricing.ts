@@ -1,8 +1,10 @@
 /**
  * Live price preview for the admin offer composer (plan §11).
  *
- * This mirrors `private.compute_maintenance_price` in
- * supabase/migrations/20261202100100_w1_pricing_fn.sql exactly: same inputs,
+ * This mirrors `private.compute_maintenance_price` as last defined in
+ * supabase/migrations/20261202140200_w1_markup_flag_definition.sql (which replaced the
+ * first version in 20261202130100_w1_pricing_fn.sql: one effective markup,
+ * markup_cents − discount, for every mode) exactly: same inputs,
  * same validation, same integer arithmetic, same output fields (snake_case, as
  * the `preview_maintenance_price` RPC returns them). It is for preview only —
  * every stored price is computed by the database. A parity test

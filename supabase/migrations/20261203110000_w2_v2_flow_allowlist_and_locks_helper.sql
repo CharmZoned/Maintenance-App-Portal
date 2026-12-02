@@ -16,7 +16,7 @@
 --   2. `private.v2_flow_columns` (which v2 flows and roles may change it?)
 --   3. `private.protect_maintenance_request` (is it protected from non-admin edits on v1?)
 --   4. Per-column `GRANT UPDATE (...) ON public."MaintenanceRequests" TO authenticated`
---      (from 20261202100400_w1_request_column_grants.sql).
+--      (from 20261202130500_w1_legacy_guards.sql).
 
 -- ── 1. Explicit allowlist of v2 workflow flow names ────────────────
 

@@ -435,6 +435,7 @@ export interface Database {
           request_number: string;
           unit_id: number | null;
           submitted_by_tenant_id: number | null;
+          submitted_by_landlord_id: number | null;
           title: string;
           description: string;
           category: string;
@@ -463,7 +464,7 @@ export interface Database {
           tenant_fix_response: string | null;
           tenant_fix_responded_at: string | null;
           tenant_fix_note: string | null;
-          /** 1 = legacy, 2 = maintenance workflow v2 (20261202100000). Set by the server at insert. */
+          /** 1 = legacy, 2 = maintenance workflow v2 (20261202130000). Set by the server at insert. */
           workflow_version: 1 | 2;
           /** v2 stage; NULL on v1 rows. status always equals legacy_status_for_stage(work_stage) on v2 rows. */
           work_stage: MaintenanceWorkStage | null;
@@ -480,6 +481,7 @@ export interface Database {
           request_number?: string;
           unit_id?: number | null;
           submitted_by_tenant_id?: number | null;
+          submitted_by_landlord_id?: number | null;
           title: string;
           description: string;
           category: string;
@@ -802,8 +804,7 @@ export interface Database {
           author_user_id: string | null;
           author_role: Database["public"]["Enums"]["app_role"];
           body: string;
-          /** W2: the request this message is about (NULL = general); only a party to the request may link it. */
-          maintenance_request_id: number | null;
+          request_id: number | null;
         };
         Insert: {
           id?: number;
@@ -812,7 +813,7 @@ export interface Database {
           author_user_id?: string | null;
           author_role: Database["public"]["Enums"]["app_role"];
           body: string;
-          maintenance_request_id?: number | null;
+          request_id?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["OfficeMessages"]["Insert"]>;
         Relationships: [];
@@ -1381,6 +1382,10 @@ export interface Database {
       confirm_maintenance_request_fixed: {
         Args: { p_request_id: number; p_fixed: boolean; p_note?: string | null };
         Returns: Database["public"]["Tables"]["MaintenanceRequests"]["Row"];
+      };
+      list_request_reporter_names: {
+        Args: { p_request_ids: number[] };
+        Returns: { request_id: number; landlord_name: string | null }[];
       };
       reopen_maintenance_request_not_fixed: {
         Args: { p_request_id: number; p_note: string };

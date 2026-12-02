@@ -28,6 +28,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import type { CommentVisibility, WorkOrder } from "@/types";
 import { MessageBubble } from "./message-bubble";
+import { RegardingRequest, useRequestNumbers } from "./regarding-request";
 import { MessageComposer } from "./message-composer";
 import { MessageThreadRow } from "./message-thread-row";
 import { ConversationUnavailable } from "./conversation-unavailable";
@@ -42,6 +43,8 @@ type ShownMessage = {
   at: string;
   outgoing: boolean;
   visibility?: CommentVisibility;
+  /** Office messages: the request it is about ("Regarding #MR-…"). */
+  requestId?: number | null;
 };
 
 const EMPTY_PEOPLE: InboxDirectory = { accounts: [], staff: [], tenants: [], landlords: [] };
@@ -80,6 +83,7 @@ export function AdminMessagesPage({
   const [error, setLocalError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ShownMessage[]>([]);
+  const requestNumbers = useRequestNumbers(useMemo(() => messages.map((m) => m.requestId), [messages]));
   const [threadLoading, setThreadLoading] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [mobileThread, setMobileThread] = useState(false);
@@ -219,6 +223,7 @@ export function AdminMessagesPage({
                 body: m.body,
                 at: m.created_at,
                 outgoing,
+                requestId: m.request_id ?? null,
               };
             }),
           );
@@ -313,7 +318,14 @@ export function AdminMessagesPage({
         if (selectedKeyRef.current !== key) return;
         setMessages((prev) => [
           ...prev,
-          { key: `o-${created.id}`, sender: "You · Admin", body: created.body, at: created.created_at, outgoing: true },
+          {
+            key: `o-${created.id}`,
+            sender: "You · Admin",
+            body: created.body,
+            at: created.created_at,
+            outgoing: true,
+            requestId: created.request_id ?? null,
+          },
         ]);
       }
     } catch (err) {
@@ -389,6 +401,15 @@ export function AdminMessagesPage({
                 side={m.outgoing ? "outgoing" : "incoming"}
                 visibility={m.visibility}
                 showVisibilityLabel={selected.kind === "request"}
+                footer={
+                  m.requestId != null ? (
+                    <RegardingRequest
+                      requestId={m.requestId}
+                      requestNumber={requestNumbers.get(m.requestId)}
+                      navigate={navigate}
+                    />
+                  ) : null
+                }
               />
             </div>
           ))

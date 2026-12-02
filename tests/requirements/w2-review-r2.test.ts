@@ -309,7 +309,7 @@ describe("[W2 r2] M3: an expired offer grants no preview; minor 8: office links 
     const link = () =>
       clients.worker2.from("OfficeMessages").insert({
         thread_user_id: world.users.worker2.id, author_user_id: world.users.worker2.id, author_role: "maintenance",
-        body: "About this job", maintenance_request_id: id,
+        body: "About this job", request_id: id,
       });
     expect((await sqlAs<{ n: number }>("worker2", `select count(*)::int n from public."MaintenanceRequests" where id = $1`, [id]))[0].n).toBe(1);
     await ageOffer(o.offer_id, "-1 minute");
