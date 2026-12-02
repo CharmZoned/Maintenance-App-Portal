@@ -116,6 +116,31 @@ Key/value: `key` PK, `value`, `updated_at`. Phase 1: staff/admin SELECT; admin D
 
 **WS-S S2 #6** (`20261114090000_*`): BEFORE INSERT trigger on `MaintenanceRequestPhotos` refuses a 6th row per request (`A maintenance request may have at most 5 photos`).
 
+### `OfficeContact` (`20261202200000_office_contact_and_settings_audit.sql`)
+
+Singleton office contact for the deployment: `id boolean` PK default `true` with `CHECK (id)`, `office_phone` / `after_hours_phone` (`text` null, ≤ 40 chars), `office_email` (`text` null, ≤ 254 chars, basic email check), `updated_at timestamptz` NOT NULL default `now()`, `updated_by uuid` → `auth.users` (ON DELETE SET NULL).
+
+**RLS:** ENABLE + FORCE. One policy, `office_contact_select_approved` (SELECT, `authenticated`, `private.current_role() IS NOT NULL` — approved accounts only). Table privileges: `authenticated` SELECT only; no INSERT/UPDATE/DELETE grants and no DML policies; `anon` has nothing. Pending, rejected and suspended users read no row and the app shows the `VITE_SUPPORT_*` values; signed-in approved users get each line from the row, falling back field by field to the env value (`src/client/hooks/use-support-contact.ts`).
+
+**Writes:** only `public.admin_update_office_contact` (below). The four `settings_admin_*` policies on `Settings` are unchanged.
+
+### `private.office_settings_audit`
+
+`id bigint` identity PK, `changed_at timestamptz` default `now()`, `changed_by uuid`, `area text` CHECK in (`rent_defaults`, `office_contact`), `old_values jsonb`, `new_values jsonb`. No grants to `anon` / `authenticated` (no client role can read it). Rows are inserted only by `admin_update_rent_defaults` and `admin_update_office_contact`, one per save.
+
+### Settings procedures (`20261202200100_settings_procedures.sql`)
+
+All four are `SECURITY DEFINER`, `SET search_path TO ''`, `EXECUTE` for `authenticated` only (revoked from `PUBLIC` and `anon`), and derive the target row from the approved account. Validation errors use SQLSTATE `22023`; a caller without the right role gets `42501`.
+
+| Function | Who | What |
+|----------|-----|------|
+| `public.update_tenant_phone(p_mobile_phone text) → text` | approved tenant (`current_tenant_id()` and role `tenant`) | Trims (blank → NULL, ≤ 40) and updates only `private.tenants.mobile_phone`; name and emergency contact untouched. Returns the stored value. |
+| `public.update_landlord_phone(p_mobile_phone text) → text` | approved landlord (`current_landlord_id()`) | Same rules for `Landlords.mobile_phone`. `Landlords` keeps admin-only UPDATE policies; this is the only owner write path. |
+| `public.admin_update_rent_defaults(p_default_rent_due_day integer, p_late_fee_amount numeric) → jsonb` | `private.is_admin()` | Due day 1–31, late fee ≥ 0 with at most two decimals. Upserts both `Settings` keys in one transaction (advisory lock serialises concurrent saves) and writes one audit row. `late_fee_grace_days` and `currency` are not touched. |
+| `public.admin_update_office_contact(p_office_phone text, p_office_email text, p_after_hours_phone text) → OfficeContact` | `private.is_admin()` | Trims (blank → NULL), validates length and email, upserts the singleton with `updated_by = auth.uid()`, writes one audit row. |
+
+Maintenance work phones use the existing phone-only call to `update_staff_profile(p_phone => …)`; the portal offers it only when `VITE_FEATURE_STAFF_WORK_PROFILE=true` (the staff schema release is not on production yet).
+
 ### `Applications`
 
 Rental applicants (not account approval). Do not confuse with `user_roles.account_status`.
@@ -245,6 +270,8 @@ Website contact form (`uuid` id). RLS on, **no policies** — intentional so onl
 | `public.record_payment(...)` | Phase 1.5: admin-only atomic payment + charge update; anon EXECUTE revoked (WS-S S2 #3) |
 | `public.delete_payment(id)` | Phase 1.5: admin-only atomic payment delete + balance recompute; anon EXECUTE revoked (WS-S S2 #3) |
 | `public.update_tenant_profile(...)` | LD-28: approved tenant updates own name/phone/emergency only |
+| `public.update_tenant_phone(text)` / `public.update_landlord_phone(text)` | Settings: approved tenant / owner updates own directory phone only |
+| `public.admin_update_rent_defaults(...)` / `public.admin_update_office_contact(...)` | Settings: admin-only Office settings writes, audited in `private.office_settings_audit` |
 | `public.initiate_tenant_payment(...)` | LD-27: tenant creates PaymentIntent; does not post Payments |
 | `public.report_zelle_sent` / `confirm_zelle_payment` | LD-27: tenant awaiting-verification → admin settle |
 | `public.submit_tenant_property_document(...)` | LD-30: tenant document metadata insert |

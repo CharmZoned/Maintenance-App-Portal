@@ -14,3 +14,11 @@ describe("resolveFeatureFlags", () => {
     }
   });
 });
+
+describe("staffWorkProfile flag", () => {
+  it("is off unless VITE_FEATURE_STAFF_WORK_PROFILE is exactly true", () => {
+    expect(resolveFeatureFlags({}).staffWorkProfile).toBe(false);
+    expect(resolveFeatureFlags({ VITE_FEATURE_STAFF_WORK_PROFILE: "true" }).staffWorkProfile).toBe(true);
+    expect(resolveFeatureFlags({ VITE_FEATURE_STAFF_WORK_PROFILE: "1" }).staffWorkProfile).toBe(false);
+  });
+});

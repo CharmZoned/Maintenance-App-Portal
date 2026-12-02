@@ -40,7 +40,7 @@ test.describe("[R6] Notification bell and Account prefs", () => {
 
   test("Account prefs save to the account and default email/phone off", async ({ page }) => {
     await signIn(page, "tenant");
-    await page.goto("/account");
+    await page.goto("/account?section=notifications");
     await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
     await expect(page.getByText(/save to your account/i)).toBeVisible();
     const email = page.getByRole("switch", { name: "Email" }).first();
@@ -76,7 +76,7 @@ test.describe("[R6] Notification UI at phone width", () => {
 test.describe("[R6] Phone setup copy (not physical lock-screen proof)", () => {
   test("Account explains phone notifications without claiming they are already on", async ({ page }) => {
     await signIn(page, "tenant");
-    await page.goto("/account");
+    await page.goto("/account?section=notifications");
     await expect(page.getByRole("heading", { name: "Phone notifications" })).toBeVisible();
     await expect(
       page.getByText(/not configured on this site yet|Enable phone notifications|Home Screen/i).first(),
@@ -88,7 +88,7 @@ test.describe("[R6] Phone setup copy (not physical lock-screen proof)", () => {
     await signIn(page, "tenant");
     await signOut(page);
     await signIn(page, "landlord");
-    await page.goto("/account");
+    await page.goto("/account?section=notifications");
     await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
   });
 });
