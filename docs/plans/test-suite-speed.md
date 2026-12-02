@@ -2,8 +2,8 @@
 
 **Decision record:** [ADR-0011](../adr/0011-test-suite-speed.md) (Accepted)
 **Base:** `staging` at `3fe8799`, measured 2026-12-02 on a 4-core machine
-**Status:** step 1 done (1.1, 1.2, 1.3, 1.5), results below; 1.4 is a separate pull
-request; step 2 deferred
+**Status:** step 1 done (1.1, 1.2, 1.3, 1.5), results below; 1.4 tried and dropped;
+step 2 deferred
 
 ## Step 1 result
 
@@ -20,7 +20,27 @@ Measured 2026-12-02 on the same 4-core machine, starting from `staging` at `c35b
 
 The extra file is `tests/unit/admin-dashboard.db.test.ts`, split out of
 `admin-dashboard.test.ts`. Three workers ran the smoke suite as fast as four, so three
-is the default. CI timings are on the pull request.
+is the default.
+
+In CI, two `staging` runs one merge apart (`48e8a0c` before, `34be930` after):
+
+| | Before | After |
+|---|---|---|
+| `Test` step | 123 s | 57 s |
+| `typecheck / build / test` job | 159 s | 91 s |
+| Smoke step | 99 s | 60 s |
+| `browser smoke (emulator)` job | 129 s | 101 s |
+| Whole run | 161 s | 104 s |
+
+The pull request's own run was a little faster: `Test` 44 s, its job 73 s, smoke step
+56 s.
+
+**1.4 was tried and dropped.** Downloading the browser takes 6–7 s. Restoring it from
+the cache takes 3 s, so a hit saves about 3 s, under the 5 s bar. Saving the cache after
+a miss costs 5 s. The rest of the `Install Chromium` step is the system libraries, which
+cannot be cached, and that is where the step's time varies: about 13 s on a normal run,
+46 s and about 140 s on two runs where the package mirror was slow. The workflow is
+back to the single `Install Chromium` step.
 
 ## Goal
 
@@ -157,6 +177,7 @@ GitHub-hosted runner and must be installed on every run.
 - How much of the 21–30 s is download and how much is system libraries has not been
   measured. Measure it on the pull request. If the step saves less than about 5 s, leave
   the workflow as it is and drop this item.
+- **Outcome:** measured, saves about 3 s, dropped. See "Step 1 result" above.
 - Pin the cache action by commit SHA, like the other actions in the workflow.
 - Do not rename jobs or add path filters: the job names are required checks
   ([`docs/ops/ci-required-checks.md`](../ops/ci-required-checks.md)).
