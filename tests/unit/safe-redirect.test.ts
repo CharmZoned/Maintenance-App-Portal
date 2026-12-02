@@ -63,7 +63,7 @@ describe("intentLoginLabel", () => {
     expect(intentLoginLabel("")).toBe("Sign in to your portal");
     expect(intentLoginLabel("   ")).toBe("Sign in to your portal");
     expect(intentLoginLabel("tenant")).toBe("Tenant sign-in");
-    expect(intentLoginLabel("Landlord")).toBe("Landlord sign-in");
+    expect(intentLoginLabel("Landlord")).toBe("Property owner sign-in");
     expect(intentLoginLabel("staff")).toBe("Staff and admin sign-in");
     expect(intentLoginLabel("unknown")).toBe("Sign in to your portal");
   });
@@ -152,13 +152,19 @@ describe("clampPathForAudience / resolveReadyLanding", () => {
     expect(clampPathForAudience("/payments", "tenant")).toBe("/payments");
     expect(clampPathForAudience("/payments/ledger", "tenant")).toBe("/payments/ledger");
     expect(clampPathForAudience("/rent", "tenant")).toBe(ROLE_HOME.tenant);
-    expect(clampPathForAudience("/rent", "landlord")).toBe(ROLE_HOME.landlord);
+    expect(clampPathForAudience("/rent", "landlord")).toBe("/rent");
+    expect(clampPathForAudience("/rent/history/5", "landlord")).toBe("/rent/history/5");
     expect(clampPathForAudience("/properties/3", "landlord")).toBe("/properties/3");
     expect(clampPathForAudience("/documents", "landlord")).toBe("/documents");
     expect(clampPathForAudience("/home", "landlord")).toBe("/home");
     expect(clampPathForAudience("/maintenance/3", "landlord")).toBe("/maintenance/3");
+    expect(clampPathForAudience("/maintenance/new", "landlord")).toBe("/maintenance/new");
     expect(clampPathForAudience("/messages", "landlord")).toBe("/messages");
     expect(clampPathForAudience("/rent", "staff")).toBe("/rent");
+    // Landlord-only screen: the staff shell has no page for it.
+    expect(clampPathForAudience("/maintenance/new", "staff")).toBe("/maintenance");
+    expect(clampPathForAudience("/maintenance/new", "tenant")).toBe(ROLE_HOME.tenant);
+    expect(clampPathForAudience("/maintenance/new", "maintenance")).toBe(ROLE_HOME.maintenance);
     expect(clampPathForAudience("/login", "staff")).toBe(ROLE_HOME.staff);
     expect(clampPathForAudience("/login", "tenant")).toBe(ROLE_HOME.tenant);
     expect(clampPathForAudience("/dashboard", "maintenance")).toBe(ROLE_HOME.maintenance);

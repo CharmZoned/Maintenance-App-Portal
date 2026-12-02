@@ -25,18 +25,17 @@ export async function listRequestReporterNames(requestIds: number[]): Promise<Ma
 }
 
 /**
- * True when a tenant is looking at a request they did not submit. A tenant
- * only sees their own requests and landlord-filed requests on their current
- * unit, so this means "filed by the landlord": view only, no reply, no fix
- * confirmation, no photos from the tenant.
+ * True when a request was filed by a landlord rather than a tenant. For a
+ * tenant viewing a landlord-filed request on their unit, this means view only:
+ * no reply, no fix confirmation, no photos from the tenant.
  */
-export function isReportedByOther(order: Pick<WorkOrder, "tenant_id">): boolean {
-  return order.tenant_id == null;
+export function isReportedByOther(order: Pick<WorkOrder, "submitted_by_landlord_id">): boolean {
+  return order.submitted_by_landlord_id != null;
 }
 
 /** "Reported by …" text for the tenant view. */
 export function tenantReporterLabel(
-  order: Pick<WorkOrder, "tenant_id" | "tenant_first_name" | "tenant_last_name">,
+  order: Pick<WorkOrder, "submitted_by_landlord_id" | "tenant_first_name" | "tenant_last_name">,
   landlordName: string | null | undefined,
 ): string {
   if (isReportedByOther(order)) return landlordName?.trim() || "Your landlord";
@@ -47,7 +46,9 @@ export function tenantReporterLabel(
  * Loads reporter names for the landlord-filed requests in `orders`. Failures
  * fall back to "Your landlord" (empty map), never to the tenant's own name.
  */
-export function useRequestReporterNames(orders: Pick<WorkOrder, "id" | "tenant_id">[]): Map<number, string> {
+export function useRequestReporterNames(
+  orders: Pick<WorkOrder, "id" | "submitted_by_landlord_id">[],
+): Map<number, string> {
   const key = useMemo(
     () =>
       orders

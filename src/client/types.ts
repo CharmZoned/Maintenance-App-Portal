@@ -279,6 +279,7 @@ export interface WorkOrder {
   property_id: number | null;
   unit_id: number | null;
   tenant_id: number | null;
+  submitted_by_landlord_id?: number | null;
   vendor_id: number | null;
   title: string;
   description: string | null;
@@ -287,7 +288,14 @@ export interface WorkOrder {
   status: WorkOrderStatus;
   permission_to_enter: boolean;
   assigned_staff_id?: number | null;
+  /** Visit: start of the arrival window (DB `scheduled_for`). */
   scheduled_at: string | null;
+  /**
+   * Visit: end of the arrival window (DB `scheduled_end_at`). Null = no window:
+   * a date only (noon-UTC sentinel) or an arrival time only. Format with
+   * `formatVisit` (lib/request-status).
+   */
+  scheduled_end_at?: string | null;
   completed_at: string | null;
   /**
    * What the worker is paid (MaintenanceRequestWorkerPrices). Readable by admin,
@@ -305,6 +313,14 @@ export interface WorkOrder {
   hold_reason?: string | null;
   next_follow_up_date?: string | null;
   created_at: string;
+  /** Worker job pool (20261118190000): when an admin offered it, a worker accepted it, or last released it. */
+  offered_at?: string | null;
+  accepted_at?: string | null;
+  released_at?: string | null;
+  /** Tenant's answer after completion: "confirmed" | "not_fixed"; cleared when reopened. */
+  tenant_fix_response?: "confirmed" | "not_fixed" | null;
+  tenant_fix_responded_at?: string | null;
+  tenant_fix_note?: string | null;
   // Joined
   property_name?: string | null;
   property_color?: string | null;
@@ -332,8 +348,15 @@ export interface MaintenancePhoto {
   caption: string | null;
   created_at: string;
   uploaded_by_role: string | null;
+  /** Auth user who added it (the completion-photo rule counts only the worker's own). */
+  uploaded_by_user_id?: string | null;
   /** Signed URL for display (ephemeral). */
   url?: string | null;
+  /**
+   * Storage reported no file at storage_path: the row was saved but the upload
+   * never finished. Such a photo does not prove a fix.
+   */
+  missing?: boolean;
 }
 
 export interface MaintenanceComment {
@@ -344,6 +367,8 @@ export interface MaintenanceComment {
   author_role: string | null;
   author_staff_id: number | null;
   author_tenant_id: number | null;
+  /** Auth user who wrote the comment (for landlord "You" and multi-author threads). */
+  author_user_id?: string | null;
   created_at: string;
 }
 
@@ -353,11 +378,15 @@ export interface MaintenanceStatusEvent {
   from_status: string | null;
   to_status: string;
   changed_by_role: string | null;
+  /** Auth user who made the change (null for system / deleted users). */
+  changed_by_user_id?: string | null;
   note: string | null;
   created_at: string;
 }
 
 export type DocumentVisibility = "tenant" | "staff" | "landlord";
+
+export type PropertyDocumentCategory = "lease" | "addendum" | "notice" | "other";
 
 export interface PropertyDocument {
   id: number;
@@ -369,6 +398,8 @@ export interface PropertyDocument {
   byte_size: number | null;
   storage_path: string;
   visibility: DocumentVisibility;
+  /** LD-29 / LP-B2 category CHECK; prefer over title heuristics for badges/chips. */
+  category?: PropertyDocumentCategory | string | null;
   uploaded_by_role: string | null;
   notes: string | null;
   created_at: string;

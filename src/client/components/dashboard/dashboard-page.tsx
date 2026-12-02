@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withFrom } from "@/lib/back-link";
 import { useApp } from "@/context";
 import { useShellChrome } from "@/components/chrome/shell-chrome-context";
-import { WorkOrderDialog } from "@/components/maintenance/work-order-dialog";
+import { AdminNewRequestDialog } from "@/components/maintenance/admin-new-request-dialog";
 import { PropertyDialog } from "@/components/properties/property-dialog";
 import { TenantDialog } from "@/components/tenants/tenant-dialog";
+import { AdminUploadDocumentDialog } from "@/components/documents/admin-upload-document-dialog";
 import { useAdminDashboard } from "@/hooks/use-admin-dashboard";
 import { formatDayShort, toDay } from "@/lib/admin-dates";
 import { AdminDashboardView } from "./admin-dashboard-view";
@@ -13,7 +15,7 @@ import type { QuickAddActionId } from "./quick-add-menu";
 /** How long the "Dashboard refreshed" strip stays up. */
 const NOTICE_MS = 8_000;
 
-type OpenDialog = "request" | "property" | "tenant" | null;
+type OpenDialog = "request" | "property" | "tenant" | "document" | null;
 
 /**
  * Admin Dashboard (Figma "001 - Admin Pages" · AH — Dashboard).
@@ -25,7 +27,7 @@ type OpenDialog = "request" | "property" | "tenant" | null;
 export function DashboardPage({ navigate }: { navigate: (to: string) => void }) {
   const app = useApp();
   const chrome = useShellChrome();
-  const { intro, state, reload } = useAdminDashboard({
+  const { intro, state, updatedAt, reload } = useAdminDashboard({
     displayName: chrome?.displayName ?? null,
     email: chrome?.email ?? "",
     role: chrome?.role ?? "",
@@ -81,10 +83,7 @@ export function DashboardPage({ navigate }: { navigate: (to: string) => void }) 
           navigate("/rent");
           break;
         case "upload-document":
-          navigate("/documents");
-          break;
-        case "new-listing":
-          navigate("/listings");
+          setDialog("document");
           break;
         case "new-message":
           navigate("/messages");
@@ -98,27 +97,36 @@ export function DashboardPage({ navigate }: { navigate: (to: string) => void }) 
     <>
       <AdminDashboardView
         intro={intro}
+        updatedAt={updatedAt}
         state={state}
         notice={notice}
         canCreateRequest={app.canCreateWorkOrders}
-        onNavigate={navigate}
+        // A request opened from the dashboard comes back here (?from=, UX-09).
+        onNavigate={(to) => navigate(/^\/maintenance\/\d+(\?|$)/.test(to) ? withFrom(to) : to)}
         onNewRequest={() => setDialog("request")}
         onQuickAdd={onQuickAdd}
         onRetry={() => void reload()}
         onAddProperty={() => setDialog("property")}
       />
 
-      <WorkOrderDialog
-        open={dialog === "request"}
-        onOpenChange={closeDialog}
-        onSaved={() => void refreshAfterSave()}
-      />
+      {app.canCreateWorkOrders ? (
+        <AdminNewRequestDialog
+          open={dialog === "request"}
+          onOpenChange={closeDialog}
+          onSaved={() => void refreshAfterSave()}
+        />
+      ) : null}
       {/* Saving a property updates the shell's list, which reloads the dashboard on its own. */}
       <PropertyDialog open={dialog === "property"} onOpenChange={closeDialog} />
       <TenantDialog
         open={dialog === "tenant"}
         onOpenChange={closeDialog}
         onSaved={() => void refreshAfterSave()}
+      />
+      <AdminUploadDocumentDialog
+        open={dialog === "document"}
+        onOpenChange={closeDialog}
+        onUploaded={() => void refreshAfterSave()}
       />
     </>
   );

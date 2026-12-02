@@ -129,8 +129,9 @@ export async function createLandlordRequest(
       photosUploaded++;
     } catch (err) {
       if (isAbortError(err) || signal?.aborted) throw err;
-      photoError = (err as Error).message || "A photo didn’t upload.";
-      break;
+      if (!photoError) {
+        photoError = (err as Error).message || "A photo didn’t upload.";
+      }
     }
   }
 

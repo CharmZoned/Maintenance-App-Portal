@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   OFFICE_THREAD_READ_EVENT,
-  countUnreadOfficeMessages,
   currentUserId,
-  getOfficeThreadReadAt,
-  listOfficeMessages,
+  getOwnOfficeThreadPreview,
   listOfficeThreads,
   subscribeOfficeInbox,
   subscribeOfficeThread,
@@ -69,10 +67,10 @@ export function useOfficeThreadPreview(): OfficeThreadPreview {
           error: null,
         });
       } else {
-        const [messages, readAt] = await Promise.all([listOfficeMessages(userId), getOfficeThreadReadAt(userId)]);
+        const preview = await getOwnOfficeThreadPreview(userId);
         setState({
-          lastMessage: messages.length ? messages[messages.length - 1] : null,
-          unread: countUnreadOfficeMessages(messages, { userId, isAdmin: false }, readAt),
+          lastMessage: preview.lastMessage,
+          unread: preview.unread,
           loading: false,
           error: null,
         });
@@ -94,7 +92,7 @@ export function useOfficeThreadPreview(): OfficeThreadPreview {
     };
   }, [load]);
 
-  // Live: any new message re-reads the preview (cheap: one thread, or the inbox summary).
+  // Live: any new message re-reads the preview (bounded to the newest row + count).
   useEffect(() => {
     if (!ctx) return;
     const refresh = () => void load();

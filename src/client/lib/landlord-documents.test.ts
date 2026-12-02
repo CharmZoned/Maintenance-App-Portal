@@ -69,6 +69,12 @@ describe("landlord document helpers", () => {
     );
     expect(documentBadge(doc({ title: "Community rules", file_name: "Community rules.pdf" }))).toBe("Other");
     expect(documentBadge(doc({ title: "Parking rules", file_name: "Parking rules.pdf" }))).toBe("Other");
+    expect(documentBadge(doc({ title: "Misc file", file_name: "misc.pdf", category: "lease" }))).toBe("Lease");
+    expect(documentBadge(doc({ title: "Misc file", file_name: "misc.pdf", category: "notice" }))).toBe("Notice");
+    expect(documentBadge(doc({ title: "Lease copy", file_name: "lease.pdf", category: "addendum" }))).toBe("Other");
+    // "other" is the column default on every legacy/admin row — keep the title heuristics.
+    expect(documentBadge(doc({ title: "Lease renewal", file_name: "lease.pdf", category: "other" }))).toBe("Lease");
+    expect(documentBadge(doc({ title: "House rules", file_name: "rules.pdf", category: "other" }))).toBe("Notice");
   });
 
   it("names whole-building and unit scope", () => {

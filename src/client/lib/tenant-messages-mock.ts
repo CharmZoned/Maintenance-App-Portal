@@ -1,10 +1,9 @@
 /**
- * Typed mock inbox + threads for the Tenant Messages screen (Figma M/T/D).
+ * Legacy typed mock inbox for Tenant Messages demo states (`?demo=empty|error`)
+ * and unit tests of the old Figma sample threads.
  *
- * // TODO(data-gap): messages backend not available
- * No conversations / messages tables exist in Supabase. This module is the
- * sole data source until a messages/chat migration is approved. Do not wire
- * Supabase `.from(...)` for chat here.
+ * Live tenant messaging uses OfficeMessages + MaintenanceRequestComments via
+ * `tenant-messages-page.tsx`. Keep this module for demo scenario helpers only.
  */
 
 export type MockMessageSide = "outgoing" | "incoming";
@@ -275,7 +274,7 @@ export const TENANT_MESSAGES_MOCK: TenantMessagesMockBundle = {
       id: MOCK_THREAD_IDS.brokenHeater,
       kind: "request",
       title: "WO-1799 · Broken heater",
-      preview: "Closed · Replaced thermostat.",
+      preview: "Completed · Replaced thermostat.",
       timeLabel: "Mon 10 Nov",
       unread: false,
       openRequestPath: "/maintenance",
@@ -295,7 +294,7 @@ export const TENANT_MESSAGES_MOCK: TenantMessagesMockBundle = {
         {
           id: "m-1799-2",
           sender: "Sam Fixit · Maintenance",
-          body: "Closed · Replaced thermostat.",
+          body: "Completed · Replaced thermostat.",
           timeLabel: "Mon 10 Nov · 2:40 pm",
           side: "incoming",
         },

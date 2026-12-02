@@ -9,7 +9,7 @@ import { ErrorRetry, SkeletonRow } from "@/components/patterns";
 import { LandlordDocumentRow } from "@/components/landlord";
 import { landlordDocumentRowModel } from "@/lib/landlord-documents";
 import { isOpenRequest } from "@/lib/request-status";
-import { WorkOrderDialog } from "@/components/maintenance/work-order-dialog";
+import { AdminNewRequestDialog } from "@/components/maintenance/admin-new-request-dialog";
 import {
   LandlordSubmitDialog,
   unitDisplayName,
@@ -310,7 +310,7 @@ export function UnitPage({
           onCreated={() => void load({ quiet: true })}
         />
       ) : app.canCreateWorkOrders ? (
-        <WorkOrderDialog
+        <AdminNewRequestDialog
           open={woDialogOpen}
           onOpenChange={(o) => {
             setWoDialogOpen(o);

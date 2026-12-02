@@ -6,29 +6,40 @@ import { useRouter, type Route } from "./hooks/use-router";
 import { AppContext } from "./context";
 import { ErrorBanner } from "./components/error-banner";
 import { NoticeBanner } from "./components/notice-banner";
+import { MAIN_CONTENT_ID } from "./lib/focus-return";
 import { PortalErrorBoundary } from "./components/portal-error-boundary";
 import { DashboardPage } from "./components/dashboard/dashboard-page";
 import { PropertiesList } from "./components/properties/properties-list";
 import { PropertyPage } from "./components/properties/property-page";
 import { UnitPage } from "./components/units/unit-page";
+import { LandlordPropertiesPage } from "./components/properties/landlord-properties-page";
+import { LandlordPropertyPage } from "./components/properties/landlord-property-page";
 import { TenantsList } from "./components/tenants/tenants-list";
 import { TenantPage } from "./components/tenants/tenant-page";
 import { LeasesPage } from "./components/leases/leases-page";
 import { RentPage } from "./components/rent/rent-page";
+import { LandlordRentRollPage } from "./components/rent/landlord-rent-roll-page";
+import { LandlordPaymentHistoryPage } from "./components/rent/landlord-payment-history-page";
 import { MaintenancePage } from "./components/maintenance/maintenance-page";
+import { LandlordReportIssuePage } from "./components/maintenance/landlord-report-issue-page";
 import { MyJobsPage } from "./components/maintenance/my-jobs-page";
 import { RequestDetailPage } from "./components/maintenance/request-detail-page";
 import { CalendarPage } from "./components/calendar/calendar-page";
 import { TenantDocumentsPage } from "./components/documents/tenant-documents-page";
 import { LandlordDocumentsPage } from "./components/documents/landlord-documents-page";
+import { AdminDocumentsPage } from "./components/documents/admin-documents-page";
+import { ListingsPage } from "./components/listings/listings-page";
 import { SettingsPage } from "./components/settings/settings-page";
 import { LandlordsPage } from "./components/landlords/landlords-page";
 import { ApplicationsPage } from "./components/applications/applications-page";
 import { UsersPage } from "./components/users/users-page";
 import { LoginPage } from "./components/auth/login-page";
-import { ResetRequestPage, ResetConfirmPage } from "./components/auth/reset-password-page";
+import {
+  ResetConfirmPage,
+  ResetLinkExpiredPage,
+  ResetRequestPage,
+} from "./components/auth/reset-password-page";
 import { BlockedPage } from "./components/auth/blocked-page";
-import { StubPage } from "./components/stub-page";
 import { AccountPage } from "./components/account/account-page";
 import { PageShell } from "./components/page-shell";
 import {
@@ -43,8 +54,11 @@ import { FoundationGalleryPage } from "./components/foundation/foundation-galler
 import { PeoplePage } from "./components/people/people-page";
 import { MessagesPage } from "./components/messages/messages-page";
 import { NotificationsHost } from "./components/messages/notifications-host";
+import { useInboxUnread } from "./components/messages/use-inbox-unread";
 import { TenantHomePage } from "./components/home/tenant-home-page";
+import { ViewerScopeProvider } from "./hooks/use-viewer-scope";
 import { LandlordHomePage } from "./components/home/landlord-home-page";
+import { useOwnerName } from "./components/landlord/use-owner-name";
 import { PaymentsPage } from "./components/payments";
 import {
   DEMO_ACCOUNTS,
@@ -66,9 +80,9 @@ import {
   type PortalAudience,
 } from "./lib/safe-redirect";
 
-function activeFor(route: Route): string {
+function activeFor(route: Route, staffShell: boolean): string {
   if (route.name === "property" || route.name === "unit") return "properties";
-  if (route.name === "request") return "maintenance";
+  if (route.name === "request" || route.name === "report-issue") return "maintenance";
   if (
     route.name === "tenant" ||
     route.name === "tenants" ||
@@ -79,23 +93,31 @@ function activeFor(route: Route): string {
   }
   // Staff-only screens without a rail entry of their own: leases belong with the
   // rent roll, applications come in through the website listings, and the
-  // calendar now lives on the dashboard. (Other shells have no such nav ids.)
+  // calendar now lives on the dashboard. (Other shells have no such nav ids;
+  // the technician shell lists Calendar itself.)
   if (route.name === "leases") return "rent";
   if (route.name === "applications") return "listings";
-  if (route.name === "calendar") return "dashboard";
+  if (route.name === "calendar") return staffShell ? "dashboard" : "calendar";
   if (route.name === "account") return "account";
   // Payments are Home CTAs in Figma — keep Home nav highlight.
   if (route.name === "payments" || route.name === "payments-ledger") return "home";
+  // Landlord rent roll / payment history sit under Home in Figma (LR / LRH).
+  // Staff has no payment-history page: the staff shell renders Not found for it, so
+  // highlight nothing (same as any not-found route). Tenant and maintenance
+  // audiences are clamped off this route, so Home is only ever the landlord shell's.
+  if (route.name === "rent-history") return staffShell ? "not-found" : "home";
+  if (route.name === "rent" && !staffShell) return "home";
   return route.name;
 }
 
-type AuthScreen = "login" | "reset-request" | "reset-confirm";
+type AuthScreen = "login" | "reset-request";
+
+/** Where reset emails land. Choosing a new password is driven by this path. */
+const RESET_PASSWORD_PATH = "/reset-password";
 
 export function App() {
   const auth = useAuth();
-  const [authScreen, setAuthScreen] = useState<AuthScreen>(() =>
-    window.location.pathname === "/reset-password" ? "reset-confirm" : "login",
-  );
+  const [authScreen, setAuthScreen] = useState<AuthScreen>("login");
   const ready = auth.gate.state === "ready";
   const isAdmin = auth.gate.state === "ready" && auth.gate.role.role === "admin";
   const isTenant =
@@ -111,6 +133,17 @@ export function App() {
     auth.gate.role.role === "maintenance" &&
     auth.gate.role.staff_id != null;
   const state = useAppState(ready, { isAdmin, isTenant, isLandlord, isMaintenance });
+  // Owners are greeted by the name on their Landlords record, not their role.
+  const ownerName = useOwnerName(isLandlord && auth.gate.state === "ready" ? auth.gate.role.landlord_id : null);
+  // The viewer's own ids, so their own request-timeline entries read "You".
+  const viewerIds =
+    auth.gate.state === "ready"
+      ? {
+          userId: auth.gate.user.id as string | null,
+          staffId: auth.gate.role.staff_id ?? null,
+          tenantId: auth.gate.role.tenant_id ?? null,
+        }
+      : { userId: null, staffId: null, tenantId: null };
   const { path, search, route, navigate, replace } = useRouter();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifUnread, setNotifUnread] = useState(false);
@@ -128,16 +161,17 @@ export function App() {
     isAdmin,
     refreshKey: path,
   });
+  // Messages badge for the tenant / landlord / technician shells: the same inbox rule.
+  const portalUnread = useInboxUnread({
+    enabled: ready && (isTenant || isLandlord || isMaintenance),
+    role: isTenant ? "tenant" : isLandlord ? "landlord" : isMaintenance ? "maintenance" : null,
+    refreshKey: path,
+    viewerKey: auth.gate.state === "ready" ? auth.gate.user.id : undefined,
+  });
 
   useEffect(() => {
     if (ready) reportLocation(path);
   }, [path, ready]);
-
-  useEffect(() => {
-    if (window.location.pathname === "/reset-password") {
-      setAuthScreen("reset-confirm");
-    }
-  }, []);
 
   // Phase 4b / WS-R + role shell: one replace landing (redirect/intent → clamp).
   // No separate effects — avoids same-tick order races and replace-then-push history.
@@ -145,7 +179,7 @@ export function App() {
   // /reset-password → role home before the form can submit.
   useEffect(() => {
     if (!ready) return;
-    if (window.location.pathname === "/reset-password") return;
+    if (window.location.pathname === RESET_PASSWORD_PATH) return;
     const audience: PortalAudience = isTenant
       ? "tenant"
       : isLandlord
@@ -213,25 +247,31 @@ export function App() {
     );
   }
 
+  // Leaving /reset-password always moves the URL off it, so signing in next
+  // does not land on the change-password screen.
+  const leaveResetPassword = (screen: AuthScreen) => {
+    auth.setAuthError(null);
+    setAuthScreen(screen);
+    if (path === RESET_PASSWORD_PATH) navigate("/", { search: "" });
+  };
+
   if (auth.gate.state === "unauthenticated") {
+    // No session on /reset-password: the link expired, was used, or the page
+    // was opened directly. Password fields could never save here (UX-01).
+    if (path === RESET_PASSWORD_PATH) {
+      return withStagingChrome(
+        <ResetLinkExpiredPage
+          onRequestNew={() => leaveResetPassword("reset-request")}
+          onBack={() => leaveResetPassword("login")}
+        />,
+      );
+    }
     if (authScreen === "reset-request") {
       return withStagingChrome(
         <ResetRequestPage
           error={auth.authError}
-          onBack={() => setAuthScreen("login")}
+          onBack={() => leaveResetPassword("login")}
           onSubmit={auth.requestPasswordReset}
-        />,
-      );
-    }
-    if (authScreen === "reset-confirm") {
-      return withStagingChrome(
-        <ResetConfirmPage
-          error={auth.authError}
-          onSubmit={auth.updatePassword}
-          onDone={() => {
-            window.history.replaceState(null, "", "/dashboard");
-            setAuthScreen("login");
-          }}
         />,
       );
     }
@@ -241,8 +281,34 @@ export function App() {
         error={auth.authError}
         onLogin={auth.login}
         onSignup={auth.signup}
-        onForgot={() => setAuthScreen("reset-request")}
+        onForgot={() => leaveResetPassword("reset-request")}
         onDemoSignedIn={goDemoHome}
+      />,
+    );
+  }
+
+  // Signed in on /reset-password: from a reset email link (any account state,
+  // so a pending account can still set a password), or opened directly to
+  // change the password — then Cancel goes back to the role home.
+  if (path === RESET_PASSWORD_PATH) {
+    const resetHome = ready
+      ? ROLE_HOME[
+          isTenant ? "tenant" : isLandlord ? "landlord" : isMaintenance ? "maintenance" : "staff"
+        ]
+      : "/";
+    const goResetHome = () => navigate(resetHome, { replace: true, search: "" });
+    return withStagingChrome(
+      <ResetConfirmPage
+        mode={auth.recovery ? "recovery" : "change"}
+        email={auth.gate.user.email}
+        error={auth.authError}
+        onSubmit={auth.updatePassword}
+        onCancel={
+          auth.recovery
+            ? () => void auth.logout().then(() => leaveResetPassword("login"))
+            : goResetHome
+        }
+        onDone={goResetHome}
       />,
     );
   }
@@ -344,29 +410,13 @@ export function App() {
 
   const homePath = ROLE_HOME[audience];
 
-  // reset-password while already authenticated (from email link)
-  if (authScreen === "reset-confirm" && window.location.pathname === "/reset-password") {
-    return withStagingChrome(
-      <ResetConfirmPage
-        error={auth.authError}
-        onSubmit={auth.updatePassword}
-        onDone={() => {
-          setAuthScreen("login");
-          // replace:true syncs React path even when URL already matches (avoids
-          // replaceState-then-navigate no-op leaving route stuck on /reset-password).
-          navigate(homePath, { replace: true, search: "" });
-        }}
-      />,
-    );
-  }
-
   const isStaffShell = audience === "staff";
   const navItems = isStaffShell
     ? withNavCounts(navItemsForAudience(audience, { isAdmin }), navCounts)
-    : navItemsForAudience(audience);
+    : withNavCounts(navItemsForAudience(audience), { messages: portalUnread });
   const metaFullName = auth.gate.user.user_metadata?.full_name;
   const displayName =
-    typeof metaFullName === "string" && metaFullName.trim() ? metaFullName.trim() : null;
+    typeof metaFullName === "string" && metaFullName.trim() ? metaFullName.trim() : ownerName;
   const chrome = {
     email: auth.gate.user.email ?? "",
     role: auth.gate.role.role,
@@ -378,7 +428,11 @@ export function App() {
   };
 
   const main = (
-    <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+    <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
+      className="relative flex min-w-0 flex-1 flex-col overflow-hidden outline-none"
+    >
       {/* Pages keep their own list loaders — do not blank the shell while lookups finish. */}
       <PortalErrorBoundary>
         {isTenant ? (
@@ -388,7 +442,12 @@ export function App() {
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerTenantId={viewerIds.tenantId}
+                viewerUserId={viewerIds.userId}
+              />
             )}
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />
@@ -425,16 +484,28 @@ export function App() {
         ) : isLandlord ? (
           <>
             {route.name === "home" && <LandlordHomePage navigate={navigate} />}
-            {route.name === "properties" && <PropertiesList navigate={navigate} />}
-            {route.name === "property" && <PropertyPage id={route.id} navigate={navigate} />}
+            {route.name === "properties" && <LandlordPropertiesPage navigate={navigate} />}
+            {route.name === "property" && <LandlordPropertyPage id={route.id} navigate={navigate} />}
             {route.name === "unit" && (
               <UnitPage propertyId={route.propertyId} unitId={route.unitId} navigate={navigate} />
+            )}
+            {route.name === "rent" && <LandlordRentRollPage search={search} navigate={navigate} />}
+            {route.name === "rent-history" && (
+              <LandlordPaymentHistoryPage tenantId={route.tenantId} navigate={navigate} />
             )}
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
+            {route.name === "report-issue" && (
+              <LandlordReportIssuePage search={search} navigate={navigate} />
+            )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerUserId={viewerIds.userId}
+                viewerDisplayName={displayName}
+              />
             )}
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />
@@ -451,17 +522,22 @@ export function App() {
             {!isLandlordAllowedRoute(route) && (
               <Placeholder
                 title="Landlord portal"
-                message="View your properties, maintenance, and documents. Editing lands in later screen PRs."
+                message="That page isn’t part of your portal. Use the menu to view your properties, maintenance, messages and documents."
               />
             )}
           </>
         ) : isMaintenance ? (
           <>
             {route.name === "maintenance" && (
-              <MyJobsPage search={search} replace={replace} />
+              <MyJobsPage search={search} replace={replace} navigate={navigate} />
             )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerStaffId={viewerIds.staffId}
+                viewerUserId={viewerIds.userId}
+              />
             )}
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />
@@ -497,20 +573,8 @@ export function App() {
             {route.name === "messages" && (
               <MessagesPage search={search} navigate={navigate} replace={replace} />
             )}
-            {route.name === "documents" && (
-              <StubPage
-                title="Documents"
-                meta="Portfolio files"
-                message="Admin documents land in a later Lists screen PR."
-              />
-            )}
-            {route.name === "listings" && (
-              <StubPage
-                title="Website listings"
-                meta="Homes advertised on the website"
-                message="Listing management isn’t built yet, so there is nothing to show or change here."
-              />
-            )}
+            {route.name === "documents" && <AdminDocumentsPage navigate={navigate} />}
+            {route.name === "listings" && <ListingsPage navigate={navigate} />}
             {route.name === "account" && (
               <AccountPage
                 userId={auth.gate.user.id}
@@ -527,11 +591,19 @@ export function App() {
               <LeasesPage navigate={navigate} search={search} replace={replace} />
             )}
             {route.name === "rent" && <RentPage search={search} replace={replace} />}
+            {route.name === "rent-history" && (
+              <Placeholder title="Not found" message="That page doesn't exist." />
+            )}
             {route.name === "maintenance" && (
               <MaintenancePage search={search} replace={replace} navigate={navigate} />
             )}
             {route.name === "request" && (
-              <RequestDetailPage id={route.id} navigate={navigate} />
+              <RequestDetailPage
+                id={route.id}
+                navigate={navigate}
+                viewerStaffId={viewerIds.staffId}
+                viewerUserId={viewerIds.userId}
+              />
             )}
             {route.name === "calendar" && <CalendarPage navigate={navigate} />}
             {route.name === "applications" &&
@@ -545,7 +617,7 @@ export function App() {
               ))}
             {route.name === "users" &&
               (isAdmin ? (
-                <UsersPage />
+                <UsersPage search={search} navigate={navigate} />
               ) : (
                 <Placeholder
                   title="Admins only"
@@ -561,7 +633,7 @@ export function App() {
                   message="Rent policy and portal settings are restricted to admins."
                 />
               ))}
-            {route.name === "not-found" && (
+            {(route.name === "not-found" || route.name === "report-issue") && (
               <Placeholder title="Not found" message="That page doesn't exist." />
             )}
           </>
@@ -576,10 +648,11 @@ export function App() {
           navigate(to);
         }}
       />
-      {isStaffShell ? null : (
+      {/* Phone request page (Header / Phone, Type = Back): no tab bar; its sticky action bar sits at the bottom. */}
+      {isStaffShell || route.name === "request" ? null : (
         <MobileTabBar
           items={navItems}
-          active={activeFor(route)}
+          active={activeFor(route, isStaffShell)}
           onNavigate={(href) => navigate(href)}
         />
       )}
@@ -588,7 +661,18 @@ export function App() {
 
   return withStagingChrome(
     <AppContext.Provider value={state}>
+      <ViewerScopeProvider key={`${auth.gate.user.id}:${auth.gate.role.role}`} value={{ userId: auth.gate.user.id, role: auth.gate.role.role, page: path, unreadMessages: portalUnread }}>
       <ShellChromeProvider value={chrome}>
+        <a
+          href={`#${MAIN_CONTENT_ID}`}
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById(MAIN_CONTENT_ID)?.focus();
+          }}
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-sm focus:bg-card focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus:ring-[3px] focus:ring-ring/40"
+        >
+          Skip to content
+        </a>
         <div
           className="flex min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row"
           style={{
@@ -599,7 +683,7 @@ export function App() {
           {isStaffShell ? (
             <AdminWorkspace
               items={navItems}
-              active={activeFor(route)}
+              active={activeFor(route, isStaffShell)}
               homeHref={homePath}
               userName={displayName ?? displayNameFromEmail(chrome.email)}
               userMeta={`${roleLabel(chrome.role)} · ${PORTAL_BRAND}`}
@@ -614,7 +698,7 @@ export function App() {
               <div className="hidden shrink-0 md:flex">
                 <PortalNav
                   items={navItems}
-                  active={activeFor(route)}
+                  active={activeFor(route, isStaffShell)}
                   homeHref={homePath}
                   onNavigate={(href) => navigate(href)}
                 />
@@ -626,6 +710,7 @@ export function App() {
           <NoticeBanner />
         </div>
       </ShellChromeProvider>
+      </ViewerScopeProvider>
     </AppContext.Provider>,
   );
 }

@@ -46,7 +46,7 @@ beforeAll(async () => {
   unitRequestId = Number(row.id);
 });
 
-describe("[WF4] Landlord journey", () => {
+describe("[WF6] Landlord journey", () => {
   test("Landlord · sees their units", async () => {
     await signInApp("landlord");
     const properties = await data.listProperties();

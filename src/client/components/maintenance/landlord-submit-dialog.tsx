@@ -51,7 +51,7 @@ export interface LandlordSubmitDialogProps {
   onCreated?: (id: number) => void;
 }
 
-type FieldErrors = Partial<Record<"property" | "title" | "category", string>>;
+type FieldErrors = Partial<Record<"property" | "unit" | "title" | "category", string>>;
 
 type Phase =
   | { kind: "form" }
@@ -149,12 +149,26 @@ export function LandlordSubmitDialog({
         setUnitsStatus("ready");
         if (presetUnitId != null) {
           const unit = rows.find((u) => u.id === presetUnitId);
-          if (unit) setPropertyId(String(unit.property_id));
+          if (unit) {
+            setPropertyId(String(unit.property_id));
+          } else {
+            setUnitValue("");
+            setErrors((prev) => ({
+              ...prev,
+              unit: "That unit couldn’t be loaded. Choose a unit or Common area.",
+            }));
+          }
         }
       } catch {
         if (!cancelled) {
           setUnits([]);
           setUnitsStatus("error");
+          if (presetUnitId != null) {
+            setErrors((prev) => ({
+              ...prev,
+              unit: "Couldn’t load that unit. Choose Common area or close and try again.",
+            }));
+          }
         }
       }
     })();
@@ -201,6 +215,16 @@ export function LandlordSubmitDialog({
   function validate(): FieldErrors {
     const next: FieldErrors = {};
     if (!propertyId) next.property = "Choose a property.";
+    if (unitsStatus === "loading") {
+      next.unit = "Wait for units to finish loading.";
+    } else if (unitValue && unitValue !== COMMON_AREA && !selectedUnit) {
+      next.unit =
+        unitsStatus === "error"
+          ? "Couldn’t load that unit. Choose Common area or close and try again."
+          : "That unit couldn’t be loaded. Choose a unit or Common area.";
+    } else if (unitsStatus === "error" && unitValue !== COMMON_AREA) {
+      next.unit = "Choose Common area to submit while units are unavailable.";
+    }
     if (!title.trim()) next.title = "Describe the problem in a few words.";
     if (!category) next.category = "Choose a category.";
     return next;
@@ -213,9 +237,11 @@ export function LandlordSubmitDialog({
     if (Object.keys(found).length > 0) {
       const first = found.property
         ? "landlord-request-property"
-        : found.title
-          ? "landlord-request-title"
-          : "landlord-request-category";
+        : found.unit
+          ? "landlord-request-unit"
+          : found.title
+            ? "landlord-request-title"
+            : "landlord-request-category";
       document.getElementById(first)?.focus();
       return;
     }
@@ -376,7 +402,7 @@ export function LandlordSubmitDialog({
                           onValueChange={(v) => {
                             setPropertyId(v);
                             setUnitValue("");
-                            setErrors((e) => ({ ...e, property: undefined }));
+                            setErrors((e) => ({ ...e, property: undefined, unit: undefined }));
                           }}
                         >
                           <SelectTrigger
@@ -406,13 +432,24 @@ export function LandlordSubmitDialog({
                         <Label htmlFor="landlord-request-unit">Unit (optional)</Label>
                         <Select
                           value={unitValue}
-                          onValueChange={setUnitValue}
+                          onValueChange={(v) => {
+                            setUnitValue(v);
+                            setErrors((e) => ({ ...e, unit: undefined }));
+                          }}
                           disabled={!propertyId || unitsStatus === "loading"}
                         >
                           <SelectTrigger
                             id="landlord-request-unit"
-                            className="h-11 w-full sm:h-8"
-                            aria-describedby="landlord-request-unit-note"
+                            className={cn(
+                              "h-11 w-full sm:h-8",
+                              errors.unit && "shadow-[inset_0_0_0_1px_var(--destructive-solid)]",
+                            )}
+                            aria-invalid={errors.unit ? true : undefined}
+                            aria-describedby={
+                              errors.unit
+                                ? "landlord-request-unit-error landlord-request-unit-note"
+                                : "landlord-request-unit-note"
+                            }
                           >
                             <SelectValue
                               placeholder={
@@ -429,13 +466,18 @@ export function LandlordSubmitDialog({
                             ))}
                           </SelectContent>
                         </Select>
+                        {errors.unit ? (
+                          <p id="landlord-request-unit-error" className="text-xs text-destructive">
+                            {errors.unit}
+                          </p>
+                        ) : null}
                         <p
                           id="landlord-request-unit-note"
                           className="text-xs text-muted-foreground"
                           data-audience={selectedUnit ? "unit-tenant" : "common-area"}
                         >
                           {unitsStatus === "error"
-                            ? "Couldn’t load your units. You can still file for a common area."
+                            ? "Couldn’t load your units. Choose Common area to file for a shared space."
                             : landlordRequestAudienceNote(selectedUnit)}
                         </p>
                       </div>
@@ -689,7 +731,11 @@ export function LandlordSubmitDialog({
                       type="submit"
                       variant="default"
                       className="h-12 w-full text-[0.9375rem] sm:h-7 sm:w-auto sm:px-3 sm:text-sm"
-                      disabled={submitting || noProperties}
+                      disabled={
+                        submitting ||
+                        noProperties ||
+                        (unitsStatus !== "ready" && unitValue !== COMMON_AREA)
+                      }
                     >
                       {submitting ? "Submitting…" : "Submit request"}
                     </Button>

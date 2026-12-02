@@ -78,7 +78,7 @@ export async function listLandlordsWithPortfolio(): Promise<LandlordPortfolio[]>
       .order("last_name"),
     supabase.from("Properties").select("id, landlord_id, property_name").order("property_name"),
     supabase.from("Units").select("id, property_id"),
-    supabase.from("MaintenanceRequests").select("id, unit_id, property_id, status"),
+    supabase.from("MaintenanceRequests").select("id, unit_id, property_id, status").neq("status", "Closed"),
   ]);
   throwIf(landlordsRes.error);
   throwIf(propertiesRes.error);

@@ -11,6 +11,7 @@ import {
   clientFor,
   expectDenied,
   expectOk,
+  PERSONAS,
   pngFile,
   resetWorld,
   serviceClient,
@@ -394,6 +395,121 @@ describe("[R7] Permissions", () => {
       expect(row.property_name).toBe("Maple Court");
     });
 
+    test("can create an Open request on their property (LP-B1), including common area", async () => {
+      const client = await clientFor("landlord");
+      const unitScoped = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Owner-reported leak",
+          description: "Sink dripping in unit A",
+          category: "Plumbing",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          submitted_by_tenant_id: null,
+          submitted_by_landlord_id: world.landlord.id,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, property_id, unit_id, status")
+        .single();
+      expect(unitScoped.error, unitScoped.error?.message).toBeNull();
+      expect(unitScoped.data).toMatchObject({
+        property_id: world.property.id,
+        unit_id: world.units.a.id,
+        status: "Open",
+      });
+
+      const common = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Hall light out",
+          description: "Common hallway",
+          category: "Electrical",
+          property_id: world.property.id,
+          unit_id: null,
+          submitted_by_tenant_id: null,
+          submitted_by_landlord_id: world.landlord.id,
+          status: "Open",
+          permission_to_enter: false,
+          is_test_data: false,
+        })
+        .select("id, unit_id")
+        .single();
+      expect(common.error, common.error?.message).toBeNull();
+      expect(common.data?.unit_id).toBeNull();
+
+      // Still cannot forge a tenant-submitted row or assign staff on create.
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Forged",
+            description: "x",
+            category: "Other",
+            property_id: world.property.id,
+            unit_id: world.units.a.id,
+            submitted_by_tenant_id: world.tenants.tenant.id,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+
+      // Another landlord's property (and its unit) is denied.
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Not my building",
+            description: "x",
+            category: "Other",
+            property_id: world.otherProperty.id,
+            unit_id: null,
+            submitted_by_tenant_id: null,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+      expectDenied(
+        await client
+          .from("MaintenanceRequests")
+          .insert({
+            title: "Their unit on my property id",
+            description: "x",
+            category: "Other",
+            property_id: world.property.id,
+            unit_id: world.units.other.id,
+            submitted_by_tenant_id: null,
+            status: "Open",
+            is_test_data: false,
+          })
+          .select(),
+      );
+
+      // Only Open: a landlord cannot create a request already on hold. The row
+      // satisfies requests_hold_details, so only RLS can refuse it.
+      const onHold = await client
+        .from("MaintenanceRequests")
+        .insert({
+          title: "Pre-held",
+          description: "x",
+          category: "Other",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          submitted_by_tenant_id: null,
+          submitted_by_landlord_id: world.landlord.id,
+          status: "On Hold",
+          hold_reason: "Waiting for part",
+          next_follow_up_date: "2027-01-15",
+          is_test_data: false,
+        })
+        .select();
+      expectDenied(onHold);
+      expect(onHold.error?.code).toBe("42501");
+    });
+
     test("cannot read internal staff notes on work orders via PostgREST", async () => {
       await sql(
         `insert into public."MaintenanceRequestStaffNotes" (maintenance_request_id, notes)
@@ -427,6 +543,58 @@ describe("[R7] Permissions", () => {
       await sql(`update public.user_roles set account_status = 'approved' where user_id = $1`, [
         world.users.landlord.id,
       ]);
+    });
+
+    test("reads only name, contact and unit for their tenants — never screening data (admin still can)", async () => {
+      await sql(
+        `update public."Tenants"
+            set date_of_birth = '1990-04-02', employer = 'Acme Screening Co', monthly_income = 5400,
+                emergency_contact = 'Pat Kin (555) 0100', notes = 'Credit check passed'
+          where id = $1`,
+        [world.tenants.tenant.id],
+      );
+      const screening = ["date_of_birth", "employer", "monthly_income", "emergency_contact", "notes"] as const;
+
+      const landlord = await clientFor("landlord");
+      const own = await landlord.from("Tenants").select("*").eq("id", world.tenants.tenant.id).single();
+      expect(own.error).toBeNull();
+      expect(own.data).toMatchObject({
+        id: world.tenants.tenant.id,
+        first_name: expect.any(String),
+        last_name: expect.any(String),
+        email: PERSONAS.tenant.email,
+        unit_id: world.units.a.id,
+      });
+      for (const col of screening) expect(own.data?.[col], `landlord reads ${col}`).toBeNull();
+
+      // Asking for the columns by name, or filtering on them, reveals nothing either.
+      const named = await landlord
+        .from("Tenants")
+        .select("monthly_income, employer, date_of_birth")
+        .eq("id", world.tenants.tenant.id)
+        .single();
+      expect(named.data).toEqual({ monthly_income: null, employer: null, date_of_birth: null });
+      const probe = await landlord.from("Tenants").select("id").gt("monthly_income", 1000);
+      expect(probe.data ?? []).toEqual([]);
+
+      // The landlord pages' own reads (leases → tenant name/contact) still work.
+      await signInApp("landlord");
+      const leases = await data.listLeases();
+      expect(Array.isArray(leases)).toBe(true);
+
+      const admin = await clientFor("admin");
+      const full = await admin.from("Tenants").select("*").eq("id", world.tenants.tenant.id).single();
+      expect(full.data).toMatchObject({
+        date_of_birth: "1990-04-02",
+        employer: "Acme Screening Co",
+        monthly_income: 5400,
+        emergency_contact: "Pat Kin (555) 0100",
+        notes: "Credit check passed",
+      });
+
+      // The tenant still reads their own full record.
+      const self = await (await clientFor("tenant")).from("Tenants").select("employer, emergency_contact").single();
+      expect(self.data).toEqual({ employer: "Acme Screening Co", emergency_contact: "Pat Kin (555) 0100" });
     });
 
     test("sees updates meant for the tenant but not internal staff notes", async () => {

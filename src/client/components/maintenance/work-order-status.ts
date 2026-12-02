@@ -1,19 +1,17 @@
 import type { WorkOrderStatus } from "@/types";
+import { PRIORITY_OPTIONS, statusOptions } from "@/lib/request-status";
 
-export const PRIORITIES = [
-  { value: "low", label: "Low" },
-  { value: "normal", label: "Normal" },
-  { value: "high", label: "High" },
-  { value: "urgent", label: "Urgent" },
-] as const;
+/**
+ * Status and priority LABELS come from `@/lib/request-status` (the one shared
+ * mapping). This module keeps photo / price helpers and the picker option lists
+ * built from that mapping. Stored values are unchanged.
+ */
 
-export const ADMIN_STATUSES: { value: WorkOrderStatus; label: string }[] = [
-  { value: "open", label: "Open" },
-  { value: "scheduled", label: "Scheduled" },
-  { value: "in_progress", label: "In progress" },
-  { value: "on_hold", label: "On hold" },
-  { value: "closed", label: "Closed" },
-];
+/** Priority picker options — DB 'urgent' reads "Emergency" (never "Urgent"). */
+export const PRIORITIES = PRIORITY_OPTIONS;
+
+/** Admin status picker: all five stored values, shared labels (New … Completed). */
+export const ADMIN_STATUSES: { value: WorkOrderStatus; label: string }[] = statusOptions();
 
 /** Cap shared by create / edit / media upload file pickers (matches DB trigger). */
 export const MAX_MAINTENANCE_PHOTOS = 5;
@@ -22,12 +20,24 @@ export const MAX_MAINTENANCE_PHOTOS = 5;
  * The DB keeps two caps of MAX_MAINTENANCE_PHOTOS per request: photos uploaded by
  * the worker, and photos from everyone else. A tenant's photos must not use up
  * the room a worker needs for the required completion photo.
+ *
+ * Work photos count only for the current visit: those taken after `workSince`
+ * (ms; the latest of accepted, released and last reopened, as in
+ * completionPhotoSince). Older work photos stay as history, so a job reopened
+ * with five photos still has room for the new proof. Mirrors
+ * private.enforce_maintenance_photo_cap.
  */
 export function photoSlotsLeft(
-  photos: { uploaded_by_role: string | null }[],
+  photos: { uploaded_by_role: string | null; created_at?: string | null }[],
   uploaderIsWorker: boolean,
+  workSince: number | null = null,
 ): number {
-  const used = photos.filter((p) => (p.uploaded_by_role === "maintenance") === uploaderIsWorker).length;
+  const used = photos.filter((p) => {
+    if ((p.uploaded_by_role === "maintenance") !== uploaderIsWorker) return false;
+    if (!uploaderIsWorker || workSince == null) return true;
+    const t = p.created_at ? Date.parse(p.created_at) : NaN;
+    return Number.isNaN(t) || t > workSince;
+  }).length;
   return Math.max(0, MAX_MAINTENANCE_PHOTOS - used);
 }
 
@@ -74,15 +84,6 @@ export function takePhotoFiles(
 /** Staff status dropdown — include In progress when work can start (assigned or already past Open). */
 export function staffStatusOptions(canStartWork: boolean): { value: WorkOrderStatus; label: string }[] {
   return canStartWork
-    ? [
-        { value: "open", label: "Open" },
-        { value: "in_progress", label: "In progress" },
-        { value: "on_hold", label: "On hold" },
-        { value: "closed", label: "Closed" },
-      ]
-    : [
-        { value: "open", label: "Open" },
-        { value: "on_hold", label: "On hold" },
-        { value: "closed", label: "Closed" },
-      ];
+    ? statusOptions(["open", "in_progress", "on_hold", "closed"])
+    : statusOptions(["open", "on_hold", "closed"]);
 }

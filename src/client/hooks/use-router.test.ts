@@ -4,6 +4,7 @@ import { parseRoute, pathnameOf, splitLocation } from "./use-router";
 describe("parseRoute", () => {
   it("maps maintenance detail to request", () => {
     expect(parseRoute("/maintenance")).toEqual({ name: "maintenance" });
+    expect(parseRoute("/maintenance/new")).toEqual({ name: "report-issue" });
     expect(parseRoute("/maintenance/42")).toEqual({ name: "request", id: 42 });
     expect(parseRoute("/maintenance/0")).toEqual({ name: "request", id: 0 });
   });
@@ -25,6 +26,12 @@ describe("parseRoute", () => {
     expect(parseRoute("/payments")).toEqual({ name: "payments" });
     expect(parseRoute("/payments/ledger")).toEqual({ name: "payments-ledger" });
     expect(parseRoute("/payments/other")).toEqual({ name: "not-found" });
+  });
+
+  it("maps landlord rent history", () => {
+    expect(parseRoute("/rent")).toEqual({ name: "rent" });
+    expect(parseRoute("/rent/history/5")).toEqual({ name: "rent-history", tenantId: 5 });
+    expect(parseRoute("/rent/history/x")).toEqual({ name: "not-found" });
   });
 
   it("maps the admin website listings route", () => {

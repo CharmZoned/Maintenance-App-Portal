@@ -1,10 +1,12 @@
-import { Building2, Wrench } from "lucide-react";
+import { Building2, MessageSquare, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatMessageTime, type MessageThread } from "@/lib/messages";
 
 /**
- * Figma `Message thread row` — unread dot, a wrench (request thread) or an
- * office tile (the pinned Landlord Gopher conversation), title + preview + time.
+ * Figma `Message thread row` — unread dot, optional wrench / office badge,
+ * title + preview + time. With `thread.counterpart` (admin inbox) the row leads
+ * with who the conversation is with; the request reference / thread kind moves
+ * to a second line above the preview.
  */
 export function MessageThreadRow({
   thread,
@@ -20,14 +22,13 @@ export function MessageThreadRow({
   /** The landlord's / worker's pinned office conversation. */
   pinned?: boolean;
 }) {
-  const time = thread.updatedAt ? formatMessageTime(thread.updatedAt, now) : "";
-  const accessibleName = [
-    thread.unread ? `${thread.title}, unread.` : `${thread.title}.`,
-    thread.preview ? `${thread.preview}.` : "",
-    time,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  // An empty thread has no message to date it by.
+  const time = thread.empty || !thread.updatedAt ? "" : formatMessageTime(thread.updatedAt, now);
+  const heading = thread.counterpart ? `${thread.counterpart} — ${thread.title}` : thread.title;
+  const when = time ? `. ${time}` : "";
+  const accessibleName = thread.unread
+    ? `${heading}, unread. ${thread.preview}${when}`
+    : `${heading}. ${thread.preview}${when}`;
 
   return (
     <button
@@ -55,18 +56,43 @@ export function MessageThreadRow({
           <Building2 className="size-5" />
         </div>
       ) : null}
-      <div className="min-w-0 flex-1" aria-hidden>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {thread.kind === "request" ? (
-              <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            ) : null}
-            <span className="truncate text-sm font-semibold text-foreground">{thread.title}</span>
+      {thread.counterpart ? (
+        <div className="min-w-0 flex-1" aria-hidden>
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-semibold text-foreground">{thread.counterpart}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{time}</span>
           </div>
-          {time ? <span className="shrink-0 text-xs text-muted-foreground">{time}</span> : null}
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-foreground/80">
+            {thread.kind === "request" ? (
+              <Wrench className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            ) : (
+              <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            )}
+            <span className="truncate">{thread.title}</span>
+          </div>
+          <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{thread.preview}</p>
         </div>
-        <p className="mt-1 truncate text-[13px] text-muted-foreground">{thread.preview}</p>
-      </div>
+      ) : (
+        <div className="min-w-0 flex-1" aria-hidden>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {thread.kind === "request" ? (
+                <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              ) : null}
+              <span className="truncate text-sm font-semibold text-foreground">{thread.title}</span>
+            </div>
+            {time ? <span className="shrink-0 text-xs text-muted-foreground">{time}</span> : null}
+          </div>
+          <p
+            className={cn(
+              "mt-1 truncate text-[13px]",
+              thread.empty ? "italic text-muted-foreground/80" : "text-muted-foreground",
+            )}
+          >
+            {thread.preview}
+          </p>
+        </div>
+      )}
     </button>
   );
 }

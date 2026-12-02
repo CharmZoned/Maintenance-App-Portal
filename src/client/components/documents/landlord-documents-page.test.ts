@@ -110,6 +110,7 @@ describe("landlord documents filters", () => {
               listPropertyDocuments: list,
               getPropertyDocumentDownloadUrl: async () => "https://example.test/doc",
               setError,
+              setNotice: vi.fn(),
               properties,
             } as never,
           },
@@ -144,9 +145,10 @@ describe("landlord documents filters", () => {
     });
   }
 
-  it("hides I shared and lists every document on All", async () => {
+  it("shows Share a document and I shared, and lists every document on All", async () => {
     await paint();
-    expect(button("I shared")).toBeUndefined();
+    expect(button("Share a document")).toBeTruthy();
+    expect(button("I shared")?.getAttribute("aria-pressed")).toBe("false");
     expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
     expect(button("Shared with me")?.getAttribute("aria-pressed")).toBe("false");
     expect(body()).toContain("Your property records");
@@ -155,7 +157,19 @@ describe("landlord documents filters", () => {
     expect(body()).toContain("Lease renewal");
     expect(body()).toContain("Boiler service report");
     expect(body()).toContain("Property: All properties");
-    expect(document.querySelectorAll("h1")).toHaveLength(2);
+    // Exactly one page heading: the intro h1 (the toolbar title is a label).
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it("filters to documents the landlord shared", async () => {
+    await paint();
+    await act(async () => {
+      button("I shared")?.click();
+    });
+    expect(button("I shared")?.getAttribute("aria-pressed")).toBe("true");
+    expect(body()).toContain("Lease renewal");
+    expect(body()).not.toContain("House rules");
+    expect(body()).not.toContain("Boiler service report");
   });
 
   it("filters to documents shared with the landlord", async () => {

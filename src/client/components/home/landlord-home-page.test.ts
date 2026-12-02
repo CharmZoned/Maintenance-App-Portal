@@ -1,15 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ViewerScopeProvider } from "@/hooks/use-viewer-scope";
 import { ShellChromeProvider } from "@/components/chrome/shell-chrome-context";
 import { AppContext } from "@/context";
 import type { AppStateValue } from "@/hooks/use-app-state";
+import { workOrderThreadTitle } from "@/lib/messages";
 import { formatMoney } from "@/lib/utils";
-import type { OfficeThreadPreview } from "@/hooks/use-office-thread-preview";
-import type { OfficeMessage } from "@/lib/office-messages";
 import type { Lease, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 import {
   LandlordHomePage,
+  MobileReadyHome,
   ReadyHome,
   buildReadyHome,
   greetingTitle,
@@ -137,7 +138,22 @@ function renderReady(model: ReturnType<typeof buildReadyHome>) {
   );
 }
 
+/**
+ * The page reads the real clock (`new Date()`), so pin it to `now` while rendering.
+ * Without this the month in the subtitle follows today's date and the
+ * `monthYear` assertions fail once the calendar leaves November 2026.
+ */
 function renderPage(state: Partial<AppStateValue>) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    return renderPageAtCurrentTime(state);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+function renderPageAtCurrentTime(state: Partial<AppStateValue>) {
   return renderToStaticMarkup(
     createElement(AppContext.Provider, {
       value: state as AppStateValue,
@@ -264,7 +280,6 @@ describe("buildReadyHome", () => {
       ],
       pending: [{ amount: 250, method: "zelle", propertyId: 1 }],
       marketed: new Map([[2, false]]),
-      showRentAndLease: true,
     });
 
     expect(model.attention.map((item) => item.id)).toEqual([
@@ -293,13 +308,11 @@ describe("buildReadyHome", () => {
       expect(vacant.context).toBe("Vacant · Ready");
     }
     expect(model.attentionPartial).toBe(false);
-    expect(model.rent?.headline).toContain(formatMoney(725 + 400));
-    expect(model.rent?.pendingLine).toBe(`Awaiting verification ${formatMoney(250)} · Zelle`);
+    expect(model.rent.headline).toContain(formatMoney(725 + 400));
+    expect(model.rent.pendingLine).toBe(`Awaiting verification ${formatMoney(250)} · Zelle`);
     expect(model.maintenance.countLine).toBe("1 open · 1 on hold");
-    expect(model.maintenance.groups.map((group) => group.label)).toEqual(["Birch House · Common area"]);
-    expect(model.maintenance.groups[0]?.rows[0]?.title).toBe("Boiler");
-    expect(model.maintenance.groups[0]?.rows[0]?.meta).toContain("#MR-000995 · reported ");
-    expect(model.maintenance.groups[0]?.rows[0]?.href).toBe("/maintenance/995");
+    expect(model.maintenance.rows[0]?.title).toBe("#MR-000995 Boiler · Birch House");
+    expect(model.maintenance.rows[0]?.href).toBe("/maintenance/995");
   });
 
   it("describes an all-clear month without inventing a verification queue", () => {
@@ -322,25 +335,25 @@ describe("buildReadyHome", () => {
       documents: [],
       pending: [],
       marketed: new Map(),
-      showRentAndLease: true,
     });
 
     expect(model.attention).toEqual([]);
-    expect(model.rent?.title).toBe(`Rent · ${month}`);
-    expect(model.rent?.headline).toBe(`All ${formatMoney(2900)} collected`);
-    expect(model.rent?.percent).toBe(100);
-    expect(model.rent?.caption).toBe("Nothing outstanding");
-    expect(model.rent?.pendingLine).toBe("No payments awaiting verification");
-    expect(model.rent?.badges.map((badge) => badge.label)).toEqual(["Paid 2", "Vacant 1"]);
+    expect(model.rent.title).toBe(`Rent · ${month}`);
+    expect(model.rent.headline).toBe(`All ${formatMoney(2900)} collected`);
+    expect(model.rent.percent).toBe(100);
+    expect(model.rent.caption).toBe("Nothing outstanding");
+    expect(model.rent.pendingLine).toBe("No payments awaiting verification");
+    expect(model.rent.badges.map((badge) => badge.label)).toEqual(["Paid 2", "Vacant 1"]);
     expect(model.kpis.find((tile) => tile.id === "occupancy")?.value).toBe("67%");
 
     const html = visibleText(renderReady(model));
     expect(html).toContain("Nothing needs you right now.");
-    expect(html).toContain("Late rent, leases ending soon and anything waiting on you will show up here.");
+    expect(html).toContain("Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.");
     expect(html).toContain("All clear");
     expect(html).toContain("No payments awaiting verification");
-    expect(html).toContain("The rent roll isn't in this portal yet.");
-    expect(html).toContain("Nothing needs your input right now.");
+    expect(html).toContain("View rent roll");
+    expect(html).toContain("Office phone:");
+    expect(html).toContain("To be confirmed");
     expect(html).not.toContain("Document shared");
   });
 
@@ -356,11 +369,10 @@ describe("buildReadyHome", () => {
       documents: [],
       pending: null,
       marketed: null,
-      showRentAndLease: true,
     });
     expect(model.attentionPartial).toBe(true);
-    expect(model.rent?.unavailable).toBe(true);
-    expect(model.rent?.pendingLine).toBeNull();
+    expect(model.rent.unavailable).toBe(true);
+    expect(model.rent.pendingLine).toBeNull();
     expect(model.kpis.find((tile) => tile.id === "requests")?.value).toBe("—");
     const html = visibleText(renderReady(model));
     expect(html).toContain("Some of this list couldn't be loaded.");
@@ -406,9 +418,24 @@ describe("LandlordHomePage states", () => {
     expect(html).toContain("Loading home");
     expect(html).toContain("Good ");
     expect(html).toContain("Lena");
-    expect(html).toContain("New request");
     expect(html).toContain("Message Landlord Gopher");
     expect(html).not.toContain("Report an issue");
+  });
+
+  it("does not greet the owner by a role-word email while their name loads", () => {
+    const html = visibleText(
+      renderToStaticMarkup(
+        createElement(AppContext.Provider, {
+          value: { loading: true, error: null, properties: [] } as unknown as AppStateValue,
+          children: createElement(ShellChromeProvider, {
+            value: { email: "landlord@example.com", role: "landlord", displayName: null, onSignOut: () => undefined },
+            children: createElement(LandlordHomePage, { navigate: () => undefined }),
+          }),
+        }),
+      ),
+    );
+    expect(html).not.toContain(", Landlord.");
+    expect(html).toMatch(/Good (morning|afternoon|evening)\./);
   });
 
   it("shows the portfolio error copy and a retry", () => {
@@ -428,14 +455,98 @@ describe("LandlordHomePage states", () => {
       "Landlord Gopher links your properties once your management agreement is set up. Message us and we'll get you connected.",
     );
     expect(html).toContain(`No properties linked yet · ${monthYear}`);
-    expect(html).toContain("Message Landlord Gopher");
-    expect(html).not.toContain("New request");
     expect(html).not.toContain("Report an issue");
   });
 });
 
 describe("landlord home review fixes", () => {
-  it("treats a failed request load as unavailable instead of an empty list", () => {
+  it("shows office + request threads with the shared unread count, rolled onto properties", () => {
+    const boiler = order({
+      id: 4,
+      title: "Boiler",
+      status: "open" as const,
+      created_at: "2026-11-04T08:00:00",
+      property_id: 1,
+      request_number: "MR-000004",
+    });
+    const base = {
+      now,
+      name: "Lena",
+      properties: [maple],
+      orders: [boiler],
+      charges: [],
+      leases: [],
+      units: [],
+      documents: [],
+      pending: [],
+      marketed: null,
+      userId: "u-lena",
+    };
+    const unread = buildReadyHome({
+      ...base,
+      inbox: [
+        {
+          key: "office:u-lena",
+          kind: "office",
+          threadUserId: "u-lena",
+          last: {
+            at: "2026-11-16T08:00:00Z",
+            body: "It was $120.",
+            authorRole: "admin",
+            authorUserId: "u-admin",
+            authorTenantId: null,
+            authorStaffId: null,
+          },
+          unread: true,
+        },
+        {
+          key: "wo:4",
+          kind: "request",
+          requestId: 4,
+          last: {
+            at: "2026-11-16T09:00:00Z",
+            body: "The drip is worse.",
+            authorRole: "tenant",
+            authorUserId: "u-tina",
+            authorTenantId: 1,
+            authorStaffId: null,
+          },
+          unread: true,
+        },
+      ],
+    });
+    expect(unread.messages.unavailable).toBe(false);
+    expect(unread.messages.unread).toBe(2);
+    expect(unread.messages.threads).toMatchObject([
+      {
+        id: "wo:4",
+        name: workOrderThreadTitle(boiler),
+        icon: "wrench",
+        unread: true,
+      },
+      {
+        id: "office:u-lena",
+        name: "Landlord Gopher office",
+        preview: "Landlord Gopher: It was $120.",
+        icon: "user",
+        unread: true,
+      },
+    ]);
+    expect(unread.messages.threads[0]?.name).toBe("MR-000004 · Boiler");
+    // Unread request threads roll up onto the owning property card.
+    expect(unread.properties).toMatchObject([{ id: 1, unread: 1 }]);
+
+    const empty = buildReadyHome({ ...base, inbox: [] });
+    expect(empty.messages.unread).toBe(0);
+    // Open silent requests still list (same as Messages), with the work-order title.
+    expect(empty.messages.threads).toMatchObject([
+      { id: "office:u-lena", time: "", icon: "user", unread: false },
+      { id: "wo:4", name: workOrderThreadTitle(boiler), icon: "wrench", unread: false },
+    ]);
+    expect(empty.properties.every((property) => property.unread === 0)).toBe(true);
+  });
+
+  it("treats a failed request load as unavailable instead of an empty inbox", () => {
     const model = buildReadyHome({
       now,
       name: "Lena",
@@ -449,16 +560,19 @@ describe("landlord home review fixes", () => {
       marketed: null,
     });
 
+    expect(model.messages.unavailable).toBe(true);
+    expect(model.messages.threads).toEqual([]);
+    expect(model.messages.unread).toBe(0);
     expect(model.activity.unavailable).toBe(true);
     expect(model.activity.days).toEqual([]);
     expect(model.maintenance.unavailable).toBe(true);
-    expect(model.input.partial).toBe(true);
 
     const html = visibleText(renderReady(model));
-    expect(html).toContain("Requests couldn't be loaded.");
+    expect(html).toContain("Messages couldn't be loaded.");
     expect(html).toContain("Recent activity couldn't be loaded.");
-    expect(html).not.toContain("No open requests.");
+    expect(html).not.toContain("No conversations yet.");
     expect(html).not.toContain("Nothing new across your properties.");
+    expect(html).not.toContain("All read");
   });
 
   it("skips zero balances and dates that cannot be counted", () => {
@@ -480,7 +594,6 @@ describe("landlord home review fixes", () => {
       documents: [],
       pending: [],
       marketed: null,
-      showRentAndLease: true,
     });
 
     const titles = model.attention.flatMap((item) => (item.kind === "link" ? [item.title] : []));
@@ -492,239 +605,147 @@ describe("landlord home review fixes", () => {
   });
 });
 
-function officeMessage(partial: Partial<OfficeMessage> & Pick<OfficeMessage, "id" | "body">): OfficeMessage {
-  return {
-    created_at: "2026-11-16T08:15:00",
-    thread_user_id: "landlord-user",
-    author_user_id: "admin-user",
-    author_role: "admin",
-    request_id: null,
-    ...partial,
-  };
-}
-
-function preview(partial: Partial<OfficeThreadPreview>): OfficeThreadPreview {
-  return { lastMessage: null, unread: 0, loading: false, error: null, ...partial };
-}
-
-function landlordHome(input: Partial<Parameters<typeof buildReadyHome>[0]> = {}) {
-  return buildReadyHome({
+describe("landlord home: billed spend and urgent requests", () => {
+  const base = {
     now,
     name: "Lena",
     properties: [maple],
-    orders: [],
     charges: [],
     leases: [],
     units: [],
     documents: [],
     pending: [],
     marketed: null,
-    ...input,
-  });
-}
+  };
 
-function officeSection(html: string): string {
-  const start = html.indexOf('aria-labelledby="home-office"');
-  expect(start).toBeGreaterThan(-1);
-  return html.slice(start, html.indexOf("</section>", start));
-}
-
-describe("landlord home (LG-D)", () => {
-  it("hides rent, rent rows and lease reminders for landlords by default (D7)", () => {
-    const model = landlordHome({
-      charges: [
-        charge({ id: 10, status: "overdue", amount: 725, amount_paid: 0, unit_name: "1B", property_name: "Maple Court" }),
+  it("shows the Billed figure from completed requests, the same as the Maintenance page", () => {
+    const model = buildReadyHome({
+      ...base,
+      orders: [order({ id: 4, title: "Leak", status: "open", created_at: "2026-11-10T08:00:00", landlord_price: 400 })],
+      billed: [
+        order({ id: 1, title: "Tap", status: "closed", created_at: "2026-11-02T08:00:00", completed_at: "2026-11-12T08:00:00", landlord_price: 120 }),
+        order({ id: 2, title: "Fan", status: "closed", created_at: "2026-03-02T08:00:00", completed_at: "2026-03-04T08:00:00", landlord_price: 80 }),
+        order({ id: 3, title: "Elsewhere", status: "closed", created_at: "2026-11-02T08:00:00", completed_at: "2026-11-12T08:00:00", landlord_price: 999, property_id: 99 }),
       ],
-      leases: [lease({ id: 4, end_date: "2026-12-01", unit_name: "1B" })],
-      pending: [{ amount: 250, method: "zelle", propertyId: 1 }],
     });
-    expect(model.showRentAndLease).toBe(false);
-    expect(model.rent).toBeNull();
-    expect(model.attention.some((item) => item.id.startsWith("rent-") || item.id.startsWith("lease-"))).toBe(false);
-    expect(model.properties[0]?.chips).toEqual([]);
-
+    expect(model.maintenance.billedLine).toBe(`Billed: ${formatMoney(120)} this month · ${formatMoney(200)} this year`);
     const html = visibleText(renderReady(model));
-    expect(html).not.toContain("Rent ·");
-    expect(html).not.toContain("rent roll");
-    expect(html).not.toContain("Lease ends");
-    expect(html).not.toContain("Awaiting verification");
-    expect(html).not.toContain("Late rent");
+    expect(html).toContain(`Billed: ${formatMoney(120)} this month`);
+    expect(html).not.toContain("Spend isn't on these requests yet.");
   });
 
-  it("lists requests waiting on the landlord and unread office messages under Needs your input", () => {
-    const waiting = order({
-      id: 21,
-      title: "Replace water heater",
-      status: "on_hold",
-      created_at: "2026-11-12T10:00:00",
-      request_number: "MR-000021",
-      property_name: "Maple Court",
-      unit_id: 1,
-      unit_name: "1A",
-      hold_reason: "Waiting on owner approval",
+  it("says when billed amounts could not be loaded instead of showing zero", () => {
+    const model = buildReadyHome({ ...base, orders: [], billed: null });
+    expect(model.maintenance.billedLine).toBeNull();
+    expect(visibleText(renderReady(model))).toContain("Billed amounts couldn't be loaded.");
+  });
+
+  it("puts open Emergency and High requests in Needs your attention, linked to the request", () => {
+    const model = buildReadyHome({
+      ...base,
+      orders: [
+        order({ id: 6, title: "Outlet sparks", status: "open", priority: "high", created_at: "2026-11-15T08:00:00", property_name: "Maple Court", unit_name: "2B", request_number: "MR-001006" }),
+        order({ id: 7, title: "Gas smell", status: "on_hold", priority: "urgent", created_at: "2026-11-14T08:00:00", property_name: "Maple Court" }),
+        order({ id: 8, title: "Done already", status: "closed", priority: "urgent", created_at: "2026-11-14T08:00:00" }),
+        order({ id: 9, title: "Squeaky door", status: "open", priority: "normal", created_at: "2026-11-14T08:00:00" }),
+      ],
+      charges: [charge({ id: 10, status: "overdue", amount: 725, amount_paid: 0, due_date: "2026-11-01", unit_name: "1B" })],
     });
-    const officeHold = order({
-      id: 22,
-      title: "Boiler",
-      status: "on_hold",
-      created_at: "2026-11-11T10:00:00",
-      property_name: "Maple Court",
-      hold_reason: "waiting for part",
+    const links = model.attention.flatMap((item) => (item.kind === "link" ? [item] : []));
+    expect(links.map((item) => item.id)).toEqual(["priority-7", "rent-10", "priority-6"]);
+    expect(links[0]).toMatchObject({ title: "Emergency · Gas smell", href: "/maintenance/7" });
+    expect(links[0].context).toContain("On hold");
+    expect(links[2]).toMatchObject({ title: "High priority · Outlet sparks", href: "/maintenance/6" });
+    expect(links[2].context).toBe("#MR-001006 · Maple Court · Unit 2B · New");
+  });
+});
+
+
+describe("landlord mobile home", () => {
+  function mobileModel(overrides: Partial<Parameters<typeof buildReadyHome>[0]> = {}) {
+    return buildReadyHome({
+      now, name: "Lena", properties: [maple], orders: [], charges: [], leases: [],
+      units: [], documents: [], pending: [], marketed: null, inbox: [], ...overrides,
     });
-    const model = landlordHome({
-      orders: [waiting, officeHold],
-      office: preview({
-        unread: 2,
-        lastMessage: officeMessage({ id: 9, body: "Can we go ahead with the new water heater?" }),
+  }
+
+  function renderMobile(model: ReturnType<typeof buildReadyHome>, unreadMessages?: number) {
+    return renderToStaticMarkup(createElement(ViewerScopeProvider, {
+      value: { userId: "owner-1", role: "landlord", page: "/home", unreadMessages },
+      children: createElement(MobileReadyHome, {
+        model, updatedAt: now.getTime(), navigate: () => undefined,
+        onDownload: () => undefined, downloadingId: null, onRetry: () => undefined,
+        onReport: () => undefined, onMessage: () => undefined,
       }),
-    });
+    }));
+  }
 
-    expect(model.input.items.map((item) => item.id)).toEqual(["office-unread", "ask-21"]);
-    expect(model.input.items[0]).toMatchObject({
-      title: "2 new messages from Landlord Gopher",
-      context: "Can we go ahead with the new water heater?",
-      href: "/messages?thread=office",
-    });
-    expect(model.input.items[1]?.title).toBe("#MR-000021 Replace water heater");
-    expect(model.input.items[1]?.context).toContain("Maple Court · Unit 1A");
-    expect(model.input.items[1]?.href).toBe("/maintenance/21");
-    // Already in Needs your input, so not repeated in Needs your attention.
-    expect(model.attention.map((item) => item.id)).toEqual(["hold-22"]);
-
-    const html = visibleText(renderReady(model));
-    expect(html).toContain("Needs your input");
-    expect(html).toContain("2 new messages from Landlord Gopher");
+  it("keeps the full attention count and urgency order independently of desktop and phone previews", () => {
+    const model = mobileModel({ orders: Array.from({ length: 8 }, (_, i) => order({
+      id: i + 1, title: `Urgent repair ${i + 1}`, status: "open", priority: "urgent",
+      created_at: `2026-11-${String(i + 1).padStart(2, "0")}T12:00:00Z`,
+    })) });
+    expect(model.attention).toHaveLength(5);
+    expect(model.attentionAll).toHaveLength(8);
+    expect(model.attentionUrgent).toBe(8);
+    expect(model.attentionAll[0].id).toBe("priority-8");
+    const html = renderMobile(model, 2);
+    expect(html).toContain("Show all 8");
+    expect(html).toContain("8 urgent");
+    const attention = html.slice(html.indexOf('id="owner-attention"'), html.indexOf('id="owner-rent"'));
+    expect(attention).toContain("Urgent repair 8");
+    expect(attention).toContain("Urgent repair 6");
+    expect(attention).not.toContain("Urgent repair 5");
+    expect(html).toMatch(/aria-expanded="true"/);
   });
 
-  it("says nothing is waiting when no request needs the landlord", () => {
-    const model = landlordHome({ office: preview({}) });
-    expect(model.input.items).toEqual([]);
-    const html = visibleText(renderReady(model));
-    expect(html).toContain("Nothing needs your input right now.");
+  it("uses the shell unread count and keeps navigation KPIs separate from disclosures", () => {
+    const html = renderMobile(mobileModel(), 7);
+    const grid = html.match(/<ul[^>]*aria-label="Portfolio"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+    expect(grid.match(/<li /g)).toHaveLength(4);
+    expect(grid).toContain('href="/rent"');
+    expect(grid).toContain('href="/properties"');
+    expect(grid).toContain('href="/maintenance"');
+    expect(grid).toContain('href="/messages"');
+    expect(grid).toContain("Unread messages");
+    expect(html).toContain("7 unread conversations");
+    expect(grid).not.toContain("aria-expanded");
+    expect(html).toContain("Report issue");
+    expect(html).toContain("Message office");
+    expect(html).not.toContain("fixed inset-x-0");
   });
 
-  it("groups open requests by unit, common area last", () => {
-    const model = landlordHome({
+  it("keeps unavailable and partial data visible in closed headers rather than showing all clear", () => {
+    const html = visibleText(renderMobile(mobileModel({ orders: null, charges: null, leases: null, documents: null, inbox: null })));
+    expect(html).toContain("Partial data");
+    expect(html).toContain("Rent totals unavailable");
+    expect(html).toContain("Unread count unavailable");
+    expect(html).not.toContain("Nothing needs you right now");
+    expect(html).not.toContain("No unread conversations");
+  });
+
+  it("counts only urgent-priority open requests in the mobile urgent chip", () => {
+    const model = mobileModel({
       orders: [
-        order({ id: 1, title: "Hall light", status: "open", created_at: "2026-11-14T08:00:00" }),
-        order({ id: 2, title: "Window", status: "open", created_at: "2026-11-13T08:00:00", unit_id: 2, unit_name: "10" }),
-        order({ id: 3, title: "Faucet", status: "scheduled", created_at: "2026-11-15T08:00:00", unit_id: 1, unit_name: "2" }),
-        order({ id: 4, title: "Sink", status: "in_progress", created_at: "2026-11-16T08:00:00", unit_id: 1, unit_name: "2" }),
-        order({ id: 5, title: "Done", status: "closed", created_at: "2026-11-16T07:00:00", unit_id: 1, unit_name: "2" }),
+        order({ id: 1, title: "Gas smell", status: "open", priority: "urgent", created_at: "2026-11-15T12:00:00Z" }),
+        order({ id: 2, title: "Outlet sparks", status: "open", priority: "high", created_at: "2026-11-14T12:00:00Z" }),
+        order({ id: 3, title: "Broken lock", status: "open", priority: "high", created_at: "2026-11-13T12:00:00Z" }),
       ],
     });
-    expect(model.maintenance.groups.map((group) => group.label)).toEqual(["Unit 2", "Unit 10", "Common area"]);
-    expect(model.maintenance.groups[0]?.rows.map((row) => row.id)).toEqual([4, 3]);
-    expect(model.maintenance.groups.map((group) => group.href)).toEqual([
-      "/properties/1/units/1",
-      "/properties/1/units/2",
-      null,
-    ]);
-    expect(model.maintenance.total).toBe(4);
-    expect(model.maintenance.shown).toBe(4);
-    expect(model.maintenance.groups[0]?.rows[0]?.nextStep).toContain("Nothing needed from you.");
-
-    const html = visibleText(renderReady(model));
-    expect(html).toContain("Open requests");
-    expect(html).toContain("Unit 10");
-    expect(html).toContain("Common area");
+    expect(model.attentionUrgent).toBe(1);
+    const html = renderMobile(model, 0);
+    expect(html).toContain("1 urgent");
+    expect(html).not.toContain("3 urgent");
   });
 
-  it("names the property in group labels when there are several", () => {
-    const model = landlordHome({
-      properties: [maple, birch],
-      orders: [
-        order({ id: 1, title: "Boiler", status: "open", created_at: "2026-11-14T08:00:00", property_id: 2, property_name: "Birch House" }),
-        order({ id: 2, title: "Faucet", status: "open", created_at: "2026-11-14T08:00:00", unit_id: 1, unit_name: "1A", property_name: "Maple Court" }),
-      ],
-    });
-    expect(model.maintenance.groups.map((group) => group.label)).toEqual([
-      "Birch House · Common area",
-      "Maple Court · Unit 1A",
-    ]);
-  });
-
-  it("shows the office conversation only, never tenant names or request comments", () => {
-    const model = landlordHome({
-      orders: [
-        order({
-          id: 7,
-          title: "Leaky tap",
-          status: "open",
-          created_at: "2026-11-15T08:00:00",
-          tenant_first_name: "Raj",
-          tenant_last_name: "Patel",
-          unit_id: 1,
-          unit_name: "1A",
-        }),
-      ],
-      office: preview({
-        unread: 0,
-        lastMessage: officeMessage({ id: 3, body: "Sam is booked for Tuesday." }),
-      }),
-    });
-    expect(model.office).toMatchObject({ state: "ready", from: "office", preview: "Sam is booked for Tuesday." });
-
-    const office = visibleText(officeSection(renderReady(model)));
-    expect(office).toContain("Landlord Gopher");
-    expect(office).toContain("Sam is booked for Tuesday.");
-    expect(office).toContain("All read");
-    expect(office).toContain("Open conversation");
-    expect(office).not.toContain("Raj");
-    expect(office).not.toContain("Patel");
-    expect(office).not.toContain("Leaky tap");
-  });
-
-  it("covers the office card loading, error, empty and own-message states", () => {
-    expect(landlordHome({ office: null }).office.state).toBe("loading");
-    expect(landlordHome({ office: preview({ loading: true }) }).office.state).toBe("loading");
-    expect(landlordHome({ office: preview({ error: "offline" }) }).office.state).toBe("error");
-    expect(landlordHome({ office: preview({}) }).office.state).toBe("empty");
-    const mine = landlordHome({
-      office: preview({ lastMessage: officeMessage({ id: 4, body: "Thanks!", author_role: "landlord" }) }),
-    });
-    expect(mine.office).toMatchObject({ state: "ready", from: "you" });
-
-    expect(visibleText(officeSection(renderReady(landlordHome({ office: preview({ error: "x" }) }))))).toContain(
-      "Messages couldn't be loaded.",
-    );
-    expect(visibleText(officeSection(renderReady(landlordHome({ office: preview({}) }))))).toContain(
-      "No messages yet.",
-    );
-  });
-
-  it("uses an icon tile and facts on property cards instead of a photo placeholder", () => {
-    const model = landlordHome({
-      properties: [birch],
-      orders: [order({ id: 1, title: "Boiler", status: "open", created_at: "2026-11-16T08:00:00", property_id: 2 })],
-    });
-    expect(model.properties[0]?.stats).toEqual([
-      { label: "Units", value: "2 · 1 vacant" },
-      { label: "Open requests", value: "1" },
-      { label: "Last activity", value: "Today" },
-    ]);
-    const html = visibleText(renderReady(model));
-    expect(html).not.toContain("Property photo");
-    expect(html).toContain("Birch House");
-  });
-
-  it("puts New request and Message Landlord Gopher at the top", () => {
-    const html = visibleText(
-      renderToStaticMarkup(
-        createElement(ReadyHome, {
-          model: landlordHome(),
-          navigate: () => undefined,
-          onDownload: () => undefined,
-          downloadingId: null,
-          onRetry: () => undefined,
-          onNewRequest: () => undefined,
-        }),
-      ),
-    );
-    const newRequest = html.indexOf("New request");
-    const message = html.indexOf("Message Landlord Gopher");
-    expect(newRequest).toBeGreaterThan(-1);
-    expect(message).toBeGreaterThan(newRequest);
-    expect(html.indexOf("Needs your input")).toBeGreaterThan(message);
+  it("caps the mobile property preview at three while retaining its true total", () => {
+    const model = mobileModel({ properties: Array.from({ length: 5 }, (_, i) => property({ id: i + 1, name: `Property ${i + 1}` })) });
+    const html = renderMobile(model, 0);
+    const properties = html.slice(html.indexOf('id="owner-properties"'), html.indexOf('id="owner-activity"'));
+    expect(properties).toContain("Property 3");
+    expect(properties).not.toContain("Property 4");
+    expect(properties).toContain("View all 5");
+    expect(properties).toContain('aria-expanded="false"');
+    expect(properties).toContain('hidden=""');
   });
 });

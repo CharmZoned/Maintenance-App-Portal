@@ -7,7 +7,8 @@
     { "id": "R5", "title": "Property documents", "summary": "An admin uploads documents to a property or unit and decides who else can see each one; workers see none." },
     { "id": "R6", "title": "Notifications", "summary": "Email and push notifications, and messaging. Deferred — nothing built yet." },
     { "id": "R7", "title": "Permissions", "summary": "Nothing is readable without logging in, and each role sees only its own slice of the data." },
-    { "id": "R8", "title": "Admin web portal", "summary": "Dashboard, user management, rental applications, vendors and settings — limited to the right people." }
+    { "id": "R8", "title": "Admin web portal", "summary": "Dashboard, user management, rental applications, vendors and settings — limited to the right people." },
+    { "id": "R9", "title": "Verifying Zelle payments", "summary": "A tenant-reported Zelle payment waits for the office; only an admin can confirm it, which records the payment against the rent charge." }
   ],
   "workflows": [
     {
@@ -27,6 +28,16 @@
     },
     {
       "id": "WF4",
+      "title": "Sign-up approval as tenant or owner",
+      "summary": "Someone signs up from the website as a tenant or owner with no record on file; the admin sees their name, chosen role and address, and approves them in one step by linking an existing record or creating one from the sign-up; they then sign in to their own home."
+    },
+    {
+      "id": "WF5",
+      "title": "Job completion and the tenant's fix check",
+      "summary": "A worker completes a job only with their own photo whose file actually arrived, including after a reopen; the tenant then answers \"Is it fixed?\" — yes confirms it, \"Still a problem\" reopens it with a note."
+    },
+    {
+      "id": "WF6",
       "title": "Landlord journey",
       "summary": "A landlord sees their units, opens a unit and its requests, files a common-area request with photos, and messages the office about it; the admin sees it in the queue and replies from Messages → Landlords, and the landlord sees the reply with the unread cleared."
     }

@@ -9,11 +9,13 @@ import {
   buildDashboardState,
   buildErrorState,
   dashboardChargePeriods,
+  dashboardClosedSince,
   type AdminDashboardSources,
   type AdminDashboardViewer,
 } from "@/lib/admin-dashboard";
 import { greetingForHour, toDay } from "@/lib/admin-dates";
 import * as data from "@/lib/data";
+import { loadAdminInbox } from "@/lib/inbox";
 import type { Landlord, Property } from "@/types";
 
 /** A secondary read: a failure becomes `null` and only its own card degrades. */
@@ -50,13 +52,14 @@ export async function loadAdminDashboardSources(input: {
     comments,
     payments,
     documents,
-    officeThreads,
+    inbox,
   ] = await Promise.all([
     // An empty shell list may mean "none yet" or "lookups failed", so confirm
     // with a real read before the page is allowed to show the empty state.
     input.properties.length > 0 ? Promise.resolve(input.properties) : data.listProperties(),
     data.listUnits(),
-    data.listWorkOrders(),
+    // Open requests plus recently closed ones — not the whole history.
+    data.listWorkOrdersForDashboard(dashboardClosedSince(input.now)),
     soft(data.listLeases()),
     soft(data.listChargesForPeriods(dashboardChargePeriods(input.now))),
     // The approval queue is an admin-only RPC.
@@ -70,7 +73,8 @@ export async function loadAdminDashboardSources(input: {
     soft(data.listRecentMaintenanceComments()),
     soft(data.listRecentPayments()),
     soft(data.listRecentDocumentUploads()),
-    soft(data.listOfficeThreads()),
+    // Same inbox and unread rule as the Messages page and the rail badge.
+    soft(loadAdminInbox()),
   ]);
 
   return {
@@ -93,7 +97,7 @@ export async function loadAdminDashboardSources(input: {
     comments,
     payments,
     documents,
-    officeThreads,
+    inbox,
   };
 }
 
@@ -117,12 +121,14 @@ export function useAdminDashboard(user: {
   state: AdminDashboardState;
   /** True while re-fetching with a model already on screen. */
   refreshing: boolean;
+  updatedAt: number | null;
   /** Re-fetch. Resolves true when the reload succeeded. */
   reload: () => Promise<boolean>;
 } {
   const app = useApp();
   const [state, setState] = useState<AdminDashboardState>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   /** Drives the greeting and date line; moves when the hour or the day changes. */
   const [clock, setClock] = useState(() => new Date());
 
@@ -177,6 +183,7 @@ export function useAdminDashboard(user: {
         return false;
       }
       sourcesRef.current = sources;
+      setUpdatedAt(now.getTime());
       hasContentRef.current = true;
       setState(buildDashboardState(sources, viewerRef.current, now));
       return true;
@@ -230,5 +237,5 @@ export function useAdminDashboard(user: {
     [user.displayName, user.email, clock],
   );
 
-  return { intro, state, refreshing, reload };
+  return { intro, state, refreshing, updatedAt, reload };
 }

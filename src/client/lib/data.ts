@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import type { BilledRow } from "./billed-spend";
 import {
   mapLandlord,
   mapProperty,
@@ -55,6 +56,7 @@ import type {
   DocumentVisibility,
 } from "../types";
 import type { AccountStatus, AppRole, Tables } from "../types.supabase";
+import { friendlyAccountError } from "./account-errors";
 
 export interface UserAccountRow {
   user_id: string;
@@ -71,6 +73,12 @@ export interface UserAccountRow {
    * (FE ahead of live mig) — do not block UI; server enforces after apply.
    */
   email_confirmed_at?: string | null;
+  /** Sign-up details from auth metadata (admin list RPC, 20261124090000). */
+  full_name?: string | null;
+  /** What the person chose at registration. `null` = not stated. */
+  intent_role?: "tenant" | "landlord" | null;
+  signup_address?: string | null;
+  phone?: string | null;
 }
 
 export interface StaffMember {
@@ -80,6 +88,24 @@ export interface StaffMember {
   email: string;
   job_title: string | null;
   gets_request_alerts: boolean;
+  /** Optional so older fixtures still type-check; listStaff always sets them. */
+  phone?: string | null;
+  company_name?: string | null;
+  services?: string[];
+  /** Office flag; false = no longer takes new work. */
+  active?: boolean;
+}
+
+export interface NewStaffMember {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone?: string | null;
+  company_name?: string | null;
+  job_title?: string | null;
+  services?: string[];
+  gets_request_alerts?: boolean;
+  active?: boolean;
 }
 
 function throwSb(error: { message: string } | null): never {
@@ -88,6 +114,9 @@ function throwSb(error: { message: string } | null): never {
 
 /** PostgREST default max-rows is 1000 — page so list/KPI paths are not silently truncated. */
 const REST_PAGE_SIZE = 1000;
+
+/** Chunk size for PostgREST `.in()` filters (URL length / practical batching). */
+const IN_FILTER_CHUNK = 200;
 
 async function selectAllPages<T>(
   fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
@@ -99,6 +128,24 @@ async function selectAllPages<T>(
     const rows = data ?? [];
     out.push(...rows);
     if (rows.length < REST_PAGE_SIZE) break;
+  }
+  return out;
+}
+
+/**
+ * Lookup read for an `.in()` list, split into IN_FILTER_CHUNK-sized requests so
+ * long id lists never overflow the URL. Errors yield no rows for that chunk —
+ * this is for display-only enrichment (names, labels), never for money totals.
+ */
+async function selectInChunks<T>(
+  ids: number[],
+  fetchChunk: (chunk: number[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  const out: T[] = [];
+  for (let i = 0; i < unique.length; i += IN_FILTER_CHUNK) {
+    const { data } = await fetchChunk(unique.slice(i, i + IN_FILTER_CHUNK));
+    out.push(...(data ?? []));
   }
   return out;
 }
@@ -291,35 +338,50 @@ export async function deleteProperty(id: number): Promise<void> {
 // ── Units ─────────────────────────────────────────────────────────
 
 export async function listUnits(propertyId?: number): Promise<Unit[]> {
-  let q = supabase.from("Units").select("*").order("unit_label");
-  if (propertyId) q = q.eq("property_id", propertyId);
-  const { data: units, error } = await q;
-  if (error) throwSb(error);
+  // Paged so a large portfolio is never silently cut at the REST row cap; the
+  // id tiebreaker keeps page boundaries stable. Lookups below are chunked so the
+  // portfolio-wide call (no propertyId) stays one bulk read, not one per property.
+  const units = await selectAllPages<Tables<"Units">>((from, to) => {
+    let q = supabase.from("Units").select("*").order("unit_label").order("id", { ascending: true });
+    if (propertyId) q = q.eq("property_id", propertyId);
+    return q.range(from, to);
+  });
 
-  const propIds = [...new Set((units ?? []).map((u) => u.property_id))];
-  const { data: props } = propIds.length
-    ? await supabase.from("Properties").select("id, property_name, color, street_address, city").in("id", propIds)
-    : { data: [] as { id: number; property_name: string | null; color: string; street_address: string; city: string }[] };
+  const propIds = [...new Set(units.map((u) => u.property_id))];
+  const props = await selectInChunks<{
+    id: number;
+    property_name: string | null;
+    color: string;
+    street_address: string;
+    city: string;
+  }>(propIds, (chunk) =>
+    supabase.from("Properties").select("id, property_name, color, street_address, city").in("id", chunk),
+  );
+  const propMap = new Map(props.map((p) => [p.id, p]));
 
-  const propMap = new Map((props ?? []).map((p) => [p.id, p]));
-
-  const unitIds = (units ?? []).map((u) => u.id);
-  const { data: leases } = unitIds.length
-    ? await supabase
+  const leases = await selectInChunks<{
+    id: number;
+    unit_id: number;
+    primary_tenant_id: number | null;
+    status: string;
+  }>(
+    units.map((u) => u.id),
+    (chunk) =>
+      supabase
         .from("Leases")
         .select("id, unit_id, primary_tenant_id, status")
-        .in("unit_id", unitIds)
-        .eq("status", "active")
-    : { data: [] as { id: number; unit_id: number; primary_tenant_id: number | null; status: string }[] };
+        .in("unit_id", chunk)
+        .eq("status", "active"),
+  );
 
-  const leaseByUnit = new Map((leases ?? []).map((l) => [l.unit_id, l]));
-  const tenantIds = [...new Set((leases ?? []).map((l) => l.primary_tenant_id).filter(Boolean))] as number[];
-  const { data: tenants } = tenantIds.length
-    ? await supabase.from("Tenants").select("id, first_name, last_name").in("id", tenantIds)
-    : { data: [] as { id: number; first_name: string; last_name: string }[] };
-  const tenantMap = new Map((tenants ?? []).map((t) => [t.id, t]));
+  const leaseByUnit = new Map(leases.map((l) => [l.unit_id, l]));
+  const tenantIds = [...new Set(leases.map((l) => l.primary_tenant_id).filter(Boolean))] as number[];
+  const tenants = await selectInChunks<{ id: number; first_name: string; last_name: string }>(tenantIds, (chunk) =>
+    supabase.from("Tenants").select("id, first_name, last_name").in("id", chunk),
+  );
+  const tenantMap = new Map(tenants.map((t) => [t.id, t]));
 
-  return (units ?? []).map((u) => {
+  return units.map((u) => {
     const p = propMap.get(u.property_id);
     const lease = leaseByUnit.get(u.id);
     const t = lease?.primary_tenant_id ? tenantMap.get(lease.primary_tenant_id) : undefined;
@@ -470,23 +532,67 @@ export async function deleteTenant(id: number): Promise<void> {
 
 // ── Leases ────────────────────────────────────────────────────────
 
-export async function listLeases(params?: {
+type LeaseListParams = {
   tenant_id?: number;
   unit_id?: number;
+  unit_ids?: number[];
   status?: string;
-  /** When set, only these lease ids are loaded (avoids full-table enrich for charge lists). */
   ids?: number[];
-}): Promise<Lease[]> {
+};
+
+async function listLeaseRows(params?: LeaseListParams): Promise<Tables<"Leases">[]> {
   let q = supabase.from("Leases").select("*").order("start_date", { ascending: false });
   if (params?.unit_id) q = q.eq("unit_id", params.unit_id);
   if (params?.status) q = q.eq("status", params.status);
   if (params?.tenant_id) q = q.eq("primary_tenant_id", params.tenant_id);
-  if (params?.ids !== undefined) {
-    if (params.ids.length === 0) return [];
-    q = q.in("id", params.ids);
-  }
-  const { data: leases, error } = await q;
+  if (params?.ids?.length) q = q.in("id", params.ids);
+  const { data, error } = await q;
   if (error) throwSb(error);
+  return data ?? [];
+}
+
+/** Page each unit-id chunk. One `.in()` can both exceed the URL limit and the 1000-row cap. */
+async function listLeasesForUnitChunks(
+  unitIds: number[],
+  params: LeaseListParams,
+): Promise<Tables<"Leases">[]> {
+  const unique = [...new Set(unitIds)];
+  const rows: Tables<"Leases">[] = [];
+  for (let i = 0; i < unique.length; i += IN_FILTER_CHUNK) {
+    const chunk = unique.slice(i, i + IN_FILTER_CHUNK);
+    const page = await selectAllPages<Tables<"Leases">>((from, to) => {
+      let q = supabase
+        .from("Leases")
+        .select("*")
+        .order("start_date", { ascending: false })
+        .order("id", { ascending: true })
+        .in("unit_id", chunk)
+        .range(from, to);
+      if (params.status) q = q.eq("status", params.status);
+      if (params.tenant_id) q = q.eq("primary_tenant_id", params.tenant_id);
+      if (params.unit_id) q = q.eq("unit_id", params.unit_id);
+      if (params.ids?.length) q = q.in("id", params.ids);
+      return q;
+    });
+    rows.push(...page);
+  }
+  return rows;
+}
+
+export async function listLeases(params?: {
+  tenant_id?: number;
+  unit_id?: number;
+  /** One query for several units. Leases has no property_id column. */
+  unit_ids?: number[];
+  status?: string;
+  /** When set, only these lease ids are loaded (avoids full-table enrich for charge lists). */
+  ids?: number[];
+}): Promise<Lease[]> {
+  if (params?.unit_ids !== undefined && params.unit_ids.length === 0) return [];
+  if (params?.ids !== undefined && params.ids.length === 0) return [];
+  const leases = params?.unit_ids?.length
+    ? await listLeasesForUnitChunks(params.unit_ids, params)
+    : await listLeaseRows(params);
 
   const unitIds = [...new Set((leases ?? []).map((l) => l.unit_id))];
   const tenantIds = [
@@ -1005,9 +1111,6 @@ async function enrichCharge(row: Tables<"RentCharges">): Promise<RentCharge> {
   });
 }
 
-/** Chunk size for PostgREST `.in()` filters (URL length / practical batching). */
-const IN_FILTER_CHUNK = 200;
-
 /** Slim lease→unit→property→tenant enrich for charges (no full listLeases graph). */
 async function loadChargeLeaseExtras(leaseIds: number[]): Promise<Map<number, Partial<RentCharge>>> {
   const extras = new Map<number, Partial<RentCharge>>();
@@ -1112,12 +1215,36 @@ async function loadChargeLeaseExtras(leaseIds: number[]): Promise<Map<number, Pa
   return extras;
 }
 
-export async function listCharges(period?: string): Promise<RentCharge[]> {
-  const charges = await selectAllPages<Tables<"RentCharges">>((from, to) => {
+async function listChargePage(period?: string, leaseIds?: number[]): Promise<Tables<"RentCharges">[]> {
+  return selectAllPages<Tables<"RentCharges">>((from, to) => {
     let q = supabase.from("RentCharges").select("*").order("due_date", { ascending: false }).range(from, to);
     if (period) q = q.eq("period", period);
+    if (leaseIds?.length) q = q.in("lease_id", leaseIds);
     return q;
   });
+}
+
+async function listChargesForLeaseChunks(
+  period: string | undefined,
+  leaseIds: number[],
+): Promise<Tables<"RentCharges">[]> {
+  const unique = [...new Set(leaseIds)];
+  const rows: Tables<"RentCharges">[] = [];
+  for (let i = 0; i < unique.length; i += IN_FILTER_CHUNK) {
+    rows.push(...(await listChargePage(period, unique.slice(i, i + IN_FILTER_CHUNK))));
+  }
+  return rows;
+}
+
+export async function listCharges(
+  period?: string,
+  params?: { lease_ids?: number[] },
+): Promise<RentCharge[]> {
+  // RentCharges has lease_id and period, not property_id.
+  if (params?.lease_ids !== undefined && params.lease_ids.length === 0) return [];
+  const charges = params?.lease_ids?.length
+    ? await listChargesForLeaseChunks(period, params.lease_ids)
+    : await listChargePage(period);
 
   const leaseIds = [...new Set(charges.map((c) => c.lease_id))];
   const leaseExtras = await loadChargeLeaseExtras(leaseIds);
@@ -1332,6 +1459,39 @@ async function loadPricesByRequestIds(
   return { worker, landlord };
 }
 
+/**
+ * Completed requests since `closedSince` with their landlord price only, for
+ * billed spend. Slim on purpose: no joins, no notes, no worker prices; RLS
+ * scopes the rows (an owner sees only their properties' requests and their
+ * own price table).
+ */
+export async function listBilledRequests(closedSince: string): Promise<BilledRow[]> {
+  const { data, error } = await supabase
+    .from("MaintenanceRequests")
+    .select("id, property_id, closed_at, created_at")
+    .eq("status", workOrderStatusToDb("closed"))
+    .gte("closed_at", closedSince);
+  if (error) throwSb(error);
+  const rows = data ?? [];
+  const prices = new Map<number, number>();
+  if (rows.length > 0) {
+    const { data: priced, error: priceError } = await supabase
+      .from("MaintenanceRequestLandlordPrices")
+      .select("maintenance_request_id, amount")
+      .in("maintenance_request_id", rows.map((r) => r.id));
+    if (priceError) throwSb(priceError);
+    for (const p of priced ?? []) prices.set(p.maintenance_request_id, Number(p.amount));
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    property_id: r.property_id,
+    status: "closed" as const,
+    landlord_price: prices.get(r.id) ?? null,
+    completed_at: r.closed_at,
+    created_at: r.created_at,
+  }));
+}
+
 /** Admin-only (RLS). null removes the price. */
 async function setRequestPrice(table: RequestPriceTable, requestId: number, amount: number | null): Promise<void> {
   if (amount == null) {
@@ -1355,23 +1515,47 @@ export async function listWorkOrders(params?: {
   limit?: number;
   /** Skip the staff-notes and price batches (unused on tenant/landlord Home). */
   skip_staff_notes?: boolean;
+  /** Only requests closed on or after this ISO instant (pair with status "closed"). */
+  closed_since?: string;
 }): Promise<WorkOrder[]> {
   let q = supabase.from("MaintenanceRequests").select("*").order("created_at", { ascending: false });
   if (params?.property_id) q = q.eq("property_id", params.property_id);
   if (params?.status) q = q.eq("status", workOrderStatusToDb(params.status as WorkOrderStatus));
   else if (params?.open_only) q = q.in("status", [...WORK_ORDER_OPEN_STATUSES_DB]);
+  if (params?.closed_since) q = q.gte("closed_at", params.closed_since);
   if (params?.limit != null && params.limit > 0) q = q.limit(params.limit);
   const { data: rows, error } = await q;
   if (error) throwSb(error);
+  return hydrateWorkOrderRows(rows ?? [], Boolean(params?.skip_staff_notes));
+}
 
-  const propIds = [...new Set((rows ?? []).map((r) => r.property_id).filter(Boolean))] as number[];
-  const unitIds = [...new Set((rows ?? []).map((r) => r.unit_id).filter(Boolean))] as number[];
+/**
+ * One request by id, with the same columns and joins as listWorkOrders. RLS
+ * still applies: a row the viewer may not read comes back as null (the request
+ * page shows "not available"), never as an error.
+ */
+export async function getWorkOrder(id: number): Promise<WorkOrder | null> {
+  const { data: row, error } = await supabase.from("MaintenanceRequests").select("*").eq("id", id).maybeSingle();
+  if (error) throwSb(error);
+  if (!row) return null;
+  const [order] = await hydrateWorkOrderRows([row], false);
+  return order ?? null;
+}
+
+type MaintenanceRequestRow = Tables<"MaintenanceRequests">;
+
+/** Joins the names, notes and prices a `WorkOrder` carries onto raw request rows. */
+async function hydrateWorkOrderRows(
+  rows: MaintenanceRequestRow[],
+  skipNotes: boolean,
+): Promise<WorkOrder[]> {
+  const propIds = [...new Set(rows.map((r) => r.property_id).filter(Boolean))] as number[];
+  const unitIds = [...new Set(rows.map((r) => r.unit_id).filter(Boolean))] as number[];
   const tenantIds = [
-    ...new Set((rows ?? []).map((r) => r.submitted_by_tenant_id).filter(Boolean)),
+    ...new Set(rows.map((r) => r.submitted_by_tenant_id).filter(Boolean)),
   ] as number[];
-  const vendorIds = [...new Set((rows ?? []).map((r) => r.vendor_id).filter(Boolean))] as number[];
-  const requestIds = (rows ?? []).map((r) => r.id);
-  const skipNotes = Boolean(params?.skip_staff_notes);
+  const vendorIds = [...new Set(rows.map((r) => r.vendor_id).filter(Boolean))] as number[];
+  const requestIds = rows.map((r) => r.id);
 
   const [{ data: props }, { data: units }, { data: tenants }, { data: vendors }, notesMap, prices] =
     await Promise.all([
@@ -1398,7 +1582,7 @@ export async function listWorkOrders(params?: {
   const tenantMap = new Map((tenants ?? []).map((t) => [t.id, t]));
   const vendorMap = new Map((vendors ?? []).map((v) => [v.id, v]));
 
-  return (rows ?? []).map((r) => {
+  return rows.map((r) => {
     const p = r.property_id ? propMap.get(r.property_id) : undefined;
     const u = r.unit_id ? unitMap.get(r.unit_id) : undefined;
     const t = r.submitted_by_tenant_id ? tenantMap.get(r.submitted_by_tenant_id) : undefined;
@@ -1416,6 +1600,32 @@ export async function listWorkOrders(params?: {
       landlord_price: prices.landlord.get(r.id) ?? null,
     });
   });
+}
+
+
+/**
+ * Requests the admin dashboard needs, and no more: every open request plus the
+ * closed ones completed on or after `closedSince` (ISO instant). Older closed
+ * requests are history the dashboard never shows, and loading them all makes
+ * the page slower every month. Two bounded row queries, one join pass.
+ */
+export async function listWorkOrdersForDashboard(closedSince: string): Promise<WorkOrder[]> {
+  const [open, closed] = await Promise.all([
+    supabase
+      .from("MaintenanceRequests")
+      .select("*")
+      .in("status", [...WORK_ORDER_OPEN_STATUSES_DB])
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("MaintenanceRequests")
+      .select("*")
+      .eq("status", workOrderStatusToDb("closed"))
+      .gte("closed_at", closedSince)
+      .order("created_at", { ascending: false }),
+  ]);
+  if (open.error) throwSb(open.error);
+  if (closed.error) throwSb(closed.error);
+  return hydrateWorkOrderRows([...(open.data ?? []), ...(closed.data ?? [])], false);
 }
 
 export async function createWorkOrder(input: NewWorkOrder): Promise<WorkOrder> {
@@ -1465,7 +1675,127 @@ export async function createWorkOrder(input: NewWorkOrder): Promise<WorkOrder> {
   );
 }
 
-/** Tenant self-submit: RLS requires Open, own tenant_id, own unit_id, no schedule/assignment. */
+/**
+ * Tenant self-submit: RLS requires Open, own tenant_id, own unit_id, no schedule/assignment.
+ *
+ * `client_submission_id` (a UUID the form makes once per draft) makes the save
+ * idempotent: sending the same draft again (a retry, a double tap, a response
+ * lost on a bad connection) returns the request already created instead of a
+ * duplicate (unique index maintenance_requests_client_submission_id_key).
+ */
+/**
+ * Landlord self-submit on an owned property (unit optional for common area /
+ * whole property). RLS: Open, unassigned, submitted_by_tenant_id NULL,
+ * landlord_owns_property / landlord_owns_unit. Idempotent via
+ * client_submission_id like the tenant path.
+ */
+export async function submitLandlordMaintenanceRequest(
+  input: {
+    title: string;
+    description: string;
+    category: MaintenanceCategory | string;
+    property_id: number;
+    unit_id?: number | null;
+    permission_to_enter?: boolean;
+    priority?: WorkOrderPriority;
+    client_submission_id?: string;
+  },
+  opts?: { signal?: AbortSignal },
+): Promise<WorkOrder> {
+  const signal = opts?.signal;
+  signal?.throwIfAborted();
+
+  let roleQuery = supabase
+    .from("user_roles")
+    .select("landlord_id, role, account_status")
+    .eq("user_id", (await supabase.auth.getUser()).data.user?.id ?? "");
+  if (signal) roleQuery = roleQuery.abortSignal(signal);
+  const { data: role, error: roleErr } = await roleQuery.maybeSingle();
+  if (roleErr) throwSb(roleErr);
+  if (
+    !role ||
+    role.role !== "landlord" ||
+    role.account_status !== "approved" ||
+    role.landlord_id == null
+  ) {
+    throw new Error("Only approved landlords can report an issue.");
+  }
+
+  const propertyId = input.property_id;
+  if (!Number.isFinite(propertyId) || propertyId <= 0) {
+    throw new Error("Choose a property.");
+  }
+
+  signal?.throwIfAborted();
+  let propertyQuery = supabase
+    .from("Properties")
+    .select("id, landlord_id")
+    .eq("id", propertyId);
+  if (signal) propertyQuery = propertyQuery.abortSignal(signal);
+  const { data: property, error: propertyErr } = await propertyQuery.maybeSingle();
+  if (propertyErr) throwSb(propertyErr);
+  if (!property || property.landlord_id !== role.landlord_id) {
+    throw new Error("That property isn’t linked to your account.");
+  }
+
+  let unitId: number | null = input.unit_id ?? null;
+  if (unitId != null) {
+    signal?.throwIfAborted();
+    let unitQuery = supabase
+      .from("Units")
+      .select("id, property_id")
+      .eq("id", unitId);
+    if (signal) unitQuery = unitQuery.abortSignal(signal);
+    const { data: unit, error: unitErr } = await unitQuery.maybeSingle();
+    if (unitErr) throwSb(unitErr);
+    if (!unit || unit.property_id !== propertyId) {
+      throw new Error("That unit doesn’t belong to the selected property.");
+    }
+  }
+
+  signal?.throwIfAborted();
+  let insertQuery = supabase
+    .from("MaintenanceRequests")
+    .insert({
+      title: input.title.trim(),
+      description: input.description.trim(),
+      category: maintenanceCategoryToDb(input.category),
+      priority: workOrderPriorityToDb(input.priority ?? "normal"),
+      status: "Open",
+      property_id: propertyId,
+      unit_id: unitId,
+      submitted_by_landlord_id: role.landlord_id,
+      submitted_by_tenant_id: null,
+      permission_to_enter: input.permission_to_enter ?? false,
+      assigned_staff_id: null,
+      scheduled_for: null,
+      started_at: null,
+      closed_at: null,
+      hold_reason: null,
+      next_follow_up_date: null,
+      resolution_notes: null,
+      is_test_data: false,
+      client_submission_id: input.client_submission_id ?? null,
+    })
+    .select("*");
+  if (signal) insertQuery = insertQuery.abortSignal(signal);
+  const { data, error } = await insertQuery.single();
+  if (error) {
+    if (error.code === "23505" && input.client_submission_id) {
+      const { data: existing, error: existingErr } = await supabase
+        .from("MaintenanceRequests")
+        .select("*")
+        .eq("client_submission_id", input.client_submission_id)
+        .maybeSingle();
+      if (existingErr) throwSb(existingErr);
+      if (existing) return mapWorkOrder(existing);
+    }
+    throwSb(error);
+  }
+  signal?.throwIfAborted();
+  return mapWorkOrder(data!);
+}
+
 export async function submitTenantMaintenanceRequest(
   input: {
     title: string;
@@ -1473,6 +1803,7 @@ export async function submitTenantMaintenanceRequest(
     category: MaintenanceCategory | string;
     permission_to_enter: boolean;
     priority?: WorkOrderPriority;
+    client_submission_id?: string;
   },
   opts?: { signal?: AbortSignal },
 ): Promise<WorkOrder> {
@@ -1532,11 +1863,24 @@ export async function submitTenantMaintenanceRequest(
       next_follow_up_date: null,
       resolution_notes: null,
       is_test_data: false,
+      client_submission_id: input.client_submission_id ?? null,
     })
     .select("*");
   if (signal) insertQuery = insertQuery.abortSignal(signal);
   const { data, error } = await insertQuery.single();
-  if (error) throwSb(error);
+  if (error) {
+    // Same draft sent twice: hand back the request the first send created.
+    if (error.code === "23505" && input.client_submission_id) {
+      const { data: existing, error: existingErr } = await supabase
+        .from("MaintenanceRequests")
+        .select("*")
+        .eq("client_submission_id", input.client_submission_id)
+        .maybeSingle();
+      if (existingErr) throwSb(existingErr);
+      if (existing) return mapWorkOrder(existing);
+    }
+    throwSb(error);
+  }
   signal?.throwIfAborted();
   return mapWorkOrder(data!);
 }
@@ -1581,6 +1925,9 @@ export async function updateWorkOrder(
         : patch.scheduled_at
       : null;
   }
+  // Arrival-window end. Leaving it out while moving scheduled_for clears the
+  // window in the database (keep_visit_window), so a stale end never sticks.
+  if (patch.scheduled_end_at !== undefined) row.scheduled_end_at = patch.scheduled_end_at;
   if (patch.resolution_notes !== undefined) row.resolution_notes = patch.resolution_notes;
   if (patch.hold_reason !== undefined) row.hold_reason = patch.hold_reason;
   if (patch.next_follow_up_date !== undefined) row.next_follow_up_date = patch.next_follow_up_date;
@@ -1787,8 +2134,12 @@ export async function listMaintenancePhotos(requestId: number): Promise<Maintena
     .from(PHOTO_BUCKET)
     .createSignedUrls(paths, 3600);
   const urlByPath = new Map<string, string>();
+  // Paths Storage answered for and said have no file: the row was saved but the
+  // upload never finished (a whole failed batch call proves nothing either way).
+  const notFound = new Set<string>();
   for (const entry of signedList ?? []) {
     if (entry.path && entry.signedUrl) urlByPath.set(entry.path, entry.signedUrl);
+    else if (entry.path && entry.error) notFound.add(entry.path);
   }
   await Promise.all(
     rows.map(async (row) => {
@@ -1796,7 +2147,10 @@ export async function listMaintenancePhotos(requestId: number): Promise<Maintena
       const { data: signed } = await supabase.storage
         .from(PHOTO_BUCKET)
         .createSignedUrl(row.storage_path, 3600);
-      if (signed?.signedUrl) urlByPath.set(row.storage_path, signed.signedUrl);
+      if (signed?.signedUrl) {
+        urlByPath.set(row.storage_path, signed.signedUrl);
+        notFound.delete(row.storage_path);
+      }
     }),
   );
 
@@ -1807,8 +2161,43 @@ export async function listMaintenancePhotos(requestId: number): Promise<Maintena
     caption: row.caption,
     created_at: row.created_at,
     uploaded_by_role: row.uploaded_by_role,
+    uploaded_by_user_id: row.uploaded_by_user_id ?? null,
     url: urlByPath.get(row.storage_path) ?? null,
+    missing: notFound.has(row.storage_path),
   }));
+}
+
+/**
+ * First photo (oldest) per request, for list thumbnails: ONE batched query on
+ * MaintenanceRequestPhotos plus one batch sign of only those first paths.
+ * Requests without a readable photo map to null. RLS trims rows per role.
+ */
+export async function listFirstMaintenancePhotos(
+  requestIds: readonly number[],
+): Promise<Map<number, string | null>> {
+  const ids = Array.from(new Set(requestIds));
+  const out = new Map<number, string | null>(ids.map((id) => [id, null]));
+  if (ids.length === 0) return out;
+  const { data, error } = await supabase
+    .from("MaintenanceRequestPhotos")
+    .select("maintenance_request_id, storage_path, created_at, id")
+    .in("maintenance_request_id", ids)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throwSb(error);
+  const firstPath = new Map<number, string>();
+  for (const row of data ?? []) {
+    if (!firstPath.has(row.maintenance_request_id)) firstPath.set(row.maintenance_request_id, row.storage_path);
+  }
+  if (firstPath.size === 0) return out;
+  const paths = Array.from(firstPath.values());
+  const { data: signedList } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 3600);
+  const urlByPath = new Map<string, string>();
+  for (const entry of signedList ?? []) {
+    if (entry.path && entry.signedUrl) urlByPath.set(entry.path, entry.signedUrl);
+  }
+  for (const [requestId, path] of firstPath) out.set(requestId, urlByPath.get(path) ?? null);
+  return out;
 }
 
 export async function uploadMaintenancePhoto(
@@ -1854,20 +2243,42 @@ export async function uploadMaintenancePhoto(
   const { data, error } = await photoInsert.single();
   if (error) throwSb(error);
 
-  signal?.throwIfAborted();
+  // The row must never outlive a failed upload: a row without its file would
+  // otherwise show as a broken photo (and, before 20261124120000, counted as
+  // the worker's completion proof). The uploader may delete their own row while
+  // it has no file, so this works for every role.
+  const rollBack = async (reason: string): Promise<never> => {
+    const { error: delErr } = await supabase.from("MaintenanceRequestPhotos").delete().eq("id", data!.id);
+    if (delErr) throw new Error(`${reason} (also failed to roll back photo row: ${delErr.message})`);
+    throw new Error(reason);
+  };
+
+  if (signal?.aborted) {
+    await rollBack("Upload cancelled.").catch(() => undefined);
+    signal.throwIfAborted();
+  }
   const uploadPromise = supabase.storage.from(PHOTO_BUCKET).upload(path, file, {
     cacheControl: "3600",
     upsert: false,
     contentType: file.type || undefined,
   });
-  const { error: upErr } = await raceAbort(uploadPromise, signal);
-  if (upErr) {
-    const { error: delErr } = await supabase.from("MaintenanceRequestPhotos").delete().eq("id", data!.id);
-    if (delErr) {
-      throw new Error(`${upErr.message} (also failed to roll back photo row: ${delErr.message})`);
-    }
-    throw new Error(upErr.message);
+  let upErr: { message: string } | null;
+  try {
+    ({ error: upErr } = await raceAbort(uploadPromise, signal));
+  } catch (err) {
+    // Aborted while uploading: drop the row once the upload settles, so a late
+    // success cannot leave a file without a row or a row without a file.
+    void uploadPromise.then(async ({ error }) => {
+      if (error) {
+        await supabase.from("MaintenanceRequestPhotos").delete().eq("id", data!.id);
+      } else {
+        await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+        await supabase.from("MaintenanceRequestPhotos").delete().eq("id", data!.id);
+      }
+    });
+    throw err;
   }
+  if (upErr) await rollBack(upErr.message);
 
   signal?.throwIfAborted();
   const { data: signed } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 3600);
@@ -1878,8 +2289,26 @@ export async function uploadMaintenancePhoto(
     caption: data!.caption,
     created_at: data!.created_at,
     uploaded_by_role: data!.uploaded_by_role,
+    uploaded_by_user_id: data!.uploaded_by_user_id ?? null,
     url: signed?.signedUrl ?? null,
+    missing: false,
   };
+}
+
+/**
+ * Finish a photo whose row was saved but whose file never arrived (`missing`):
+ * upload `file` to the row's own storage path, so the photo keeps its place.
+ */
+export async function retryMissingMaintenancePhoto(
+  photo: Pick<MaintenancePhoto, "storage_path">,
+  file: File,
+): Promise<void> {
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(photo.storage_path, file, {
+    cacheControl: "3600",
+    upsert: false,
+    contentType: file.type || undefined,
+  });
+  if (error) throw new Error(error.message);
 }
 
 /** Reject with AbortError when `signal` aborts before `promise` settles. */
@@ -1919,6 +2348,7 @@ export async function listMaintenanceComments(requestId: number): Promise<Mainte
     author_role: row.author_role,
     author_staff_id: row.author_staff_id,
     author_tenant_id: row.author_tenant_id,
+    author_user_id: row.author_user_id ?? null,
     created_at: row.created_at,
   }));
 }
@@ -1962,6 +2392,7 @@ export async function addMaintenanceComment(
     author_role: data!.author_role,
     author_staff_id: data!.author_staff_id,
     author_tenant_id: data!.author_tenant_id,
+    author_user_id: data!.author_user_id ?? null,
     created_at: data!.created_at,
   };
 }
@@ -1981,9 +2412,118 @@ export async function listMaintenanceStatusHistory(
     from_status: row.from_status,
     to_status: row.to_status,
     changed_by_role: row.changed_by_role,
+    changed_by_user_id: row.changed_by_user_id ?? null,
     note: row.note,
     created_at: row.created_at,
   }));
+}
+
+/**
+ * When each request last moved to In progress (the start of its current
+ * in-progress spell, as inProgressSince computes from full history), from ONE
+ * status-history query for all the ids (list rows: "Started today"). Only
+ * in-progress transitions are fetched, newest first, so a row cap can never
+ * drop the latest start. Requests with no such row map to null. RLS trims the
+ * history to what the viewer may read.
+ */
+export async function listInProgressSince(
+  requestIds: readonly number[],
+): Promise<Map<number, string | null>> {
+  const ids = Array.from(new Set(requestIds));
+  const out = new Map<number, string | null>(ids.map((id) => [id, null]));
+  if (ids.length === 0) return out;
+  const { data, error } = await supabase
+    .from("MaintenanceRequestStatusHistory")
+    .select("maintenance_request_id, to_status, created_at")
+    .in("maintenance_request_id", ids)
+    // `_` matches any one character: "in_progress" and "In Progress" alike.
+    .ilike("to_status", "in_progress")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throwSb(error);
+  for (const row of data ?? []) {
+    // Newest first: the first row per request is its latest move to In progress.
+    if (out.get(row.maintenance_request_id) != null) continue;
+    if (workOrderStatusFromDb(row.to_status) !== "in_progress") continue;
+    out.set(row.maintenance_request_id, row.created_at);
+  }
+  return out;
+}
+
+// ── Worker job pool (RPCs from 20261118190000_worker_job_pool.sql) ──
+
+/** Worker: take a job offered to the pool. The RPC assigns it and sets status Scheduled. */
+export async function acceptMaintenanceRequest(requestId: number): Promise<void> {
+  const { error } = await supabase.rpc("accept_maintenance_request", { p_request_id: requestId });
+  if (error) throwSb(error);
+}
+
+/** Worker: hand an accepted job back to the admin. The reason goes to the office only. */
+export async function releaseMaintenanceRequest(requestId: number, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("release_maintenance_request", {
+    p_request_id: requestId,
+    p_reason: reason.trim(),
+  });
+  if (error) throwSb(error);
+}
+
+/** Reporting tenant: the completed fix holds. */
+export async function confirmMaintenanceRequestFixed(requestId: number): Promise<void> {
+  const { error } = await supabase.rpc("confirm_maintenance_request_fixed", {
+    p_request_id: requestId,
+    p_fixed: true,
+  });
+  if (error) throwSb(error);
+}
+
+/** Reporting tenant: still a problem. Saves the note as a message and reopens the request. */
+export async function reopenMaintenanceRequestNotFixed(requestId: number, note: string): Promise<void> {
+  const { error } = await supabase.rpc("reopen_maintenance_request_not_fixed", {
+    p_request_id: requestId,
+    p_note: note.trim(),
+  });
+  if (error) throwSb(error);
+}
+
+export interface AvailableJobLocation {
+  maintenance_request_id: number;
+  unit_label: string | null;
+  property_name: string | null;
+  street_address: string | null;
+}
+
+/** Worker: address fields for the pooled jobs they may accept (Units/Properties stay closed until then). */
+export async function listAvailableJobLocations(): Promise<AvailableJobLocation[]> {
+  const { data, error } = await supabase.rpc("list_available_job_locations");
+  if (error) throwSb(error);
+  return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+    maintenance_request_id: Number(row.maintenance_request_id),
+    unit_label: (row.unit_label as string | null) ?? null,
+    property_name: (row.property_name as string | null) ?? null,
+    street_address: (row.street_address as string | null) ?? null,
+  }));
+}
+
+/**
+ * Worker: the address of ONE pooled job. The RPC returns a table, so the id is
+ * filtered server-side; the client check keeps it correct if a backend ignores
+ * the filter. Null when the job is not in the viewer's pool.
+ */
+export async function getAvailableJobLocation(requestId: number): Promise<AvailableJobLocation | null> {
+  const { data, error } = await supabase
+    .rpc("list_available_job_locations")
+    .eq("maintenance_request_id", requestId);
+  if (error) throwSb(error);
+  const row = ((data ?? []) as Record<string, unknown>[]).find(
+    (r) => Number(r.maintenance_request_id) === requestId,
+  );
+  if (!row) return null;
+  return {
+    maintenance_request_id: Number(row.maintenance_request_id),
+    unit_label: (row.unit_label as string | null) ?? null,
+    property_name: (row.property_name as string | null) ?? null,
+    street_address: (row.street_address as string | null) ?? null,
+  };
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────
@@ -2227,27 +2767,109 @@ void assertOk;
 
 // ── Staff (admin role linking) ────────────────────────────────────
 
-export async function listStaff(): Promise<StaffMember[]> {
-  const { data, error } = await supabase
-    .from("Staff")
-    .select("id, first_name, last_name, email, job_title, gets_request_alerts")
-    .order("last_name");
-  if (error) throwSb(error);
-  return (data ?? []).map((s) => ({
+const STAFF_COLUMNS =
+  "id, first_name, last_name, email, job_title, gets_request_alerts, phone, company_name, services, active";
+
+type StaffRow = Pick<
+  Tables<"Staff">,
+  | "id"
+  | "first_name"
+  | "last_name"
+  | "email"
+  | "job_title"
+  | "gets_request_alerts"
+  | "phone"
+  | "company_name"
+  | "services"
+> & { active?: boolean | null };
+
+function mapStaff(s: StaffRow): StaffMember {
+  return {
     id: s.id,
     first_name: s.first_name,
     last_name: s.last_name,
     email: s.email,
     job_title: s.job_title,
     gets_request_alerts: Boolean(s.gets_request_alerts),
-  }));
+    phone: s.phone ?? null,
+    company_name: s.company_name ?? null,
+    services: s.services ?? [],
+    // Absent before 20261124090000 — treat as active.
+    active: s.active !== false,
+  };
+}
+
+export async function listStaff(): Promise<StaffMember[]> {
+  const { data, error } = await supabase.from("Staff").select(STAFF_COLUMNS).order("last_name");
+  if (error) throwSb(error);
+  return ((data ?? []) as StaffRow[]).map(mapStaff);
+}
+
+function staffPayload(input: Partial<NewStaffMember>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (input.first_name !== undefined) row.first_name = input.first_name.trim();
+  if (input.last_name !== undefined) row.last_name = input.last_name.trim();
+  if (input.email !== undefined) {
+    const email = input.email.trim().toLowerCase();
+    if (!email) throw new Error("Email is required");
+    row.email = email;
+  }
+  if (input.phone !== undefined) row.phone = input.phone?.trim() || null;
+  if (input.company_name !== undefined) row.company_name = input.company_name?.trim() || null;
+  if (input.job_title !== undefined) row.job_title = input.job_title?.trim() || null;
+  if (input.services !== undefined) row.services = input.services;
+  if (input.gets_request_alerts !== undefined) row.gets_request_alerts = input.gets_request_alerts;
+  if (input.active !== undefined) row.active = input.active;
+  return row;
+}
+
+/** Admin: add a team member (Staff row). Their login links on approval. */
+export async function createStaff(input: NewStaffMember): Promise<StaffMember> {
+  if (!input.first_name.trim() || !input.last_name.trim()) throw new Error("First and last name are required");
+  const { data, error } = await supabase
+    .from("Staff")
+    .insert(staffPayload(input) as never)
+    .select(STAFF_COLUMNS)
+    .single();
+  if (error) throwSb(error);
+  return mapStaff(data as StaffRow);
+}
+
+export async function updateStaff(id: number, patch: Partial<NewStaffMember>): Promise<StaffMember> {
+  const { data, error } = await supabase
+    .from("Staff")
+    .update(staffPayload(patch) as never)
+    .eq("id", id)
+    .select(STAFF_COLUMNS)
+    .single();
+  if (error) throwSb(error);
+  return mapStaff(data as StaffRow);
+}
+
+/** Admin: open (not Closed) requests assigned to each Staff id. */
+export async function countOpenJobsByStaff(): Promise<Map<number, number>> {
+  const rows = await selectAllPages<{ assigned_staff_id: number | null }>((from, to) =>
+    supabase
+      .from("MaintenanceRequests")
+      .select("assigned_staff_id")
+      .not("assigned_staff_id", "is", null)
+      .in("status", [...WORK_ORDER_OPEN_STATUSES_DB])
+      .order("id")
+      .range(from, to),
+  );
+  const counts = new Map<number, number>();
+  for (const r of rows) {
+    if (r.assigned_staff_id == null) continue;
+    counts.set(r.assigned_staff_id, (counts.get(r.assigned_staff_id) ?? 0) + 1);
+  }
+  return counts;
 }
 
 // ── User accounts (admin approval queue) ──────────────────────────
 
 export async function listUserAccounts(): Promise<UserAccountRow[]> {
   const { data, error } = await supabase.rpc("list_user_accounts_for_admin");
-  if (error) throwSb(error);
+  if (error) throw new Error(friendlyAccountError(error.message));
   return (data ?? []).map((row) => {
     const mapped: UserAccountRow = {
       user_id: row.user_id,
@@ -2263,6 +2885,13 @@ export async function listUserAccounts(): Promise<UserAccountRow[]> {
     if ("email_confirmed_at" in row) {
       mapped.email_confirmed_at = row.email_confirmed_at ?? null;
     }
+    if ("full_name" in row) {
+      mapped.full_name = row.full_name ?? null;
+      mapped.intent_role =
+        row.intent_role === "tenant" || row.intent_role === "landlord" ? row.intent_role : null;
+      mapped.signup_address = row.signup_address ?? null;
+      mapped.phone = row.phone ?? null;
+    }
     return mapped;
   });
 }
@@ -2275,7 +2904,7 @@ export async function setAccountStatus(
     p_user_id: userId,
     p_status: status,
   });
-  if (error) throwSb(error);
+  if (error) throw new Error(friendlyAccountError(error.message));
   return data!;
 }
 
@@ -2291,7 +2920,40 @@ export async function adminSetUserRole(
     p_tenant_id: links?.tenant_id ?? null,
     p_staff_id: links?.staff_id ?? null,
   });
-  if (error) throwSb(error);
+  if (error) throw new Error(friendlyAccountError(error.message));
+  return data!;
+}
+
+/** Details for a Tenant / Landlord / Staff row created during approval. */
+export interface NewSubjectFromSignup {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone?: string | null;
+  company_name?: string | null;
+  job_title?: string | null;
+  notes?: string | null;
+  services?: string[];
+}
+
+/**
+ * Admin: set role + link (existing record id, or a new record created from the
+ * sign-up) and optionally approve — one atomic server call
+ * (`admin_assign_account_role`, 20261124090000). Errors are plain language.
+ */
+export async function assignAccountRole(
+  userId: string,
+  role: AppRole,
+  opts: { linkId?: number | null; create?: NewSubjectFromSignup | null; approve: boolean },
+): Promise<Tables<"user_roles">> {
+  const { data, error } = await supabase.rpc("admin_assign_account_role", {
+    p_user_id: userId,
+    p_role: role,
+    p_link_id: opts.create ? null : (opts.linkId ?? null),
+    p_create: opts.create ? ({ ...opts.create } as Record<string, unknown>) : null,
+    p_approve: opts.approve,
+  });
+  if (error) throw new Error(friendlyAccountError(error.message));
   return data!;
 }
 
@@ -2411,6 +3073,7 @@ function mapPropertyDocument(
     byte_size: row.byte_size,
     storage_path: row.storage_path,
     visibility: (row.visibility as DocumentVisibility) || "staff",
+    category: (row.category as PropertyDocument["category"]) || "other",
     uploaded_by_role: row.uploaded_by_role,
     notes: row.notes,
     created_at: row.created_at,
@@ -2483,6 +3146,8 @@ export async function uploadPropertyDocument(input: {
   file: File;
   visibility: DocumentVisibility;
   notes?: string | null;
+  /** lease | addendum | notice | other — landlord share dialog; admin path defaults other. */
+  category?: "lease" | "addendum" | "notice" | "other";
 }): Promise<PropertyDocument> {
   const {
     data: { user },
@@ -2499,35 +3164,62 @@ export async function uploadPropertyDocument(input: {
     );
   }
 
-  const { data: roleRow } = await supabase
+  const { data: roleRow, error: roleErr } = await supabase
     .from("user_roles")
     .select("role")
     .eq("user_id", user.id)
     .maybeSingle();
+  if (roleErr) throwSb(roleErr);
 
   const rawExt = input.file.name.includes(".") ? input.file.name.split(".").pop() : "bin";
   const ext = (rawExt ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
   const path = `${input.property_id}/${crypto.randomUUID()}.${ext}`;
+  const role = roleRow?.role ?? null;
+  const category = input.category ?? "other";
 
   // Insert metadata first so storage DELETE (path-bound) can roll back if upload fails.
-  const { data, error } = await supabase
-    .from("PropertyDocuments")
-    .insert({
-      property_id: input.property_id,
-      unit_id: input.unit_id ?? null,
-      title: input.title.trim(),
-      file_name: input.file.name,
-      content_type: input.file.type || null,
-      byte_size: input.file.size,
-      storage_path: path,
-      visibility: input.visibility,
-      uploaded_by_user_id: user.id,
-      uploaded_by_role: roleRow?.role ?? null,
-      notes: input.notes?.trim() || null,
-    })
-    .select("*")
-    .single();
-  if (error) throwSb(error);
+  // Landlords use the LP-B2 RPC (RLS insert is admin-only); admins insert directly.
+  let row: Tables<"PropertyDocuments">;
+  if (role === "landlord") {
+    if (input.visibility !== "landlord" && input.visibility !== "tenant") {
+      throw new Error("Landlords can share with the tenant or the office only.");
+    }
+    const { data, error } = await supabase.rpc("submit_landlord_property_document", {
+      p_property_id: input.property_id,
+      p_unit_id: input.unit_id ?? null,
+      p_title: input.title.trim(),
+      p_file_name: input.file.name,
+      p_storage_path: path,
+      p_visibility: input.visibility,
+      p_category: category,
+      p_content_type: input.file.type || null,
+      p_byte_size: input.file.size,
+      p_notes: input.notes?.trim() || null,
+    });
+    if (error) throwSb(error);
+    row = data!;
+  } else {
+    const { data, error } = await supabase
+      .from("PropertyDocuments")
+      .insert({
+        property_id: input.property_id,
+        unit_id: input.unit_id ?? null,
+        title: input.title.trim(),
+        file_name: input.file.name,
+        content_type: input.file.type || null,
+        byte_size: input.file.size,
+        storage_path: path,
+        visibility: input.visibility,
+        category,
+        uploaded_by_user_id: user.id,
+        uploaded_by_role: role,
+        notes: input.notes?.trim() || null,
+      })
+      .select("*")
+      .single();
+    if (error) throwSb(error);
+    row = data!;
+  }
 
   const { error: upErr } = await supabase.storage.from(DOC_BUCKET).upload(path, input.file, {
     cacheControl: "3600",
@@ -2535,14 +3227,20 @@ export async function uploadPropertyDocument(input: {
     contentType: input.file.type || undefined,
   });
   if (upErr) {
-    const { error: delErr } = await supabase.from("PropertyDocuments").delete().eq("id", data!.id);
-    if (delErr) {
-      throw new Error(`${upErr.message} (also failed to roll back document row: ${delErr.message})`);
+    // RLS turns a disallowed delete into a 0-row success, so confirm the row went.
+    const { data: rolledBack, error: delErr } = await supabase
+      .from("PropertyDocuments")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (delErr || !rolledBack?.length) {
+      const why = delErr?.message ?? "the document row was not removed";
+      throw new Error(`${upErr.message} (also failed to roll back document row: ${why})`);
     }
     throw new Error(upErr.message);
   }
 
-  return mapPropertyDocument(data!);
+  return mapPropertyDocument(row);
 }
 
 export async function updatePropertyDocumentVisibility(
@@ -2707,13 +3405,20 @@ export interface PaymentAwaitingVerification {
   charge: RentCharge | null;
 }
 
+/**
+ * How many reported payments one read returns. The list is oldest first, so a
+ * longer queue is worked from the front: verifying payments brings newer ones
+ * into view. Callers that show the list say so when it is this long.
+ */
+export const PAYMENTS_AWAITING_VERIFICATION_LIMIT = 100;
+
 export async function listPaymentsAwaitingVerification(): Promise<PaymentAwaitingVerification[]> {
   const { data, error } = await supabase
     .from("PaymentIntents")
     .select("id, charge_id, tenant_id, amount, method, updated_at")
     .eq("status", "zelle_reported")
     .order("updated_at", { ascending: true })
-    .limit(100);
+    .limit(PAYMENTS_AWAITING_VERIFICATION_LIMIT);
   if (error) throwSb(error);
   const rows = data ?? [];
   const charges = await loadChargesByIds(rows.map((r) => r.charge_id));
@@ -2839,8 +3544,9 @@ export async function listRecentDocumentUploads(limit = 20): Promise<RecentDocum
 
 /**
  * One direct thread between a portal user and the office (OfficeMessages),
- * summarised by its latest message. `unread` compares the thread user's latest
- * message with the signed-in admin's own OfficeThreadReads row.
+ * summarised by its latest message. `unread` is true when any message from
+ * someone other than the signed-in user is newer than that viewer's
+ * OfficeThreadReads row for the thread.
  */
 export interface OfficeThreadSummary {
   thread_user_id: string;
@@ -2851,12 +3557,31 @@ export interface OfficeThreadSummary {
   unread: boolean;
 }
 
+export interface OfficeMessage {
+  id: number;
+  created_at: string;
+  thread_user_id: string;
+  author_user_id: string | null;
+  author_role: AppRole;
+  body: string;
+}
+
+const OFFICE_THREAD_SCAN_LIMIT = 300;
+/** Cap per-conversation history so opening a thread cannot pull unbounded rows. */
+export const OFFICE_MESSAGE_PAGE_LIMIT = 200;
+
 /**
  * Latest office threads, newest first. Reads the most recent `messageLimit`
  * messages, so a thread whose last message is older than that window is not
- * listed (and not counted as unread).
+ * listed (and not counted as unread). Empty threads (no messages yet) are not
+ * returned — callers that need a blank own-thread inject one locally.
  */
-export async function listOfficeThreads(messageLimit = 300): Promise<OfficeThreadSummary[]> {
+export async function listOfficeThreads(messageLimit = OFFICE_THREAD_SCAN_LIMIT): Promise<OfficeThreadSummary[]> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const myId = user?.id ?? null;
+
   const [messages, reads] = await Promise.all([
     supabase
       .from("OfficeMessages")
@@ -2869,9 +3594,54 @@ export async function listOfficeThreads(messageLimit = 300): Promise<OfficeThrea
   if (messages.error) throwSb(messages.error);
   if (reads.error) throwSb(reads.error);
 
-  const lastRead = new Map((reads.data ?? []).map((r) => [r.thread_user_id, Date.parse(r.last_read_at)]));
+  return summarizeOfficeThreads(messages.data ?? [], reads.data ?? [], myId);
+}
+
+/**
+ * Unread office-thread count without loading message bodies — for nav badges.
+ * Scans the same recent window as `listOfficeThreads` (id + authorship only).
+ */
+export async function countUnreadOfficeThreads(
+  messageLimit = OFFICE_THREAD_SCAN_LIMIT,
+): Promise<number> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const myId = user?.id ?? null;
+
+  const [messages, reads] = await Promise.all([
+    supabase
+      .from("OfficeMessages")
+      .select("created_at, thread_user_id, author_user_id, author_role")
+      .order("created_at", { ascending: false })
+      .limit(messageLimit),
+    supabase.from("OfficeThreadReads").select("thread_user_id, last_read_at"),
+  ]);
+  if (messages.error) throwSb(messages.error);
+  if (reads.error) throwSb(reads.error);
+
+  const summaries = summarizeOfficeThreads(
+    (messages.data ?? []).map((m) => ({ ...m, body: "", id: 0 })),
+    reads.data ?? [],
+    myId,
+  );
+  return summaries.filter((t) => t.unread).length;
+}
+
+function summarizeOfficeThreads(
+  messages: Array<{
+    created_at: string;
+    thread_user_id: string;
+    author_user_id: string | null;
+    author_role: AppRole;
+    body: string;
+  }>,
+  reads: Array<{ thread_user_id: string; last_read_at: string }>,
+  myId: string | null,
+): OfficeThreadSummary[] {
+  const lastRead = new Map(reads.map((r) => [r.thread_user_id, Date.parse(r.last_read_at)]));
   const threads = new Map<string, OfficeThreadSummary>();
-  for (const m of messages.data ?? []) {
+  for (const m of messages) {
     let thread = threads.get(m.thread_user_id);
     if (!thread) {
       // Rows arrive newest first, so the first row seen is the thread's latest message.
@@ -2885,10 +3655,99 @@ export async function listOfficeThreads(messageLimit = 300): Promise<OfficeThrea
       };
       threads.set(m.thread_user_id, thread);
     }
-    if (m.author_role !== "admin") {
+    const fromOther = myId != null && m.author_user_id != null && m.author_user_id !== myId;
+    if (fromOther) {
       const readAt = lastRead.get(m.thread_user_id);
       if (readAt == null || Date.parse(m.created_at) > readAt) thread.unread = true;
     }
   }
   return [...threads.values()];
+}
+
+/**
+ * Messages in one office thread, oldest first.
+ * Returns at most `OFFICE_MESSAGE_PAGE_LIMIT` most recent rows (then reversed).
+ */
+export async function listOfficeMessages(
+  threadUserId: string,
+  limit = OFFICE_MESSAGE_PAGE_LIMIT,
+): Promise<OfficeMessage[]> {
+  const { data, error } = await supabase
+    .from("OfficeMessages")
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .eq("thread_user_id", threadUserId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throwSb(error);
+  const rows = (data ?? []).slice().reverse();
+  return rows.map((row) => ({
+    id: row.id,
+    created_at: row.created_at,
+    thread_user_id: row.thread_user_id,
+    author_user_id: row.author_user_id,
+    author_role: row.author_role,
+    body: row.body,
+  }));
+}
+
+/**
+ * Send a direct office message. Non-admins may only write to their own thread
+ * (`thread_user_id` must be their user id). Admins may write to any office
+ * thread user (RLS enforces `is_office_thread_user`).
+ */
+export async function sendOfficeMessage(threadUserId: string, body: string): Promise<OfficeMessage> {
+  const trimmed = body.trim();
+  if (!trimmed) throw new Error("Message cannot be empty.");
+  if (trimmed.length > 5000) throw new Error("Message is too long (max 5000 characters).");
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not signed in.");
+
+  const { data: roleRow, error: roleErr } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (roleErr) throwSb(roleErr);
+  if (!roleRow?.role) throw new Error("No portal role for this account.");
+
+  const { data, error } = await supabase
+    .from("OfficeMessages")
+    .insert({
+      thread_user_id: threadUserId,
+      author_user_id: user.id,
+      author_role: roleRow.role,
+      body: trimmed,
+    })
+    .select("id, created_at, thread_user_id, author_user_id, author_role, body")
+    .single();
+  if (error) throwSb(error);
+  return {
+    id: data!.id,
+    created_at: data!.created_at,
+    thread_user_id: data!.thread_user_id,
+    author_user_id: data!.author_user_id,
+    author_role: data!.author_role,
+    body: data!.body,
+  };
+}
+
+/** Upsert the caller's last-read marker for an office thread. */
+export async function markOfficeThreadRead(threadUserId: string): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not signed in.");
+
+  const { error } = await supabase.from("OfficeThreadReads").upsert(
+    {
+      user_id: user.id,
+      thread_user_id: threadUserId,
+      last_read_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,thread_user_id" },
+  );
+  if (error) throwSb(error);
 }

@@ -153,10 +153,10 @@ export function OfficeThread({
     void currentUserId().then(setMe);
   }, []);
 
-  // Follow a new pre-picked request (deep link) once the options are known.
+  // Reset on thread switch and honor a pre-picked request once options are known.
   useEffect(() => {
-    if (initialAbout !== NO_REQUEST) setAboutRequest(initialAbout);
-  }, [initialAbout]);
+    setAboutRequest(initialAbout);
+  }, [threadUserId, initialAbout]);
 
   // Load the thread, then mark it read.
   useEffect(() => {
@@ -217,7 +217,6 @@ export function OfficeThread({
       setMessages((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [...prev, created],
       );
-      setAboutRequest(NO_REQUEST);
       onSent?.(created);
     } catch (err) {
       setSendError(SEND_FAILED_MESSAGE);

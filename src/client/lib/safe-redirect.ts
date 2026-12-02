@@ -36,7 +36,7 @@ export const INTENT_DEFAULTS = ROLE_HOME;
 
 const INTENT_LABELS: Record<string, string> = {
   tenant: "Tenant sign-in",
-  landlord: "Landlord sign-in",
+  landlord: "Property owner sign-in",
   staff: "Staff and admin sign-in",
 };
 
@@ -66,7 +66,10 @@ export function isLandlordAllowedRoute(route: Route): boolean {
     route.name === "properties" ||
     route.name === "property" ||
     route.name === "unit" ||
+    route.name === "rent" ||
+    route.name === "rent-history" ||
     route.name === "maintenance" ||
+    route.name === "report-issue" ||
     route.name === "request" ||
     route.name === "messages" ||
     route.name === "documents" ||
@@ -104,7 +107,11 @@ export function clampPathForAudience(pathname: string, audience: PortalAudience)
   if (audience === "maintenance") {
     return isMaintenanceAllowedRoute(route) ? pathname : ROLE_HOME.maintenance;
   }
-  return route.name === "not-found" ? ROLE_HOME.staff : pathname;
+  if (route.name === "not-found") return ROLE_HOME.staff;
+  // Report an issue is a landlord-only screen; the staff shell has no page for
+  // it, so send admins to the maintenance list (they create from its dialog).
+  if (route.name === "report-issue") return "/maintenance";
+  return pathname;
 }
 
 /** True when pathname is a real portal route (same rules as the SPA router). */

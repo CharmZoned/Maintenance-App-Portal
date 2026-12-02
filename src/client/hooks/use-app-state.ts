@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import * as data from "../lib/data";
+import {
+  canChangePropertyDocumentVisibility,
+  canDeletePropertyDocument,
+  canUploadPropertyDocument,
+} from "../lib/document-permissions";
 import type {
   Property,
   Unit,
@@ -194,6 +199,7 @@ export function useAppState(
   const listLeases = useCallback(async (params?: {
     tenant_id?: number;
     unit_id?: number;
+    unit_ids?: number[];
     status?: string;
   }): Promise<Lease[]> => {
     return data.listLeases(params);
@@ -219,8 +225,11 @@ export function useAppState(
     await refreshLookups();
   }, [refreshLookups, requireAdmin]);
 
-  const listCharges = useCallback(async (period?: string): Promise<RentCharge[]> => {
-    return data.listCharges(period);
+  const listCharges = useCallback(async (
+    period?: string,
+    params?: { lease_ids?: number[] },
+  ): Promise<RentCharge[]> => {
+    return data.listCharges(period, params);
   }, []);
 
   const generateCharges = useCallback(async (period: string) => {
@@ -271,8 +280,14 @@ export function useAppState(
     open_only?: boolean;
     limit?: number;
     skip_staff_notes?: boolean;
+    closed_since?: string;
   }): Promise<WorkOrder[]> => {
     return data.listWorkOrders(params);
+  }, []);
+
+  /** One request by id (RLS applies; null when the viewer may not read it). */
+  const getWorkOrder = useCallback(async (id: number): Promise<WorkOrder | null> => {
+    return data.getWorkOrder(id);
   }, []);
 
   const createWorkOrder = useCallback(async (input: NewWorkOrder) => {
@@ -289,6 +304,23 @@ export function useAppState(
       return data.submitTenantMaintenanceRequest(input, opts);
     },
     [isTenant],
+  );
+
+  /**
+   * Landlord report-an-issue (LP-B1). Separate from admin `createWorkOrder` and
+   * tenant submit. Photo upload for landlords is allowed only for this create
+   * path in the UI; request-detail still keeps addPhotos false. B2 document
+   * upload stays gated separately (`uploadPropertyDocument`).
+   */
+  const submitLandlordRequest = useCallback(
+    async (
+      input: Parameters<typeof data.submitLandlordMaintenanceRequest>[0],
+      opts?: { signal?: AbortSignal },
+    ) => {
+      if (!isLandlord) throw new Error("Only landlords can report an issue here.");
+      return data.submitLandlordMaintenanceRequest(input, opts);
+    },
+    [isLandlord],
   );
 
   const updateWorkOrder = useCallback(
@@ -345,14 +377,18 @@ export function useAppState(
     isLandlord,
     /** Portfolio create/update/delete (landlords, properties, rent, vendors, settings, …). */
     canMutatePortfolio: isAdmin,
-    /** Admin: full MR CRUD. Maintenance staff: update assigned only (RLS). Landlord: read-only. */
-    canCreateWorkOrders: isAdmin,
+    /**
+     * Admin: staff "New request" dialogs. Landlord (D1/LP-B1): report-an-issue page.
+     * Landlord screens never mount AdminNewRequestDialog — they navigate to
+     * `/maintenance/new` instead. Do not broaden this for document upload (B2).
+     */
+    canCreateWorkOrders: isAdmin || isLandlord,
     /** Who can file a new maintenance request: admin (full form), tenant (own unit), landlord (own units / common areas). */
     canSubmitRequest: isAdmin || isTenant || isLandlord,
     canDeleteWorkOrders: isAdmin,
     /** Admin-only Accept & schedule (status Scheduled / scheduled_for). */
     canAcceptAndSchedule: isAdmin,
-    /** Staff may update assigned WOs; landlord/tenant view only (tenant comments separately). */
+    /** Staff may update assigned WOs; landlord/tenant view only (comments separately). */
     canEditWorkOrders: !isTenant && !isLandlord,
     properties,
     landlords,
@@ -388,8 +424,10 @@ export function useAppState(
     updateVendor,
     deleteVendor,
     listWorkOrders,
+    getWorkOrder,
     createWorkOrder,
     submitTenantRequest,
+    submitLandlordRequest,
     updateWorkOrder,
     deleteWorkOrder,
     createLandlord,
@@ -400,37 +438,56 @@ export function useAppState(
     getDashboardSummary: data.getDashboardSummary,
     listPayments: data.listPayments,
     listMaintenancePhotos: data.listMaintenancePhotos,
+    listFirstMaintenancePhotos: data.listFirstMaintenancePhotos,
+    listInProgressSince: data.listInProgressSince,
     uploadMaintenancePhoto: async (
       requestId: number,
       file: File,
       caption?: string,
       opts?: { signal?: AbortSignal },
     ) => {
-      if (isLandlord) throw new Error("Landlord portal is read-only.");
+      // Landlords may upload on create (LP-B1); request detail keeps addPhotos off.
+      // Document upload (B2) remains blocked via uploadPropertyDocument.
       return data.uploadMaintenancePhoto(requestId, file, caption, opts);
     },
     listMaintenanceComments: data.listMaintenanceComments,
-    addMaintenanceComment: async (...args: Parameters<typeof data.addMaintenanceComment>) => {
-      if (isLandlord) throw new Error("Landlord portal is read-only.");
-      return data.addMaintenanceComment(...args);
-    },
+    addMaintenanceComment: data.addMaintenanceComment,
+    listOfficeThreads: data.listOfficeThreads,
+    listOfficeMessages: data.listOfficeMessages,
+    sendOfficeMessage: data.sendOfficeMessage,
+    markOfficeThreadRead: data.markOfficeThreadRead,
+    countUnreadOfficeThreads: data.countUnreadOfficeThreads,
+    listUserAccounts: data.listUserAccounts,
     listMaintenanceStatusHistory: data.listMaintenanceStatusHistory,
     listStaff: data.listStaff,
+    acceptMaintenanceRequest: async (requestId: number) => {
+      if (!isMaintenance) throw new Error("Only a worker can accept jobs.");
+      return data.acceptMaintenanceRequest(requestId);
+    },
+    listAvailableJobLocations: data.listAvailableJobLocations,
+    getAvailableJobLocation: data.getAvailableJobLocation,
     getTenantHomeContext: data.getTenantHomeContext,
     listPropertyDocuments: data.listPropertyDocuments,
     getPropertyDocumentDownloadUrl: data.getPropertyDocumentDownloadUrl,
+    // LP-B2: landlords may upload/share; keep these gates tiny so B1 edits nearby stay mergeable.
     uploadPropertyDocument: async (...args: Parameters<typeof data.uploadPropertyDocument>) => {
-      if (isLandlord || isTenant) throw new Error("Document upload is staff-only.");
+      if (!canUploadPropertyDocument({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document upload is not available for this account.");
+      }
       return data.uploadPropertyDocument(...args);
     },
     updatePropertyDocumentVisibility: async (
       ...args: Parameters<typeof data.updatePropertyDocumentVisibility>
     ) => {
-      if (isLandlord || isTenant) throw new Error("Document visibility is admin-only.");
+      if (!canChangePropertyDocumentVisibility({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document visibility is admin-only.");
+      }
       return data.updatePropertyDocumentVisibility(...args);
     },
     deletePropertyDocument: async (...args: Parameters<typeof data.deletePropertyDocument>) => {
-      if (isLandlord || isTenant) throw new Error("Document delete is staff-only.");
+      if (!canDeletePropertyDocument({ isAdmin, isLandlord, isTenant })) {
+        throw new Error("Document delete is not available for this account.");
+      }
       return data.deletePropertyDocument(...args);
     },
   };

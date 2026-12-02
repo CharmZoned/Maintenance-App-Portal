@@ -198,6 +198,8 @@ export interface Database {
           company_name: string | null;
           phone: string | null;
           services: string[];
+          /** Office flag (20261124090000). False = no longer takes new work. */
+          active: boolean;
         };
         Insert: {
           id?: number;
@@ -211,6 +213,7 @@ export interface Database {
           company_name?: string | null;
           phone?: string | null;
           services?: string[];
+          active?: boolean;
         };
         Update: Partial<Database["public"]["Tables"]["Staff"]["Insert"]>;
         Relationships: [];
@@ -356,6 +359,7 @@ export interface Database {
           assigned_staff_id: number | null;
           created_at: string;
           scheduled_for: string | null;
+          scheduled_end_at: string | null;
           started_at: string | null;
           hold_reason: string | null;
           next_follow_up_date: string | null;
@@ -390,6 +394,7 @@ export interface Database {
           assigned_staff_id?: number | null;
           created_at?: string;
           scheduled_for?: string | null;
+          scheduled_end_at?: string | null;
           started_at?: string | null;
           hold_reason?: string | null;
           next_follow_up_date?: string | null;
@@ -491,6 +496,20 @@ export interface Database {
           last_read_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["MaintenanceThreadReads"]["Insert"]>;
+        Relationships: [];
+      };
+      NotificationReads: {
+        Row: {
+          user_id: string;
+          item_key: string;
+          read_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          item_key: string;
+          read_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["NotificationReads"]["Insert"]>;
         Relationships: [];
       };
       MaintenanceRequestStaffNotes: {
@@ -778,6 +797,7 @@ export interface Database {
           p_scheduled_for: string;
           p_worker_price: number;
           p_landlord_price?: number | null;
+          p_scheduled_end_at?: string | null;
         };
         Returns: Database["public"]["Tables"]["MaintenanceRequests"]["Row"];
       };
@@ -800,6 +820,10 @@ export interface Database {
       list_request_reporter_names: {
         Args: { p_request_ids: number[] };
         Returns: { request_id: number; landlord_name: string | null }[];
+      };
+      reopen_maintenance_request_not_fixed: {
+        Args: { p_request_id: number; p_note: string };
+        Returns: Database["public"]["Tables"]["MaintenanceRequests"]["Row"];
       };
       list_available_job_locations: {
         Args: Record<string, never>;
@@ -883,6 +907,21 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["PropertyDocuments"]["Row"];
       };
+      submit_landlord_property_document: {
+        Args: {
+          p_property_id: number;
+          p_title: string;
+          p_file_name: string;
+          p_storage_path: string;
+          p_visibility: string;
+          p_unit_id?: number | null;
+          p_category?: string;
+          p_content_type?: string | null;
+          p_byte_size?: number | null;
+          p_notes?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["PropertyDocuments"]["Row"];
+      };
       register_payment_receipt: {
         Args: {
           p_payment_id: number;
@@ -904,6 +943,11 @@ export interface Database {
           account_status: AccountStatus;
           created_at: string;
           email_confirmed_at: string | null;
+          /** Sign-up metadata (20261124090000), clamped server-side. */
+          full_name: string | null;
+          intent_role: "tenant" | "landlord" | null;
+          signup_address: string | null;
+          phone: string | null;
         }[];
       };
       set_account_status: {
@@ -917,6 +961,16 @@ export interface Database {
           p_landlord_id?: number | null;
           p_tenant_id?: number | null;
           p_staff_id?: number | null;
+        };
+        Returns: Database["public"]["Tables"]["user_roles"]["Row"];
+      };
+      admin_assign_account_role: {
+        Args: {
+          p_user_id: string;
+          p_role: AppRole;
+          p_link_id?: number | null;
+          p_create?: Record<string, unknown> | null;
+          p_approve?: boolean;
         };
         Returns: Database["public"]["Tables"]["user_roles"]["Row"];
       };

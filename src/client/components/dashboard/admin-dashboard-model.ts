@@ -63,6 +63,11 @@ export interface AttentionItem {
 }
 
 export interface AttentionModel {
+  /** Complete queue before the desktop preview limit. */
+  allItems?: AttentionItem[];
+  total?: number;
+  emergencyCount?: number;
+  unavailableSources?: string[];
   /** "6 items · Ranked by urgency. Only your office can resolve these." */
   summaryLine: string;
   /** Ranked most urgent first. Empty = all clear. */
@@ -90,7 +95,7 @@ export interface DashboardCalendarEvent {
   kind: DashboardEventKind;
   /** Local calendar day, `YYYY-MM-DD`. */
   day: string;
-  /** "Scheduled visit · 10:00–11:00 am" */
+  /** "Scheduled visit · 8–12", "Scheduled visit · 8–12 (missed)" */
   title: string;
   /** "Kitchen faucet leaking · #MR-001000" */
   record: string;
@@ -102,6 +107,8 @@ export interface DashboardCalendarEvent {
 }
 
 export interface DashboardCalendarModel {
+  missedCount?: number;
+  unavailableSources?: string[];
   /** Local `YYYY-MM-DD` the dashboard treats as today. */
   today: string;
   events: DashboardCalendarEvent[];
@@ -160,9 +167,9 @@ export interface RequestSummary {
   heading: string;
   /** "Maple Court · 1A · Tina Renter, tenant" */
   context: string;
-  /** Status, always followed by the next step: "High priority · Assigned → Attend scheduled visit". */
+  /** Status, always followed by the next step: "High · Assigned → Attend scheduled visit". */
   statusLine: string;
-  /** "Sam Fixit, team · Tomorrow, Tue 17 Nov 2026" */
+  /** "Sam Fixit, team · Tue 17 Nov · 10–12" */
   meta: string;
   href: string;
 }

@@ -70,6 +70,46 @@ describe("[R4] Maintenance requests", () => {
       expect(wo.request_number).toMatch(/^MR-\d{6}$/);
     });
 
+    test("sending the same draft twice creates one request", async () => {
+      await signInApp("tenant");
+      const draft = {
+        title: "Hall light flickers",
+        description: "Flickers every few seconds.",
+        category: "Electrical",
+        permission_to_enter: true,
+        client_submission_id: crypto.randomUUID(),
+      };
+      const first = await data.submitTenantMaintenanceRequest(draft);
+      const again = await data.submitTenantMaintenanceRequest(draft);
+      expect(again.id).toBe(first.id);
+      const rows = await sql<{ n: number }>(
+        `select count(*)::int as n from public."MaintenanceRequests" where client_submission_id = $1`,
+        [draft.client_submission_id],
+      );
+      expect(rows[0].n).toBe(1);
+    });
+
+    test("a landlord sending the same draft twice creates one request (23505 replay)", async () => {
+      await signInApp("landlord");
+      const draft = {
+        title: "Porch step loose",
+        description: "Front step rocks when you stand on it.",
+        category: "General repair",
+        property_id: world.property.id,
+        unit_id: null,
+        permission_to_enter: true,
+        client_submission_id: crypto.randomUUID(),
+      };
+      const first = await data.submitLandlordMaintenanceRequest(draft);
+      const again = await data.submitLandlordMaintenanceRequest(draft);
+      expect(again.id).toBe(first.id);
+      const rows = await sql<{ n: number }>(
+        `select count(*)::int as n from public."MaintenanceRequests" where client_submission_id = $1`,
+        [draft.client_submission_id],
+      );
+      expect(rows[0].n).toBe(1);
+    });
+
     test("marking it an emergency sets urgent priority", async () => {
       await signInApp("tenant");
       const wo = await data.submitTenantMaintenanceRequest({
@@ -569,7 +609,7 @@ describe("[R4] Maintenance requests", () => {
         expect(signed.error).not.toBeNull();
       });
 
-      test("a landlord can view photos on owned-property requests but cannot upload", async () => {
+      test("a landlord can view photos on a tenant's request but cannot add, replace or delete them", async () => {
         const id = await seedRequest({ title: "Photo isolation — landlord" });
         await signInApp("tenant");
         const photo = await data.uploadMaintenancePhoto(id, pngFile("owner.png"));
@@ -584,11 +624,102 @@ describe("[R4] Maintenance requests", () => {
         expect(signed.error).toBeNull();
         expect(signed.data?.signedUrl).toBeTruthy();
 
+        // Tenant-submitted request: the landlord's create-time photo grant does not apply.
         await signInApp("landlord");
-        await expect(data.uploadMaintenancePhoto(id, pngFile())).rejects.toThrow();
+        await expect(data.uploadMaintenancePhoto(id, pngFile("landlord.png"))).rejects.toThrow();
         expect(
           await sql(`select 1 from public."MaintenanceRequestPhotos" where maintenance_request_id = $1`, [id]),
         ).toHaveLength(1);
+
+        const replaced = await landlord.storage
+          .from("maintenance-photos")
+          .upload(photo.storage_path, pngFile("swap.png"), { contentType: "image/png", upsert: true });
+        expect(replaced.error, "landlord must not overwrite a tenant photo").not.toBeNull();
+
+        await landlord.storage.from("maintenance-photos").remove([photo.storage_path]);
+        expect(
+          await sql(`select 1 from storage.objects where bucket_id = 'maintenance-photos' and name = $1`, [
+            photo.storage_path,
+          ]),
+          "landlord must not delete a tenant photo",
+        ).toHaveLength(1);
+      });
+
+      test("a landlord can attach photos to their own Open request and remove only their own file", async () => {
+        await signInApp("landlord");
+        const wo = await data.submitLandlordMaintenanceRequest({
+          title: "Owner photo draft",
+          description: "Cracked tile in the hall",
+          category: "General repair",
+          property_id: world.property.id,
+          unit_id: null,
+          permission_to_enter: true,
+        });
+        const own = await data.uploadMaintenancePhoto(wo.id, pngFile("landlord.png"));
+        expect(own.maintenance_request_id).toBe(wo.id);
+
+        // Someone else's file on the same request (the office adds one).
+        const adminClient = await clientFor("admin");
+        const otherPath = `${wo.id}/${crypto.randomUUID()}.png`;
+        await sql(
+          `insert into public."MaintenanceRequestPhotos"
+             (maintenance_request_id, storage_path, uploaded_by_user_id, uploaded_by_role)
+           values ($1, $2, $3, 'admin')`,
+          [wo.id, otherPath, world.users.admin.id],
+        );
+        const put = await adminClient.storage
+          .from("maintenance-photos")
+          .upload(otherPath, pngFile("office.png"), { contentType: "image/png" });
+        expect(put.error, put.error?.message).toBeNull();
+
+        const landlord = await clientFor("landlord");
+        const replaced = await landlord.storage
+          .from("maintenance-photos")
+          .upload(otherPath, pngFile("swap.png"), { contentType: "image/png", upsert: true });
+        expect(replaced.error, "landlord must not overwrite another user's photo").not.toBeNull();
+        await landlord.storage.from("maintenance-photos").remove([otherPath]);
+        expect(
+          await sql(`select 1 from storage.objects where bucket_id = 'maintenance-photos' and name = $1`, [otherPath]),
+          "landlord must not delete another user's photo",
+        ).toHaveLength(1);
+
+        await landlord.storage.from("maintenance-photos").remove([own.storage_path]);
+        expect(
+          await sql(`select 1 from storage.objects where bucket_id = 'maintenance-photos' and name = $1`, [
+            own.storage_path,
+          ]),
+          "landlord may remove their own draft photo",
+        ).toHaveLength(0);
+      });
+
+      test("a landlord cannot add photos once their request is scheduled (not Open, assigned)", async () => {
+        await signInApp("landlord");
+        const wo = await data.submitLandlordMaintenanceRequest({
+          title: "Owner request now scheduled",
+          description: "Gutter loose",
+          category: "General repair",
+          property_id: world.property.id,
+          unit_id: world.units.a.id,
+          permission_to_enter: false,
+        });
+        await assign(wo.id);
+        await expect(data.uploadMaintenancePhoto(wo.id, pngFile())).rejects.toThrow();
+        expect(
+          await sql(`select 1 from public."MaintenanceRequestPhotos" where maintenance_request_id = $1`, [wo.id]),
+        ).toHaveLength(0);
+      });
+
+      test("a landlord cannot add photos on another landlord's property", async () => {
+        const [row] = await sql<{ id: number }>(
+          `insert into public."MaintenanceRequests" (title, description, category, unit_id, property_id)
+           values ('Elsewhere', 'Not yours', 'General repair', $1, $2) returning id`,
+          [world.units.other.id, world.otherProperty.id],
+        );
+        await signInApp("landlord");
+        await expect(data.uploadMaintenancePhoto(Number(row.id), pngFile())).rejects.toThrow();
+        expect(
+          await sql(`select 1 from public."MaintenanceRequestPhotos" where maintenance_request_id = $1`, [row.id]),
+        ).toHaveLength(0);
       });
 
       test("an unassigned worker cannot upload a photo onto someone else's request", async () => {
@@ -651,6 +782,38 @@ describe("[R4] Maintenance requests", () => {
       );
       expect(wo).toMatchObject({ status: "scheduled", assigned_staff_id: world.staff.worker.id });
       expect(wo.scheduled_at?.slice(0, 10)).toBe(tomorrow());
+    });
+
+    test("an admin schedules a visit as a date plus an arrival window", async () => {
+      const id = await seedRequest();
+      await signInApp("admin");
+      const day = tomorrow();
+      const start = new Date(`${day}T08:00:00`).toISOString();
+      const end = new Date(`${day}T12:00:00`).toISOString();
+      const wo = await data.updateWorkOrder(
+        id,
+        { status: "scheduled", assigned_staff_id: world.staff.worker.id, scheduled_at: start, scheduled_end_at: end },
+        { previousStatus: "open" },
+      );
+      expect(Date.parse(wo.scheduled_at ?? "")).toBe(Date.parse(start));
+      expect(Date.parse(wo.scheduled_end_at ?? "")).toBe(Date.parse(end));
+
+      // Moving the day without a new end drops the stale window.
+      const moved = await data.updateWorkOrder(id, { scheduled_at: tomorrow() });
+      expect(moved.scheduled_end_at).toBeNull();
+
+      // A window must end after it starts.
+      await expect(
+        data.updateWorkOrder(id, { scheduled_at: end, scheduled_end_at: start }),
+      ).rejects.toThrow(/requests_visit_window/);
+    });
+
+    test("only an admin sets the arrival window", async () => {
+      const id = await seedRequest();
+      await assign(id);
+      await signInApp("worker");
+      const later = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      await expect(data.updateWorkOrder(id, { scheduled_end_at: later })).rejects.toThrow(/Only admins/);
     });
 
     test("a request cannot be Scheduled without both a worker and a date", async () => {
@@ -864,6 +1027,48 @@ describe("[R4] Maintenance requests", () => {
     test("a tenant cannot post an internal note", async () => {
       const id = await seedRequest();
       await signInApp("tenant");
+      await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
+    });
+
+    test("a landlord replies on an owned-property request", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
+      const comment = await data.addMaintenanceComment(id, "Thanks — please keep me posted.");
+      expect(comment).toMatchObject({
+        visibility: "tenant_visible",
+        author_role: "landlord",
+        author_user_id: world.users.landlord.id,
+      });
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
+
+      await signInApp("tenant");
+      expect((await data.listMaintenanceComments(id)).map((c) => c.body)).toEqual([
+        "Thanks — please keep me posted.",
+      ]);
+    });
+
+    test("a landlord cannot comment on a request for a unit they do not own", async () => {
+      const [row] = await sql<{ id: number }>(
+        `insert into public."MaintenanceRequests" (title, description, category, unit_id, property_id)
+         values ('Birch House request', 'Seeded for a test', 'General repair', $1, $2) returning id`,
+        [world.units.other.id, world.otherProperty.id],
+      );
+      const id = Number(row.id);
+      await signInApp("landlord");
+      await expect(data.addMaintenanceComment(id, "Not my property")).rejects.toThrow();
+      expect(await data.listMaintenanceComments(id)).toEqual([]);
+      const [{ count }] = await sql<{ count: string }>(
+        `select count(*) from public."MaintenanceRequestComments" where maintenance_request_id = $1`,
+        [id],
+      );
+      expect(Number(count)).toBe(0);
+    });
+
+    test("a landlord cannot post an internal note", async () => {
+      const id = await seedRequest();
+      await signInApp("landlord");
       await expect(data.addMaintenanceComment(id, "sneaky", "internal")).rejects.toThrow();
     });
 

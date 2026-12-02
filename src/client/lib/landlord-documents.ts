@@ -87,14 +87,29 @@ export function documentFileKind(
 }
 
 /**
- * No category column on PropertyDocuments. Addenda are Other so "Lease
- * addendum" is not a Lease. Notice is checked before lease so "Notice of
- * lease termination" stays a Notice. Only "house rules" is a Notice — bare
- * "rules" (community rules, parking rules) stays Other.
+ * Prefer the stored `category` column (LD-29 / LP-B2) when it is lease,
+ * addendum or notice. "other" is the column default, so it falls back to the
+ * title heuristics like a missing category. Addenda are Other so "Lease addendum"
+ * is not a Lease. Notice is checked before lease so "Notice of lease
+ * termination" stays a Notice. Only "house rules" is a Notice — bare "rules"
+ * (community rules, parking rules) stays Other.
  */
 export function documentBadge(
-  doc: Pick<PropertyDocument, "title" | "file_name" | "notes">,
+  doc: Pick<PropertyDocument, "title" | "file_name" | "notes" | "category">,
 ): LandlordDocumentBadge {
+  switch ((doc.category || "").toLowerCase()) {
+    case "lease":
+      return "Lease";
+    case "notice":
+      return "Notice";
+    case "addendum":
+      return "Other";
+    default:
+      // "other" is the column default (every pre-LD-29 row and every admin
+      // upload that skipped the picker), so it is not a real choice: fall back
+      // to the title heuristics below.
+      break;
+  }
   const hay = `${doc.title} ${doc.file_name} ${doc.notes ?? ""}`.toLowerCase();
   if (/\b(addendum|addenda|amendment|rider)\b/.test(hay)) return "Other";
   if (/\b(notice|house\s+rules|fire\s+safety|announcement)\b/.test(hay)) return "Notice";
@@ -180,6 +195,7 @@ export function landlordDocumentRowModel(
     | "file_name"
     | "content_type"
     | "notes"
+    | "category"
     | "unit_id"
     | "unit_name"
     | "visibility"

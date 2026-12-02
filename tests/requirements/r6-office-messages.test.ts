@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   countUnreadOfficeMessages,
   getOfficeThreadReadAt,
+  getOwnOfficeThreadPreview,
   listOfficeContacts,
   listOfficeMessages,
   listOfficeThreads,
@@ -204,6 +205,27 @@ describe("[R6] Office chat · landlord ↔ Landlord Gopher office", () => {
       stop();
     }
     expect(received.map((m) => m.body)).toEqual(["Sam is on his way."]);
+  });
+
+  test("Landlord · bounded preview returns latest message and unread count without loading full history", async () => {
+    await signInApp("landlord");
+    await markOfficeThreadRead(world.users.landlord.id);
+    const read = await getOwnOfficeThreadPreview(world.users.landlord.id);
+    expect(read.lastMessage?.body).toBe("Sam is on his way.");
+    expect(read.unread).toBe(0);
+
+    await sql(
+      `insert into public."OfficeMessages" (thread_user_id, author_user_id, author_role, body)
+       values ($1, $2, 'admin', 'First follow-up'), ($1, $2, 'admin', 'Second follow-up')`,
+      [world.users.landlord.id, world.users.admin.id],
+    );
+    const unread = await getOwnOfficeThreadPreview(world.users.landlord.id);
+    expect(unread.lastMessage?.body).toBe("Second follow-up");
+    expect(unread.unread).toBe(2);
+
+    await markOfficeThreadRead(world.users.landlord.id);
+    const cleared = await getOwnOfficeThreadPreview(world.users.landlord.id);
+    expect(cleared.unread).toBe(0);
   });
 });
 

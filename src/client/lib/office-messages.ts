@@ -11,11 +11,14 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { listLandlords, listStaff, listUserAccounts, listOfficeThreads } from "./data";
-import type { AppRole } from "../types.supabase";
+import type { AppRole, Tables, TablesInsert } from "../types.supabase";
 
 export { listOfficeThreads };
 export type { OfficeThreadSummary } from "./data";
 export { useOfficeThreadPreview } from "../hooks/use-office-thread-preview";
+
+const OFFICE_MESSAGE_COLUMNS =
+  "id, created_at, thread_user_id, author_user_id, author_role, body, request_id" as const;
 
 export interface OfficeMessage {
   id: number;
@@ -39,17 +42,8 @@ function fail(error: { message: string } | null): never {
   throw new Error(error?.message || "Supabase request failed");
 }
 
-type OfficeMessageRow = {
-  id: number;
-  created_at: string;
-  thread_user_id: string;
-  author_user_id: string | null;
-  author_role: AppRole;
-  body: string;
-  request_id?: number | null;
-};
+type OfficeMessageRow = Tables<"OfficeMessages">;
 
-/** `request_id` arrives with LG-A2's migration; until then it reads as null. */
 export function toOfficeMessage(row: OfficeMessageRow): OfficeMessage {
   return {
     id: Number(row.id),
@@ -70,15 +64,73 @@ export async function currentUserId(): Promise<string | null> {
 
 /** Every message in one thread, oldest first. */
 export async function listOfficeMessages(threadUserId: string): Promise<OfficeMessage[]> {
-  // `*` rather than a column list: request_id only exists once LG-A2's migration lands.
   const { data, error } = await supabase
     .from("OfficeMessages")
-    .select("*")
+    .select(OFFICE_MESSAGE_COLUMNS)
     .eq("thread_user_id", threadUserId)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
   if (error) fail(error);
-  return ((data ?? []) as OfficeMessageRow[]).map(toOfficeMessage);
+  return (data ?? []).map(toOfficeMessage);
+}
+
+/**
+ * Bounded preview for a non-admin's own office thread: fetches only the newest
+ * message (`limit(1)`), `last_read_at`, and the latest own message timestamp,
+ * then counts unread office replies with a `head: true` exact count.
+ */
+export async function getOwnOfficeThreadPreview(
+  userId: string,
+): Promise<{ lastMessage: OfficeMessage | null; unread: number }> {
+  const [latestRes, latestOwnRes, readAt] = await Promise.all([
+    supabase
+      .from("OfficeMessages")
+      .select(OFFICE_MESSAGE_COLUMNS)
+      .eq("thread_user_id", userId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("OfficeMessages")
+      .select("created_at")
+      .eq("thread_user_id", userId)
+      .neq("author_role", "admin")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    getOfficeThreadReadAt(userId),
+  ]);
+  if (latestRes.error) fail(latestRes.error);
+  if (latestOwnRes.error) fail(latestOwnRes.error);
+
+  const lastMessage = latestRes.data ? toOfficeMessage(latestRes.data) : null;
+  if (!lastMessage) return { lastMessage: null, unread: 0 };
+
+  const lastIsMine =
+    lastMessage.author_user_id === userId || lastMessage.author_role !== "admin";
+  if (lastIsMine) return { lastMessage, unread: 0 };
+
+  let since: string | null = readAt;
+  const ownAt = latestOwnRes.data?.created_at ?? null;
+  if (ownAt && (!since || Date.parse(ownAt) > Date.parse(since))) {
+    since = ownAt;
+  }
+
+  if (since && Date.parse(lastMessage.created_at) <= Date.parse(since)) {
+    return { lastMessage, unread: 0 };
+  }
+
+  let countQuery = supabase
+    .from("OfficeMessages")
+    .select("id", { count: "exact", head: true })
+    .eq("thread_user_id", userId)
+    .eq("author_role", "admin");
+  if (since) countQuery = countQuery.gt("created_at", since);
+  const { count, error } = await countQuery;
+  if (error) fail(error);
+  return { lastMessage, unread: count ?? 0 };
 }
 
 /**
@@ -109,49 +161,21 @@ export async function sendOfficeMessage(i: {
   if (roleErr) fail(roleErr);
   if (!roleRow) throw new Error("Your account has no portal role yet.");
 
-  const row: Record<string, unknown> = {
+  const row: TablesInsert<"OfficeMessages"> = {
     thread_user_id: i.threadUserId,
     author_user_id: userId,
     author_role: roleRow.role,
     body,
+    ...(i.requestId != null ? { request_id: i.requestId } : {}),
   };
-  if (i.requestId != null) row.request_id = i.requestId;
 
-  const insert = (values: Record<string, unknown>) =>
-    supabase
-      .from("OfficeMessages")
-      // request_id is not in the generated types until LG-A2 regenerates them.
-      .insert(values as never)
-      .select("*")
-      .single();
-
-  let { data, error } = await insert(row);
-  if (error && i.requestId != null && isMissingRequestIdColumn(error)) {
-    // A database without OfficeMessages.request_id yet (D6's plain-text
-    // fallback): keep the link as text so the office still knows which request.
-    const { request_id: _dropped, ...plain } = row;
-    void _dropped;
-    plain.body = `Regarding ${await requestTag(i.requestId)}: ${body}`.slice(0, OFFICE_MESSAGE_MAX_LENGTH);
-    ({ data, error } = await insert(plain));
-  }
+  const { data, error } = await supabase
+    .from("OfficeMessages")
+    .insert(row)
+    .select(OFFICE_MESSAGE_COLUMNS)
+    .single();
   if (error) fail(error);
-  return toOfficeMessage(data as OfficeMessageRow);
-}
-
-function isMissingRequestIdColumn(error: { message?: string; code?: string }): boolean {
-  const message = error.message ?? "";
-  return /request_id/.test(message) && /(column|schema cache)/i.test(message);
-}
-
-/** "#MR-001007" for a request the caller can see, else "request #<id>". */
-async function requestTag(requestId: number): Promise<string> {
-  const { data } = await supabase
-    .from("MaintenanceRequests")
-    .select("request_number")
-    .eq("id", requestId)
-    .maybeSingle();
-  const num = (data as { request_number?: string | null } | null)?.request_number?.trim();
-  return num ? `#${num}` : `request #${requestId}`;
+  return toOfficeMessage(data);
 }
 
 /**
@@ -259,11 +283,11 @@ function subscribeOfficeMessages(
 
   const poll = async () => {
     await baseline;
-    let query = supabase.from("OfficeMessages").select("*").gt("id", lastSeenId);
+    let query = supabase.from("OfficeMessages").select(OFFICE_MESSAGE_COLUMNS).gt("id", lastSeenId);
     if (threadUserId) query = query.eq("thread_user_id", threadUserId);
     const { data, error } = await query.order("id", { ascending: true }).limit(200);
     if (error || stopped) return;
-    for (const row of (data ?? []) as OfficeMessageRow[]) deliver(toOfficeMessage(row));
+    for (const row of data ?? []) deliver(toOfficeMessage(row));
   };
 
   const startPolling = () => {
