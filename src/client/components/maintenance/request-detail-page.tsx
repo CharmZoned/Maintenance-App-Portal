@@ -14,7 +14,7 @@ import { NotFixedDialog } from "./request/dialogs/not-fixed-dialog";
 import { ReleaseDialog } from "./request/dialogs/release-dialog";
 import { VendorDialog } from "./request/dialogs/vendor-dialog";
 import { landlordRequestShellTitle, RequestDetailView } from "./request/request-detail-view";
-import { assignableStaff, officeHrefForRequest, placeLabel, workerHoldsJob } from "./request/request-helpers";
+import { assignableStaff, officeHrefForRequest, placeLabel } from "./request/request-helpers";
 import {
   RequestBanner,
   RequestErrorState,
@@ -25,6 +25,7 @@ import {
   backLinkFor,
   backLinkFromSearch,
   notAvailableActionFor,
+  requestPermissions,
   sectionsForRole,
   viewerRoleFrom,
 } from "./request/role-visibility";
@@ -139,10 +140,11 @@ export function RequestDetailPage({
 
   const current = order;
   const dialogContext = [current.title, placeLabel(current)].filter(Boolean).join(" · ");
-  const holdsJob = isWorker && workerHoldsJob(current, myStaffId);
+  const permissions = requestPermissions(role, current, myStaffId);
+  const { visibility, canSend, canAddPhotos, canAnswerFix } = permissions;
+  const holdsJob = isWorker && !permissions.outsider;
   const { busy, dialog, closeDialog, proof, pending } = actions;
   const selfClaim = FEATURES.workerSelfClaim;
-  const visibility = sectionsForRole(role);
   const vendors: Vendor[] = app.vendors;
 
   return (
@@ -162,18 +164,22 @@ export function RequestDetailPage({
       posting={actions.posting}
       onBack={goBack}
       onAssign={visibility.changeStatus && app.canAcceptAndSchedule ? actions.openAssign : undefined}
-      onChangeStatus={visibility.changeStatus || visibility.workerStatusActions ? actions.changeStatus : undefined}
+      onChangeStatus={
+        visibility.changeStatus || (visibility.workerStatusActions && holdsJob) ? actions.changeStatus : undefined
+      }
       onEditVendor={visibility.costVendorEditable ? actions.openVendor : undefined}
       onEditCost={visibility.costVendorEditable ? actions.openCost : undefined}
       onEdit={visibility.editAndDelete ? actions.openEdit : undefined}
       onDelete={visibility.editAndDelete ? () => actions.setDeleteOpen(true) : undefined}
-      onAddPhotos={visibility.addPhotos ? actions.addPhotos : undefined}
+      onAddPhotos={canAddPhotos ? actions.addPhotos : undefined}
       pendingPhotos={pending}
-      onRetryPendingPhoto={actions.retryPending}
+      onRetryPendingPhoto={canAddPhotos ? actions.retryPending : undefined}
       onDiscardPendingPhoto={actions.dropPending}
-      canRetryMissingPhoto={(photo) => Boolean(viewerUserId) && photo.uploaded_by_user_id === viewerUserId}
-      onRetryMissingPhoto={actions.retryMissing}
-      onSend={visibility.composer ? actions.send : undefined}
+      canRetryMissingPhoto={
+        canAddPhotos ? (photo) => Boolean(viewerUserId) && photo.uploaded_by_user_id === viewerUserId : undefined
+      }
+      onRetryMissingPhoto={canAddPhotos ? actions.retryMissing : undefined}
+      onSend={canSend ? actions.send : undefined}
       onReopen={visibility.changeStatus ? actions.reopen : undefined}
       onAcceptJob={
         selfClaim && isWorker && current.status === "open" && current.assigned_staff_id == null
@@ -181,11 +187,12 @@ export function RequestDetailPage({
           : undefined
       }
       onReleaseJob={selfClaim && holdsJob && current.status !== "closed" ? actions.openRelease : undefined}
-      onConfirmFixed={role === "tenant" && !isReportedByOther(current) ? actions.confirmFixed : undefined}
-      onStillProblem={role === "tenant" && !isReportedByOther(current) ? actions.openNotFixed : undefined}
+      onConfirmFixed={canAnswerFix ? actions.confirmFixed : undefined}
+      onStillProblem={canAnswerFix ? actions.openNotFixed : undefined}
       onMessageOffice={role === "landlord" ? () => navigate(officeHrefForRequest(current)) : undefined}
       backLabel={back.label}
       reporterName={isReportedByOther(current) ? (reporterNames.get(current.id) ?? null) : null}
+      permissions={permissions}
       nameForUserId={detail.nameForUserId}
       photosError={detail.photosError}
       onRetryPhotos={() => void detail.retryPhotos()}
@@ -225,8 +232,8 @@ export function RequestDetailPage({
         pending={pending}
         slotsLeft={Math.max(0, photoSlotsLeft(photos, isWorker, proof.since) - pending.length)}
         uploading={actions.uploading}
-        onAddPhotos={actions.addPhotos}
-        onRetryPending={actions.retryPending}
+        onAddPhotos={canAddPhotos ? actions.addPhotos : undefined}
+        onRetryPending={canAddPhotos ? actions.retryPending : undefined}
         onDiscardPending={actions.dropPending}
         error={actions.complete.error}
         busy={busy}

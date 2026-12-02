@@ -174,7 +174,12 @@ export async function settle(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "Primary" }).first()).toBeVisible();
   // The app keeps no long-lived connections open, so the network goes quiet once the page has loaded.
   // Best effort only: a screen that polls may never go fully quiet. The Loading check below is the hard one.
-  await page.waitForLoadState("networkidle", { timeout: REMOTE ? 20_000 : 10_000 }).catch(() => undefined);
+  // Twice: a follow-up read (the bell's request lookup, the tenant's unit row) starts only after the
+  // call before it returns. One idle window can fall in that gap, and the next call then goes out
+  // after a role switch with no session (401).
+  const idle = { timeout: REMOTE ? 20_000 : 10_000 };
+  await page.waitForLoadState("networkidle", idle).catch(() => undefined);
+  await page.waitForLoadState("networkidle", idle).catch(() => undefined);
   await expect(page.getByText(/^Loading/), "the screen is still loading").toHaveCount(0, { timeout: REMOTE ? 15_000 : 8_000 });
 }
 

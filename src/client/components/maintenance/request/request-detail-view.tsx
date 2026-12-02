@@ -35,13 +35,12 @@ import {
   placeLabel,
   requestNumberLabel,
   staffById,
-  workerHoldsJob,
 } from "./request-helpers";
 import { RequestHeader } from "./request-header";
 import { costLabelFor, landlordBilledLabel } from "./request-money";
 import { RequestPhotosCard } from "./request-photos-card";
 import { RequestTimeline, type RequestTimelineComposer } from "./request-timeline";
-import { backLinkFor, sectionsForRole, type RequestSectionVisibility } from "./role-visibility";
+import { backLinkFor, requestPermissions, type RequestPermissions } from "./role-visibility";
 import { TenantFixCheck, tenantFixState, tenantFixSummary } from "./tenant-fix-check";
 
 /**
@@ -145,6 +144,12 @@ export interface RequestDetailViewProps {
   backLabel?: string;
   /** Landlord display name when a tenant views a landlord-filed request (D3). */
   reporterName?: string | null;
+  /**
+   * From requestPermissions(); the page computes it once and passes it in.
+   * Left out (tests, other callers), the view computes it from role, order
+   * and viewerStaffId.
+   */
+  permissions?: RequestPermissions;
   /** Extension slot under the request header (v2: the next-action banner); renders nothing when unset. */
   nextActionSlot?: ReactNode;
   /** Extension slot at the top of the side (actions) column (v2: offer / approval cards); renders nothing when unset. */
@@ -196,20 +201,18 @@ export function RequestDetailView({
   onMessageOffice,
   backLabel,
   reporterName = null,
+  permissions,
   nextActionSlot,
   workflowSlot,
   children,
 }: RequestDetailViewProps) {
-  const roleVisibility = sectionsForRole(role);
   const isWorker = role === "maintenance";
-  // A worker who does not hold this job cannot message on it or add photos.
-  const outsider = isWorker && !workerHoldsJob(order, viewerStaffId);
-  // A tenant viewing a landlord-filed request on their unit sees it view-only (D3).
-  const tenantReadOnly = role === "tenant" && isReportedByOther(order);
-  const visibility: RequestSectionVisibility =
-    outsider || tenantReadOnly
-      ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
-      : roleVisibility;
+  // Worker outsider and tenant-on-landlord-filed (D3) rules live in requestPermissions.
+  // Internal notes stay on the role table.
+  const { visibility, outsider, canSend, canAddPhotos, canAnswerFix } =
+    permissions ?? requestPermissions(role, order, viewerStaffId);
+  // Start / Complete / Hold stay on screen. Withholding the callback disables them.
+  const statusChange = outsider ? undefined : onChangeStatus;
   const back = { ...backLinkFor(role), ...(backLabel ? { label: backLabel } : {}) };
   const staffMap = useMemo(() => staffById(staff), [staff]);
   const status = toRequestStatus(order);
@@ -219,7 +222,7 @@ export function RequestDetailView({
   const reporter = outsider ? "" : personName(order.tenant_first_name, order.tenant_last_name);
   const number = requestNumberLabel(order);
   const completed = status === "Completed";
-  const fixState = role === "tenant" && !tenantReadOnly ? tenantFixState(order) : null;
+  const fixState = canAnswerFix ? tenantFixState(order) : null;
 
   const entries = useMemo(
     () =>
@@ -264,7 +267,7 @@ export function RequestDetailView({
       : (entries.find((e) => e.kind === "reported")?.actor.name ?? reporter);
 
   const composer: RequestTimelineComposer | null =
-    visibility.composer && !completed && onSend
+    canSend && !completed && onSend
       ? { showInternalToggle: visibility.internalToggle, posting, onSend }
       : null;
 
@@ -279,7 +282,7 @@ export function RequestDetailView({
       vendorLabel={visibility.vendor ? order.vendor_name?.trim() || null : undefined}
       costLabel={costLabel}
       onAssign={onAssign}
-      onChangeStatus={onChangeStatus}
+      onChangeStatus={statusChange}
       onEditVendor={onEditVendor}
       onEditCost={onEditCost}
       onEdit={onEdit}
@@ -383,14 +386,14 @@ export function RequestDetailView({
               photos={photos}
               max={MAX_MAINTENANCE_PHOTOS}
               slotsLeft={photoSlotsLeft(photos, isWorker, completionPhotoSince(order, history))}
-              canAdd={visibility.addPhotos}
+              canAdd={canAddPhotos}
               uploading={uploading}
-              onAdd={visibility.addPhotos ? onAddPhotos : undefined}
+              onAdd={canAddPhotos ? onAddPhotos : undefined}
               pending={pendingPhotos}
-              onRetryPending={onRetryPendingPhoto}
+              onRetryPending={canAddPhotos ? onRetryPendingPhoto : undefined}
               onDiscardPending={onDiscardPendingPhoto}
-              canRetryMissing={visibility.addPhotos ? canRetryMissingPhoto : undefined}
-              onRetryMissing={onRetryMissingPhoto}
+              canRetryMissing={canAddPhotos ? canRetryMissingPhoto : undefined}
+              onRetryMissing={canAddPhotos ? onRetryMissingPhoto : undefined}
               uploaderName={(photo) => photoAuthor(photo, { tenant: reporter, assignee })}
               loadError={photosError}
               onRetry={onRetryPhotos}
@@ -400,7 +403,7 @@ export function RequestDetailView({
               formatWhen={formatActivityStamp}
               composer={composer}
               readOnlyNote={
-                visibility.composer && completed ? "This request is completed. Messages are closed." : undefined
+                canSend && completed ? "This request is completed. Messages are closed." : undefined
               }
               onReopen={completed ? onReopen : undefined}
               reopenBusy={busy}
@@ -418,7 +421,7 @@ export function RequestDetailView({
           composer={composer}
           busy={busy}
           onAssign={onAssign}
-          onChangeStatus={onChangeStatus}
+          onChangeStatus={statusChange}
           onAcceptJob={onAcceptJob}
         />
       </div>

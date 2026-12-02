@@ -1,6 +1,9 @@
 import type { RequestViewerRole } from "@/lib/request-timeline";
 import { parseRoute, type Route } from "@/hooks/use-router";
+import { isReportedByOther } from "@/lib/request-reporters";
 import { safeInternalPath } from "@/lib/safe-redirect";
+import type { WorkOrder } from "@/types";
+import { workerHoldsJob } from "./request-helpers";
 
 export type { RequestViewerRole };
 
@@ -105,6 +108,55 @@ const VISIBILITY: Record<RequestViewerRole, RequestSectionVisibility> = {
 
 export function sectionsForRole(role: RequestViewerRole): RequestSectionVisibility {
   return VISIBILITY[role];
+}
+
+/** What one viewer may see and do on one request. */
+export interface RequestPermissions {
+  /** sectionsForRole(role), narrowed for this request. A copy, never the shared role table. */
+  visibility: RequestSectionVisibility;
+  /** Worker who does not hold this job: no messages, no photos, no tenant name. */
+  outsider: boolean;
+  /** May post on the timeline (the page still closes the composer once completed). */
+  canSend: boolean;
+  /** May upload photos, including retrying their own failed uploads. */
+  canAddPhotos: boolean;
+  /** Tenant may see and answer "Is it fixed?" / "Still a problem". */
+  canAnswerFix: boolean;
+}
+
+/**
+ * The one place that decides who may post on a request's timeline, upload
+ * photos to it (add, retry a failed upload, re-upload a missing file, proof
+ * photos in the mark-completed dialog) and answer the tenant fix check.
+ * Mirrors RLS:
+ * - a worker who does not hold the job cannot message on it or add photos
+ *   (`workerHoldsJob` in request-helpers.ts fails closed when the staff id is missing);
+ * - a tenant viewing a landlord-filed request on their unit is view only (D3):
+ *   no messages, photos or fix answers.
+ *
+ * Internal notes stay on the role table. Other writes still follow `visibility`
+ * by role: status changes, pool accept (`workerStatusActions`), reopen, admin
+ * edit / delete / cost / vendor. Release uses `outsider`. Start, Complete, and
+ * Hold stay on screen; the page withholds `onChangeStatus` unless the worker
+ * holds the job, which disables those buttons.
+ */
+export function requestPermissions(
+  role: RequestViewerRole,
+  order: Pick<WorkOrder, "assigned_staff_id" | "submitted_by_landlord_id">,
+  viewerStaffId: number | null | undefined,
+): RequestPermissions {
+  const base = { ...sectionsForRole(role) };
+  const outsider = role === "maintenance" && !workerHoldsJob(order, viewerStaffId);
+  const tenantViewOnly = role === "tenant" && isReportedByOther(order);
+  const visibility: RequestSectionVisibility =
+    outsider || tenantViewOnly ? { ...base, composer: false, addPhotos: false } : base;
+  return {
+    visibility,
+    outsider,
+    canSend: visibility.composer,
+    canAddPhotos: visibility.addPhotos,
+    canAnswerFix: role === "tenant" && !tenantViewOnly,
+  };
 }
 
 /**

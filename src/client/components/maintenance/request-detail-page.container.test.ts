@@ -677,6 +677,33 @@ describe("RequestDetailPage container lock: worker", () => {
     step("held");
   });
 
+  it.each([
+    ["scheduled", ["Start work", "Put on hold"]],
+    ["in_progress", ["Mark completed", "Put on hold"]],
+  ] as const)("no staff id yet (%s): status buttons are disabled and change nothing", async (status, labels) => {
+    await mount({ role: "maintenance", viewerStaffId: null, viewerUserId: "u-sam", order: order({ status }) });
+    takeLog();
+    for (const label of labels) {
+      const buttons = [...document.querySelectorAll("button")].filter((el) => el.textContent?.trim() === label);
+      expect(buttons.length, label).toBeGreaterThan(0);
+      expect(buttons.every((el) => el.disabled), label).toBe(true);
+      await act(async () => {
+        for (const el of buttons) el.click();
+      });
+      await settle();
+    }
+    expect(takeLog().filter((call) => call.startsWith("app.updateWorkOrder"))).toEqual([]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it.each([
+    ["scheduled", ["Start work", "Put on hold"]],
+    ["in_progress", ["Mark completed", "Put on hold"]],
+  ] as const)("matching staff id (%s): status buttons are enabled", async (status, labels) => {
+    await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam", order: order({ status }) });
+    for (const label of labels) expect(findButton(label).disabled, label).toBe(false);
+  });
+
   it("complete: needs a photo, upload one, then complete", async () => {
     await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam" });
     takeLog();

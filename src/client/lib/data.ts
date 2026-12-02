@@ -1994,12 +1994,25 @@ function formatPropertyAddress(prop: {
   return full || null;
 }
 
+/**
+ * False once `userId` has signed out or someone else has signed in. Chained
+ * reads (the unit row, then the property) must not go out with no token: a
+ * role switch signs out between them, and that request is a 401.
+ */
+async function signedInAs(userId: string): Promise<boolean> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return session?.user.id === userId;
+}
+
 /** Unit + property label for the signed-in tenant (submit context). */
 export async function getTenantHomeContext(): Promise<TenantHomeContext | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
+  const userId = user.id;
 
   const { data: role, error: roleErr } = await supabase
     .from("user_roles")
@@ -2029,6 +2042,8 @@ export async function getTenantHomeContext(): Promise<TenantHomeContext | null> 
     };
   }
 
+  if (!(await signedInAs(userId))) return null;
+
   const { data: unit, error: unitErr } = await supabase
     .from("Units")
     .select("id, unit_label, property_id")
@@ -2039,6 +2054,7 @@ export async function getTenantHomeContext(): Promise<TenantHomeContext | null> 
   let propertyName: string | null = null;
   let propertyAddress: string | null = null;
   if (unit.property_id != null) {
+    if (!(await signedInAs(userId))) return null;
     const { data: prop, error: propErr } = await supabase
       .from("Properties")
       .select("id, property_name, street_address, city, state, zip")
