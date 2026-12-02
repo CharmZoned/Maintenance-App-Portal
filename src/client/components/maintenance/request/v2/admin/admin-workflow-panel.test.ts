@@ -527,6 +527,30 @@ describe("change orders", () => {
       change_orders: [co],
     });
 
+  it("measures re-approval against the landlord's last approval and says the worker must accept a new amount (review r2)", async () => {
+    server.reply("mr_decide_change_order", ok({ version_id: 33, material: true }));
+    // The running price ($300) was approved by the office alone; the landlord approved $240.
+    const v = coView();
+    m = await mountPanel(
+      server,
+      view({
+        ...v,
+        approved_version_id: 32,
+        versions: [version({ id: 32, version_no: 2, kind: "change_order", status: "approved", landlord_price_cents: 30000 }), version({ status: "superseded" })],
+        approvals: [approval({ status: "approved", landlord_price_cents: 24000 })],
+      }),
+    );
+    await click("Accept and price");
+    // labor 280 + materials 30 at 20% = $372.00: +$72 over the running $300, but +$132 over the landlord's $240.
+    await type("#co-line-0-amount", "280");
+    expect(figure("co", "price")).toBe("$372.00");
+    expect(document.querySelector('[data-testid="co-material"]')?.getAttribute("data-material")).toBe("true");
+    expect(text()).toContain("over the price the landlord approved");
+    expect(text()).toContain("the worker must accept it first");
+    await click("Accept change order");
+    expect(banner()).toBe("Change order accepted. The worker is asked to accept the new amount.");
+  });
+
   it("accepts with a pricing preview and a re-approval indicator", async () => {
     server.reply("mr_decide_change_order", ok({ version_id: 33, material: false }));
     m = await mountPanel(server, coView());

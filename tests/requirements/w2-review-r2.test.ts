@@ -113,11 +113,19 @@ async function adminCo(id: number, delta: number): Promise<number> {
     p_request_id: id, p_scope_change: "Office change", p_worker_delta_cents: delta, p_materials_delta_cents: 0, p_reason: null,
   })).result.change_order_id;
 }
-async function decide(id: number, co: number, lines: unknown): Promise<{ material: boolean; version_id: number }> {
-  return (await ok("admin", "mr_decide_change_order", id, {
+/** Accept a change order; when it changes the worker's comp, the worker accepts the new offer too (unless told not to). */
+async function decide(
+  id: number, co: number, lines: unknown, opts: { workerAccepts?: boolean } = {},
+): Promise<{ material: boolean; version_id: number }> {
+  const result = (await ok("admin", "mr_decide_change_order", id, {
     p_change_order_id: co, p_action: "accept", p_lines: lines, p_markup_bps: null, p_markup_flat_cents: null,
     p_override_cents: null, p_reason: null,
   })).result;
+  if (opts.workerAccepts !== false) {
+    const w = await view("worker", id);
+    if (w.my_action === "respond_offer") await accept(id, w.my_offer.offer_id);
+  }
+  return result;
 }
 async function photo(id: number): Promise<void> {
   await signInApp("worker");
@@ -212,7 +220,7 @@ describe("[W2 r2] M1: worker consent on office change orders, and the earnings s
     await toAuthorized(id);
     await scheduleAndStart(id);
     expect((await view("worker", id)).my_comp_cents).toBe(20000);
-    const r = await decide(id, await adminCo(id, -5000), LABOR(15000));
+    const r = await decide(id, await adminCo(id, -5000), LABOR(15000), { workerAccepts: false });
     expect(r.material).toBe(false);
     const w = await view("worker", id);
     expect([w.my_action, w.my_offer.status, w.my_offer.worker_amount_cents, w.my_comp_cents]).toEqual(["respond_offer", "open", 15000, 20000]);
@@ -226,7 +234,7 @@ describe("[W2 r2] M1: worker consent on office change orders, and the earnings s
     const id = await newRequest("Office CO decline");
     await toAuthorized(id);
     await scheduleAndStart(id);
-    const r = await decide(id, await adminCo(id, -5000), LABOR(15000));
+    const r = await decide(id, await adminCo(id, -5000), LABOR(15000), { workerAccepts: false });
     const w = await view("worker", id);
     await ok("worker", "mr_worker_respond", id, { p_offer_id: w.my_offer.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "No" });
     const av = await view("admin", id);
@@ -235,14 +243,23 @@ describe("[W2 r2] M1: worker consent on office change orders, and the earnings s
     expect((await view("worker", id)).my_comp_cents).toBe(20000);
   });
 
-  test("a worker-proposed change order that is approved updates my_comp_cents (no new offer is written)", async () => {
+  test("a worker-proposed change order that is approved updates the earnings shown", async () => {
     const id = await newRequest("Worker CO comp");
     await toAuthorized(id);
     await scheduleAndStart(id);
     await decide(id, await workerCo(id, 5000), LABOR(25000)); // 30000: +6000, not material
     const w = await view("worker", id);
-    expect(w.my_offer.worker_amount_cents).toBe(20000);
-    expect(w.my_comp_cents).toBe(25000);
+    expect([w.my_offer.worker_amount_cents, w.my_comp_cents, w.work_stage]).toEqual([25000, 25000, "in_progress"]);
+  });
+
+  test("a change that keeps the worker's comp (materials only) is applied without a worker step", async () => {
+    const id = await newRequest("Materials-only CO");
+    await toAuthorized(id);
+    await scheduleAndStart(id);
+    const r = await decide(id, await workerCo(id, 0), [...LABOR(20000), { kind: "materials", description: "Valve", amount_cents: 3000 }], { workerAccepts: false });
+    const av = await view("admin", id);
+    expect([av.approved_version_id, av.work_stage]).toEqual([r.version_id, "in_progress"]);
+    expect((await view("worker", id)).my_action).toBe("complete_work");
   });
 });
 
@@ -511,7 +528,7 @@ describe("[W2 r2] minor 7: change-order offers do not stay open", () => {
     const id = await newRequest("Expired CO offer");
     await toAuthorized(id);
     await scheduleAndStart(id);
-    await decide(id, await adminCo(id, 3000), LABOR(23000));
+    await decide(id, await adminCo(id, 3000), LABOR(23000), { workerAccepts: false });
     const offerId = (await view("worker", id)).my_offer.offer_id;
     await ageOffer(offerId, "-1 minute");
     await ok("admin", "mr_resume", id, { p_request_id: id });
@@ -544,5 +561,95 @@ describe("[W2 r2] minor 10: money in tenant-visible text", () => {
     const id = await newRequest("Money in a question");
     const err = await refused("admin", "mr_request_info", id, { p_request_id: id, p_from: "tenant", p_question: "Is USD 45 ok?" });
     expect([err.code, err.hint]).toEqual(["22023", "p_question"]);
+  });
+});
+
+// ── PR #122 review threads (comments 4762944569, 4762944737) ────────
+describe("[W2 r2] PR #122 must-fix threads on change orders", () => {
+  test("4762944569: an admin-proposed change order holds the job, reaches the office queue, and blocks completion", async () => {
+    const id = await newRequest("Thread 4762944569");
+    await toAuthorized(id);
+    await scheduleAndStart(id);
+    await photo(id);
+    await adminCo(id, 0);
+    const av = await view("admin", id);
+    expect([av.work_stage, av.hold_kind, av.my_action]).toEqual(["on_hold", "change_order", "review_change_order"]);
+    const queue = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as any[];
+    expect(queue.find((q) => q.request_id === id)).toMatchObject({ my_action: "review_change_order" });
+    expect((await complete(id)).error?.hint).toBe("INVALID_TRANSITION");
+    expect((await act("worker", "mr_resume", id, { p_request_id: id })).error?.hint).toBe("INVALID_TRANSITION");
+  });
+
+  test("4762944737: an admin change order that changes worker pay is not approved until the worker accepts", async () => {
+    const id = await newRequest("Thread 4762944737");
+    await toAuthorized(id);
+    await scheduleAndStart(id);
+    const r = await decide(id, await adminCo(id, 4000), LABOR(24000), { workerAccepts: false }); // +4800, non-material
+    const av = await view("admin", id);
+    expect(av.versions.find((v: any) => v.id === r.version_id).status).toBe("proposed");
+    expect(av.versions.find((v: any) => v.id === av.approved_version_id).worker_comp_cents).toBe(20000);
+    expect(av.approvals.filter((a: any) => a.price_version_id === r.version_id)).toEqual([]);
+    expect([av.work_stage, av.waiting_on]).toEqual(["on_hold", "worker"]);
+    const w = await view("worker", id);
+    expect([w.my_action, w.my_offer.status, w.my_offer.worker_amount_cents]).toEqual(["respond_offer", "open", 24000]);
+    expect((await act("worker", "mr_resume", id, { p_request_id: id })).error?.hint).toBe("INVALID_TRANSITION");
+    await accept(id, w.my_offer.offer_id);
+    const after = await view("admin", id);
+    expect([after.approved_version_id, after.work_stage]).toEqual([r.version_id, "in_progress"]);
+  });
+});
+
+describe("[W2 r2] PR #122 thread 4763293177: a worker-proposed change order cannot change the pay without the worker", () => {
+  test("the office types a different comp than the worker asked for: an offer, no approval until the worker accepts; decline keeps the old price", async () => {
+    const id = await newRequest("Thread 4763293177");
+    await toAuthorized(id);
+    await scheduleAndStart(id);
+    const r = await decide(id, await workerCo(id, 5000), LABOR(22000), { workerAccepts: false }); // asked +5000, office gives +2000
+    const av = await view("admin", id);
+    expect(av.versions.find((v: any) => v.id === r.version_id).status).toBe("proposed");
+    expect(av.versions.find((v: any) => v.id === av.approved_version_id).worker_comp_cents).toBe(20000);
+    expect([av.work_stage, av.waiting_on]).toEqual(["on_hold", "worker"]);
+    const w = await view("worker", id);
+    expect([w.my_action, w.my_offer.status, w.my_offer.worker_amount_cents, w.my_comp_cents]).toEqual(["respond_offer", "open", 22000, 20000]);
+    expect((await complete(id)).error?.hint).toBe("INVALID_TRANSITION");
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: w.my_offer.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "Not enough" });
+    const after = await view("admin", id);
+    expect(after.versions.find((v: any) => v.id === r.version_id).status).toBe("rejected");
+    expect(after.change_orders[0].status).toBe("withdrawn");
+    expect((await view("worker", id)).my_comp_cents).toBe(20000);
+  });
+});
+
+describe("[W2 r2] PR #122 thread 4763294248: a warranty reopen ends a pending emergency ratification", () => {
+  test("reopen while the ratification is pending: it is withdrawn, the emergency cleared, and the job can be scheduled", async () => {
+    const id = await newRequest("Reopen during ratification");
+    await emergency(id);
+    const ratification = await lastApproval(id);
+    await scheduleAndStart(id);
+    await photo(id);
+    expect((await complete(id)).error).toBeNull();
+    await ok("admin", "mr_reopen", id, { p_request_id: id, p_reason: "Still leaking" });
+    expect((await approvalRow(ratification)).status).toBe("withdrawn");
+    const av = await view("admin", id);
+    expect([av.work_stage, av.emergency, av.is_emergency]).toEqual(["authorized", null, false]);
+    const approved = av.versions.find((v: any) => v.id === av.approved_version_id);
+    expect([approved.kind, approved.landlord_price_cents]).toEqual(["warranty", 0]);
+    expect((await view("landlord", id)).my_action).toBeNull();
+    await scheduleAndStart(id);
+    expect((await view("admin", id)).work_stage).toBe("in_progress");
+  });
+
+  test("reopen after a normal close keeps the approved price; the warranty version stays proposed", async () => {
+    const id = await newRequest("Reopen after close");
+    await toAuthorized(id);
+    await scheduleAndStart(id);
+    await photo(id);
+    expect((await complete(id)).error).toBeNull();
+    expect((await close(id)).error).toBeNull();
+    const before = (await view("admin", id)).approved_version_id;
+    await ok("admin", "mr_reopen", id, { p_request_id: id, p_reason: "Dripping again" });
+    const av = await view("admin", id);
+    expect(av.approved_version_id).toBe(before);
+    expect(av.versions.find((v: any) => v.kind === "warranty").status).toBe("proposed");
   });
 });

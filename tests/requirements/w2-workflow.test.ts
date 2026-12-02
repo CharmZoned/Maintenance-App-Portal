@@ -532,6 +532,11 @@ describe("[W2] change orders", () => {
     expect(env.result).toMatchObject({ change_order_id: co, material: true });
     expect(Object.keys(env.result).sort()).toEqual(["change_order_id", "material", "version_id"]);
     expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
+    // Review r2 (PR #122 thread 4763293177): the comp changed, so the worker accepts first.
+    await expectViews(id, { worker: ["respond_offer", null], admin: [null, "worker"], landlord: [null, "worker"], tenant: [null, "office"] });
+    const coOffer = (await view("worker", id)).my_offer;
+    expect(coOffer).toMatchObject({ status: "open", worker_amount_cents: 35000 });
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: coOffer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
     const v = await expectViews(id, { landlord: ["approve_price", null], admin: [null, "landlord"], tenant: [null, "office"], worker: [null, "office"] });
     expect(v.landlord.my_approval).toMatchObject({ kind: "change_order", landlord_price_cents: 48000, previous_approved_cents: 24000 });
     expect((await refused("admin", "mr_resume", id, { p_request_id: id })).hint).toBe("INVALID_TRANSITION");
@@ -549,6 +554,10 @@ describe("[W2] change orders", () => {
       p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
     });
     expect(env.result).toMatchObject({ material: false });
+    // The comp changed: applied once the worker accepts the new amount.
+    expect(await stage(id)).toMatchObject({ work_stage: "on_hold" });
+    const coOffer = (await view("worker", id)).my_offer;
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: coOffer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
     expect(await stage(id)).toMatchObject({ work_stage: "in_progress" });
     const admin = await view("admin", id);
     expect(admin.approved_version_id).toBe(env.result.version_id);

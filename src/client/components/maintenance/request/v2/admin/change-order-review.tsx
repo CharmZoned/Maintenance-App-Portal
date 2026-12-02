@@ -4,12 +4,15 @@
  * will be needed) or reject (`mr_decide_change_order`).
  *
  * The re-approval indicator uses the contract's default threshold (more than
- * max($100, 10%) over the last approved price); the server decides with its
- * own settings and reports `material` in the result.
+ * max($100, 10%) over the price the landlord last approved — not a price the
+ * office approved alone, contract amendment 2); the server decides with its
+ * own settings (and the emergency cap) and reports `material` in the result.
+ * When the worker's comp changes, the worker must accept the new amount
+ * before anything is approved or sent to the landlord (PR #122 review).
  */
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { WorkflowAdminChangeOrder } from "@/lib/maintenance-workflow";
+import type { AdminWorkflowView, WorkflowAdminChangeOrder } from "@/lib/maintenance-workflow";
 import { fieldError, useAdminAction, type AdminPanelContext } from "./admin-action";
 import { ActionError, FieldNote, PanelSection, ReadOnly, TextAreaField, TOUCH_BUTTON } from "./admin-ui";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
@@ -31,6 +34,15 @@ import { versionById } from "./version-figures";
 export function pendingChangeOrder(changeOrders: readonly WorkflowAdminChangeOrder[]): WorkflowAdminChangeOrder | null {
   const proposed = changeOrders.filter((c) => c.status === "proposed");
   return proposed.sort((a, b) => b.id - a.id)[0] ?? null;
+}
+
+/** The landlord price the owner last approved or ratified (amendment 2), else the running approved price. */
+export function ownerApprovedPrice(view: AdminWorkflowView): number | null {
+  const last = view.approvals
+    .filter((a) => a.status === "approved" || a.status === "ratified")
+    .sort((a, b) => b.id - a.id)[0];
+  if (last) return last.landlord_price_cents;
+  return versionById(view, view.approved_version_id)?.landlord_price_cents ?? null;
 }
 
 export function ChangeOrderReview({ ctx }: { ctx: AdminPanelContext }) {
@@ -58,7 +70,9 @@ export function ChangeOrderReview({ ctx }: { ctx: AdminPanelContext }) {
   }
 
   const approvedPrice = approved?.landlord_price_cents ?? null;
-  const material = preview.ok && isMaterialIncrease(preview.priceCents, approvedPrice);
+  const ownerPrice = ownerApprovedPrice(view);
+  const material = preview.ok && isMaterialIncrease(preview.priceCents, ownerPrice);
+  const compChanges = preview.ok && approved != null && preview.preview.worker_comp !== approved.worker_comp_cents;
   const serverErrors = {
     lines: fieldError(accept.failure, "lines"),
     markup: fieldError(accept.failure, "markupBps", "markupFlatCents", "markup", "markup_bps", "markup_flat_cents"),
@@ -81,7 +95,11 @@ export function ChangeOrderReview({ ctx }: { ctx: AdminPanelContext }) {
           overrideCents: parsed.overrideCents,
           reason: reason.trim() || null,
         }),
-      material ? "Change order accepted. The landlord is asked to approve the new price." : "Change order accepted.",
+      compChanges
+        ? "Change order accepted. The worker is asked to accept the new amount."
+        : material
+          ? "Change order accepted. The landlord is asked to approve the new price."
+          : "Change order accepted.",
     );
     if (ok) setAccepting(false);
   }
@@ -137,8 +155,9 @@ export function ChangeOrderReview({ ctx }: { ctx: AdminPanelContext }) {
             {!preview.ok
               ? "Enter the amounts to see whether the landlord must re-approve."
               : material
-                ? `Landlord re-approval needed: ${signedMoney(preview.priceCents - (approvedPrice ?? 0))} over the approved price. Work stays on hold until they approve.`
-                : `No landlord re-approval expected (${signedMoney(preview.priceCents - (approvedPrice ?? 0))}). The landlord is told; work resumes.`}
+                ? `Landlord re-approval needed: ${signedMoney(preview.priceCents - (ownerPrice ?? 0))} over the price the landlord approved. Work stays on hold until they approve.`
+                : `No landlord re-approval expected (${signedMoney(preview.priceCents - (ownerPrice ?? 0))} over the price the landlord approved).${compChanges ? "" : " Work resumes."}`}
+            {compChanges ? " The worker's amount changes, so the worker must accept it first; work stays on hold until then." : null}
           </div>
           <TextAreaField id="co-reason" label="Note (optional)" value={reason} onChange={setReason} />
           {submitted && !preview.ok ? <FieldNote tone="error">{preview.error}</FieldNote> : null}

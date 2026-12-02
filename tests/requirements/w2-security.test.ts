@@ -325,6 +325,9 @@ describe("[W2] leaks: tenants, workers and owners see only their slice", () => {
     await ok("admin", "mr_decide_change_order", full, {
       p_change_order_id: co, p_action: "accept", p_lines: LABOR(40000), p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
     });
+    // The comp changed (review r2, PR #122 thread 4763293177): the worker accepts the new amount first.
+    const coOffer = (await rpc("worker", "get_request_workflow", { p_request_id: full })).data.my_offer;
+    await ok("worker", "mr_worker_respond", full, { p_offer_id: coOffer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
     await ok("landlord", "mr_landlord_decide", full, { p_approval_id: await latestApproval(full), p_decision: "approve", p_note: null, p_target_cents: null });
     await completeAndClose(full);
     await clients.tenant.rpc("reopen_maintenance_request_not_fixed", { p_request_id: full, p_note: "Dripping" });

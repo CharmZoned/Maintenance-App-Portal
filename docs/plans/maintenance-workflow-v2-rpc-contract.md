@@ -242,9 +242,11 @@ These are binding for both the database RPCs and the client. Migrations `2026120
    - **Client.** The wrapper is `mrAdminReprice`. The UI is the "Absorb" action in `LandlordResponseReview`.
 2. **Worker view key `my_comp_cents`.** `get_request_workflow` for a worker adds this key: the worker's own comp on the price the job runs on (the approved version, else the emergency version). It is set only when the job is assigned to the calling worker and not cancelled, and is `null` otherwise. "You'll earn" reads it, so it follows every approved change, including a worker-proposed change order that writes no offer row. It is the worker's own amount, so §5 still holds.
 3. **Materiality is measured against the owner** (plan §5.2). Change orders, the final cost and `mr_verify_and_close` compare the new landlord price with the last version the owner approved (a verbal approval counts) or ratified. A non-material change order approved by the office alone does not move that baseline. When the baseline is an emergency version, any landlord price above `maintenance_emergency_cap_cents` is material.
-4. **`mr_verify_and_close`.** It returns `NEEDS_APPROVAL` in two cases:
-   - a material final cost whose latest approval is not `approved` (for example expired, withdrawn or superseded);
-   - an emergency ratification that is still pending.
+4. **`mr_verify_and_close`.** It returns `NEEDS_APPROVAL` while an emergency ratification is pending. A proposed final cost is approved only in two cases:
+   - its latest approval is `approved` or `ratified`;
+   - it has no approval and is not material.
+
+   Otherwise it returns `NEEDS_APPROVAL`, for example when the final's approval expired, was withdrawn or was superseded.
 5. **Offers and questions.**
    - An `open` offer past `expires_at` no longer grants the offer preview. A worker who only holds such an offer gets `P0002` from `get_request_workflow`.
    - When the office answers a worker's question (`mr_provide_info`), the answered offer is superseded and a new `open` offer row is written with a fresh TTL. The result is `{offer_id}`.
@@ -256,4 +258,6 @@ These are binding for both the database RPCs and the client. Migrations `2026120
    - The former owner gets `P0002` from `mr_landlord_decide` and `mr_ratify_emergency`, and their `list_my_pending_approvals` no longer lists the approval.
    - The new owner does not inherit the old approval: their `my_approval` stays `null` until the office re-requests it with `mr_admin_reprice`.
    - Known limit: there is no RPC to re-address an emergency ratification after a sale. The office handles that case outside the workflow.
-8. **Workers who can be offered work.** `p_staff_id` on `mr_create_offer` and `mr_declare_emergency` must be an active `Staff` row with an approved maintenance login. A trade mismatch is allowed; the client lists matching trades first and hides staff with no login.
+8. **Change orders that change the worker's pay.** `mr_decide_change_order(accept)` writes an open offer to the assigned worker whenever the new version's worker comp differs from the approved one, whoever proposed the change order. The version stays `proposed` and the job stays on hold. It is approved, or sent to the owner when material, only after `mr_worker_respond(accept)`. On `decline`, the change order is withdrawn and the version rejected.
+9. **Warranty reopen (`mr_reopen` and the tenant's "not fixed").** It withdraws a pending emergency ratification and clears the workflow's `emergency_*` fields. When no approved price remains, the `$0` warranty version is approved so the job can be scheduled. Otherwise it stays `proposed` and the approved price is kept.
+10. **Workers who can be offered work.** `p_staff_id` on `mr_create_offer` and `mr_declare_emergency` must be an active `Staff` row with an approved maintenance login. A trade mismatch is allowed; the client lists matching trades first and hides staff with no login.

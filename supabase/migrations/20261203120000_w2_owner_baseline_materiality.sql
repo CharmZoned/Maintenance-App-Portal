@@ -22,6 +22,15 @@
 --    "one open version" index lets that emergency version sit beside one
 --    other open version; mr_ratify_emergency approves it and keeps the
 --    current-version pointer on the other open version.
+-- PR #122 thread 4763293177. A change order from EITHER proposer that changes
+--    the worker's comp opens an offer to the assigned worker; the version is
+--    approved (or sent to the owner, when material) only after
+--    mr_worker_respond accepts it. Before, a worker-proposed change order was
+--    applied at whatever comp the office typed.
+-- PR #122 thread 4763294248 (minor 3). v2_do_reopen withdraws a pending
+--    emergency ratification, clears the emergency_* fields, and, when no
+--    approved price remains, approves the $0 warranty version so the reopened
+--    job can be scheduled.
 -- Minor 7. Change-order offers left open after their change order was
 --    resolved, the price replaced or the job closed are closed
 --    (private.v2_close_stale_co_offers: expired when past expires_at, else
@@ -37,6 +46,7 @@
 --
 -- Every function is re-created from its LATEST body:
 --   v2_close_open_versions   20261203100100_w2_internals
+--   v2_do_reopen             20261203100300_w2_mutation_rpcs
 --   mr_decide_change_order   20261203110500_w2_change_order_flow_and_expiry_fixes
 --   mr_mark_work_complete    20261203110500_w2_change_order_flow_and_expiry_fixes
 --   mr_verify_and_close      20261203100300_w2_mutation_rpcs
@@ -145,6 +155,53 @@ BEGIN
 END;
 $function$;
 
+-- ── Minor 3 / PR #122 thread 4763294248: warranty reopen ───────────
+-- Diff vs 20261203100300:
+--   * v2_close_approvals(..., include_emergency => true): a pending emergency
+--     ratification is withdrawn with the other open approvals;
+--   * the emergency_* fields of the workflow row are cleared (the reopened
+--     visit is ordinary warranty work, not the emergency);
+--   * when no approved price remains (the job ran on an unratified
+--     emergency), the $0 warranty version is approved, so the job can be
+--     scheduled (the backstop needs an approved version).
+CREATE OR REPLACE FUNCTION private.v2_do_reopen(p_request_id bigint, p_key uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  w public."MaintenanceRequestWorkflow";
+  v_version bigint;
+BEGIN
+  INSERT INTO public."MaintenanceRequestWorkflow" (request_id) VALUES (p_request_id)
+  ON CONFLICT (request_id) DO NOTHING;
+  SELECT * INTO w FROM public."MaintenanceRequestWorkflow" WHERE request_id = p_request_id;
+
+  PERFORM private.v2_close_approvals(p_request_id, 'withdrawn', true);
+  UPDATE public."MaintenanceVisits" SET status = 'cancelled'
+  WHERE request_id = p_request_id AND status = 'planned';
+  UPDATE public."MaintenanceRequestWorkflow"
+  SET emergency_version_id = NULL, emergency_until = NULL, emergency_reason = NULL,
+      emergency_declared_by = NULL, emergency_declared_at = NULL
+  WHERE request_id = p_request_id AND emergency_version_id IS NOT NULL;
+
+  v_version := private.v2_new_version(
+    p_request_id, 'warranty', '[]'::jsonb, NULL, NULL, NULL, NULL,
+    COALESCE(w.approved_price_version_id, w.current_price_version_id), NULL, NULL, p_key
+  );
+  IF (private.v2_approved_version(p_request_id)).id IS NULL THEN
+    PERFORM private.v2_approve_version(p_request_id, v_version);
+  END IF;
+
+  PERFORM private.v2_set_stage(p_request_id, 'authorized', 'Reopened', jsonb_build_object(
+    'closed_at', NULL, 'admin_closed_at', NULL, 'admin_closed_by', NULL,
+    'scheduled_for', NULL, 'scheduled_end_at', NULL
+  ));
+  RETURN v_version;
+END;
+$function$;
+
 -- ── Minor 7: close change-order offers that no longer apply ────────
 
 -- Live (open / countered / info_requested) offers on a change-order version
@@ -199,6 +256,9 @@ $function$;
 --     v_base (the running approved version) still supplies the markup mode,
 --     scopes and supersedes_id;
 --   * the event payload adds owner_baseline_landlord_price_cents;
+--   * the worker-consent branch applies to either proposer (was: admin only):
+--     whenever the new worker comp differs, an open offer is written and the
+--     approval waits for mr_worker_respond (PR #122 thread 4763293177);
 --   * private.v2_close_stale_co_offers(r.id) before v2_finish.
 CREATE OR REPLACE FUNCTION public.mr_decide_change_order(
   p_change_order_id bigint,
@@ -306,9 +366,10 @@ BEGIN
         decided_by = auth.uid(), decided_at = now()
     WHERE id = v_co.id;
 
-    -- The office proposed a change that moves the worker's pay: wait for the
-    -- worker to accept the new offer before approving or asking the landlord.
-    IF v_co.requested_by_role = 'admin' AND v_version.worker_comp_cents <> v_base.worker_comp_cents
+    -- The change moves the worker's pay (whoever proposed it, and whatever
+    -- the office typed): wait for the worker to accept the new offer before
+    -- approving or asking the landlord.
+    IF v_version.worker_comp_cents <> v_base.worker_comp_cents
       AND r.assigned_staff_id IS NOT NULL
     THEN
       INSERT INTO public."MaintenanceJobOffers" (
@@ -492,10 +553,12 @@ $function$;
 -- ── mr_verify_and_close ────────────────────────────────────────────
 -- Diff vs 20261203100300:
 --   * NEEDS_APPROVAL while an emergency ratification is pending (M2);
---   * a material final (v2_is_material_change, owner baseline) needs its
---     latest approval to be 'approved', else NEEDS_APPROVAL; before, any
---     approval that was not pending / info_requested / reconsideration_requested
---     (expired, withdrawn, superseded) let it through (M2);
+--   * a proposed final is approved only when its latest approval is
+--     'approved' or 'ratified', or when it has no approval and is not material
+--     (v2_is_material_change, owner baseline); otherwise NEEDS_APPROVAL. Before,
+--     any approval that was not pending / info_requested /
+--     reconsideration_requested (expired, withdrawn, superseded) let it
+--     through (M2; PR #122 thread 4763293978);
 --   * change orders still proposed / admin_accepted are withdrawn and live
 --     change-order offers closed before the open versions are closed (minor 7);
 --   * set_mr_v2_flow('v2_close').
@@ -541,12 +604,10 @@ BEGIN
   IF v_final.id IS NOT NULL THEN
     SELECT * INTO v_approval FROM public."LandlordApprovals"
     WHERE price_version_id = v_final.id ORDER BY id DESC LIMIT 1;
-    IF v_approval.status IN ('pending', 'info_requested', 'reconsideration_requested') THEN
-      PERFORM private.v2_fail('NEEDS_APPROVAL', 'The owner must approve the final cost first');
-    END IF;
-    IF private.v2_is_material_change(r.id, v_final.landlord_price_cents)
-      AND v_approval.status IS DISTINCT FROM 'approved'
-    THEN
+    IF NOT (
+      v_approval.status IN ('approved', 'ratified')
+      OR (v_approval.id IS NULL AND NOT private.v2_is_material_change(r.id, v_final.landlord_price_cents))
+    ) THEN
       PERFORM private.v2_fail('NEEDS_APPROVAL', 'The owner must approve the final cost first');
     END IF;
     PERFORM private.v2_approve_version(r.id, v_final.id);
