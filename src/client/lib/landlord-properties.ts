@@ -2,7 +2,13 @@ import {
   formatDocumentDate,
   landlordDocumentRowModel,
 } from "@/components/landlord";
-import { BILLED_LABEL, billedSpend, billedSpendText } from "@/lib/billed-spend";
+import {
+  BILLED_LABEL,
+  billedSpend,
+  billedSpendText,
+  invoicesForProperty,
+  type BilledInvoiceInput,
+} from "@/lib/billed-spend";
 import { threadsFromWorkOrders } from "@/lib/messages";
 import { formatActivityStamp, priorityLevel, requestNextStep, toRequestStatus } from "@/lib/request-status";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
@@ -204,6 +210,8 @@ type DetailInput = {
   documents: PropertyDocument[];
   currency?: string;
   now?: Date;
+  /** Issued v2 invoices (`fin_my_billed`): v2 jobs are billed only once invoiced (decision #24). */
+  billedInvoices?: readonly BilledInvoiceInput[];
 };
 
 export function portfolioDescription(counts: {
@@ -277,7 +285,10 @@ export function buildPropertyDetailModel(input: DetailInput): PropertyDetailMode
     .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
   const openOrders = orders.filter((order) => order.status !== "closed");
   const closedOrders = orders.filter((order) => order.status === "closed");
-  const billedText = billedSpendText(billedSpend(closedOrders, now), currency);
+  const billedText = billedSpendText(
+    billedSpend(closedOrders, now, invoicesForProperty(input.billedInvoices ?? [], input.property.id)),
+    currency,
+  );
   const onHold = openOrders.filter((order) => order.status === "on_hold").length;
   const occupied = units.filter((unit) => unit.status === "occupied").length;
   const rent = rentSummary(charges, units, month, currency, now);

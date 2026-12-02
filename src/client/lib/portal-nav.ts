@@ -37,7 +37,7 @@ export const PORTAL_BRAND = "Landlord Gopher";
  * by direct URL for staff — they are not listed here.
  *
  * `isAdmin` only matters for the staff shell: destinations that are restricted
- * to admins (Settings) are left out when it is false. It defaults to true.
+ * to admins (Finance, Settings) are left out when it is false. It defaults to true.
  */
 export function navItemsForAudience(
   audience: PortalAudience,
@@ -80,6 +80,8 @@ export function navItemsForAudience(
         },
         { id: "properties", label: "Properties", href: "/properties", icon: "building" },
         { id: "rent", label: "Rent", href: "/rent", icon: "dollar" },
+        // Maintenance finance (W3): invoices, payments, payouts. Admin only.
+        { id: "finance", label: "Finance", href: "/finance", icon: "dollar", adminOnly: true },
         {
           id: "people",
           label: "People",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { reportLocation } from "@clawnify/app/client";
 import { useAppState } from "./hooks/use-app-state";
 import { useAuth } from "./hooks/use-auth";
@@ -30,6 +30,9 @@ import { LandlordDocumentsPage } from "./components/documents/landlord-documents
 import { AdminDocumentsPage } from "./components/documents/admin-documents-page";
 import { ListingsPage } from "./components/listings/listings-page";
 import { SettingsPage } from "./components/settings/settings-page";
+
+// W3: the admin finance reports load on first visit only.
+const FinancePage = lazy(() => import("./components/finance/finance-page").then((m) => ({ default: m.FinancePage })));
 import { LandlordsPage } from "./components/landlords/landlords-page";
 import { ApplicationsPage } from "./components/applications/applications-page";
 import { UsersPage } from "./components/users/users-page";
@@ -621,6 +624,25 @@ export function App() {
                 <Placeholder
                   title="Admins only"
                   message="The Users approval queue is restricted to admins."
+                />
+              ))}
+            {route.name === "finance" &&
+              (isAdmin ? (
+                <Suspense
+                  fallback={
+                    <PageShell title="Finance">
+                      <p className="text-sm text-muted-foreground" role="status">
+                        Loading finance…
+                      </p>
+                    </PageShell>
+                  }
+                >
+                  <FinancePage navigate={navigate} />
+                </Suspense>
+              ) : (
+                <Placeholder
+                  title="Admins only"
+                  message="Maintenance invoices, payments and payouts are restricted to admins."
                 />
               ))}
             {route.name === "settings" &&

@@ -26,6 +26,7 @@ export type Route =
   | { name: "applications" }
   | { name: "users" }
   | { name: "settings" }
+  | { name: "finance" }
   | { name: "listings" }
   | { name: "not-found" };
 
@@ -75,6 +76,7 @@ export function parseRoute(path: string): Route {
   if (path === "/applications") return { name: "applications" };
   if (path === "/users") return { name: "users" };
   if (path === "/settings") return { name: "settings" };
+  if (path === "/finance") return { name: "finance" };
   if (path === "/listings") return { name: "listings" };
   return { name: "not-found" };
 }

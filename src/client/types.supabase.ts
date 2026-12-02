@@ -68,6 +68,26 @@ export type WorkflowAction =
   | "verify_completion"
   | "confirm_fix";
 export type LandlordApprovalKind = "initial" | "change_order" | "emergency_ratification";
+
+/** W3 finance (docs/plans/maintenance-workflow-v2-wave3-contract.md §1; plan §5.3). */
+export type LandlordBillingStatus =
+  | "not_billable"
+  | "unbilled"
+  | "invoiced"
+  | "partially_paid"
+  | "paid"
+  | "credit_balance"
+  | "disputed"
+  | "written_off"
+  | "legacy_unknown";
+export type WorkerPayoutStatus = "not_due" | "due" | "scheduled" | "paid" | "adjusted" | "clawback_pending";
+export type SettlementStatus = "open" | "settled";
+export type MaintenanceInvoiceStatus = "draft" | "issued" | "void";
+export type LandlordTransactionType = "payment" | "refund" | "credit" | "chargeback" | "chargeback_reversal" | "write_off";
+export type FinanceMethod = "cash" | "check" | "ach" | "zelle" | "card" | "other";
+export type WorkerPayoutRowStatus = "pending" | "scheduled" | "paid" | "failed" | "void";
+export type FinancialAdjustmentKind = "adjustment" | "dispute" | "dispute_resolved";
+export type FinanceReportKind = "ar_aging" | "payouts_due" | "job_profitability" | "cash_in" | "exceptions";
 /** get_request_workflow (contract §2): common keys; admin / worker / landlord add their own. v1 rows return only {request_id, workflow_version: 1}. */
 export type RequestWorkflowView = {
   request_id: number;
@@ -769,6 +789,164 @@ export interface Database {
           admin_action_expires_at: string | null;
           created_at: string;
           updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // ── W3 finance tables (SELECT only; writes go through the fin_* RPCs) ──
+      MaintenanceInvoices: {
+        Row: {
+          id: number;
+          request_id: number;
+          price_version_id: number;
+          landlord_id: number;
+          invoice_number: string;
+          total_cents: number;
+          currency: string;
+          status: MaintenanceInvoiceStatus;
+          issued_at: string | null;
+          due_date: string | null;
+          issued_by: string | null;
+          voided_at: string | null;
+          voided_by: string | null;
+          idempotency_key: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      LandlordTransactions: {
+        Row: {
+          id: number;
+          invoice_id: number;
+          request_id: number;
+          type: LandlordTransactionType;
+          /** Signed: payment / credit / write_off > 0, refund < 0. */
+          amount_cents: number;
+          currency: string;
+          method: FinanceMethod | null;
+          received_at: string;
+          reference: string | null;
+          processor: "manual" | "stripe" | "stripe_connect";
+          processor_ref: string | null;
+          reverses_id: number | null;
+          recorded_by: string | null;
+          idempotency_key: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      WorkerPayouts: {
+        Row: {
+          id: number;
+          staff_id: number;
+          status: WorkerPayoutRowStatus;
+          method: FinanceMethod;
+          reference: string | null;
+          paid_at: string | null;
+          total_cents: number;
+          currency: string;
+          processor: "manual" | "stripe" | "stripe_connect";
+          processor_ref: string | null;
+          idempotency_key: string | null;
+          created_by: string | null;
+          created_at: string;
+          voided_at: string | null;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      WorkerPayoutItems: {
+        Row: {
+          id: number;
+          payout_id: number;
+          request_id: number;
+          price_version_id: number;
+          amount_cents: number;
+          currency: string;
+          kind: "payout" | "adjustment" | "clawback";
+          voided: boolean;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      FinancialAdjustments: {
+        Row: {
+          id: number;
+          request_id: number;
+          side: "landlord" | "worker";
+          kind: FinancialAdjustmentKind;
+          amount_cents: number;
+          currency: string;
+          reason: string;
+          approved_by: string | null;
+          idempotency_key: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      MaintenanceRequestFinancials: {
+        Row: {
+          request_id: number;
+          landlord_billing_status: LandlordBillingStatus;
+          worker_payout_status: WorkerPayoutStatus;
+          settlement_status: SettlementStatus;
+          original_version_id: number | null;
+          final_version_id: number | null;
+          original_landlord_price_cents: number | null;
+          final_landlord_price_cents: number | null;
+          original_worker_comp_cents: number | null;
+          final_worker_comp_cents: number | null;
+          cost_known: boolean | null;
+          invoice_id: number | null;
+          invoiced_cents: number | null;
+          landlord_paid_cents: number;
+          landlord_credited_cents: number;
+          landlord_written_off_cents: number;
+          landlord_balance_cents: number | null;
+          worker_paid_cents: number;
+          landlord_adjustments_cents: number;
+          worker_adjustments_cents: number;
+          dispute_open: boolean;
+          currency: string;
+          settled_at: string | null;
+          updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      StaffPayoutAccounts: {
+        Row: {
+          id: number;
+          staff_id: number;
+          processor: "stripe_connect";
+          processor_account_id: string;
+          status: "pending" | "active" | "restricted" | "disabled";
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      ProcessorFees: {
+        Row: {
+          id: number;
+          transaction_id: number;
+          fee_cents: number;
+          currency: string;
+          borne_by: "lg" | "landlord";
+          created_at: string;
         };
         Insert: Record<string, never>;
         Update: Record<string, never>;
@@ -1586,6 +1764,102 @@ export interface Database {
           p_approve?: boolean;
         };
         Returns: Database["public"]["Tables"]["user_roles"]["Row"];
+      };
+      // ── W3 finance RPCs (wave 3 contract §1.3; admin only except fin_my_*) ──
+      fin_issue_invoice: {
+        Args: { p_request_id: number; p_due_date?: string | null } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{ invoice_id: number; invoice_number: string; total_cents: number }>;
+      };
+      fin_void_invoice: {
+        Args: { p_invoice_id: number; p_reason: string; p_idempotency_key: string };
+        Returns: WorkflowEnvelope<{ invoice_id: number; landlord_billing_status: LandlordBillingStatus }>;
+      };
+      fin_record_landlord_txn: {
+        Args: {
+          p_invoice_id: number;
+          p_type: "payment" | "refund" | "credit" | "write_off";
+          /** Always positive; a refund is stored negative. */
+          p_amount_cents: number;
+          p_method: FinanceMethod | null;
+          p_received_at: string | null;
+          p_reference: string | null;
+          p_idempotency_key: string;
+          p_reverses_id?: number | null;
+          p_force_duplicate?: boolean;
+        };
+        Returns: WorkflowEnvelope<{
+          transaction_id: number;
+          landlord_billing_status: LandlordBillingStatus;
+          balance_cents: number;
+        }>;
+      };
+      fin_record_payout: {
+        Args: {
+          p_staff_id: number;
+          p_items: Json;
+          p_method: FinanceMethod;
+          p_paid_at: string | null;
+          p_reference: string | null;
+          p_idempotency_key: string;
+          p_note?: string | null;
+        };
+        Returns: WorkflowEnvelope<{ payout_id: number; total_cents: number; request_ids: number[] }>;
+      };
+      fin_void_payout: {
+        Args: { p_payout_id: number; p_reason: string; p_idempotency_key: string };
+        Returns: WorkflowEnvelope<{ payout_id: number; request_ids: number[] }>;
+      };
+      fin_record_adjustment: {
+        Args: {
+          p_request_id: number;
+          p_side: "landlord" | "worker";
+          p_amount_cents: number;
+          p_reason: string;
+          p_kind?: FinancialAdjustmentKind;
+        } & WorkflowMutationTail;
+        Returns: WorkflowEnvelope<{
+          adjustment_id: number;
+          landlord_billing_status: LandlordBillingStatus;
+          worker_payout_status: WorkerPayoutStatus;
+        }>;
+      };
+      fin_report: {
+        Args: { p_kind: FinanceReportKind; p_from?: string | null; p_to?: string | null };
+        Returns: Json[];
+      };
+      fin_my_invoices: {
+        Args: Record<string, never>;
+        Returns: Json[];
+      };
+      fin_my_payouts: {
+        Args: Record<string, never>;
+        Returns: Json[];
+      };
+      fin_my_billed: {
+        Args: { p_year: number };
+        Returns: Json[];
+      };
+      // ── W3 markup settings (contract §3; admin only) ──
+      admin_list_markup_rules: {
+        Args: Record<string, never>;
+        Returns: Json[];
+      };
+      admin_upsert_markup_rule: {
+        Args: {
+          p_scope: "default" | "category" | "landlord" | "property";
+          p_category: string | null;
+          p_landlord_id: number | null;
+          p_property_id: number | null;
+          p_markup_bps: number;
+          p_min_bps: number;
+          p_max_bps: number;
+          p_idempotency_key: string;
+        };
+        Returns: { rule_id: number; rule: Json };
+      };
+      admin_deactivate_markup_rule: {
+        Args: { p_id: number; p_idempotency_key: string };
+        Returns: { rule_id: number; rule: Json };
       };
       preview_maintenance_price: {
         /** Admin only (others get 42501). Lines as in src/client/lib/pricing.ts PriceLineInput. */

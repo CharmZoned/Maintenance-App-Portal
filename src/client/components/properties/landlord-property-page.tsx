@@ -43,6 +43,7 @@ import { unitPagePath } from "./property-requests";
 import { addMonths, cn, currentPeriod } from "@/lib/utils";
 import { LandlordShareDocumentDialog } from "@/components/documents/landlord-share-document-dialog";
 import { PropertyTabPanel, PropertyTabs } from "./property-tabs";
+import { useBilledInvoices } from "@/components/finance/use-billed-invoices";
 import type { Lease, Payment, Property, PropertyDocument, RentCharge, Unit, WorkOrder } from "@/types";
 
 /** Leases.unit_id can take several ids in one query. There is no property_id column. */
@@ -193,6 +194,8 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
     };
   }, [property, id, leaseIds, rentPeriod, rentReloadKey, reloadKey, listCharges, setError]);
 
+  // Decision #24: v2 jobs count as billed once invoiced.
+  const billedInvoices = useBilledInvoices();
   const model = useMemo(() => {
     if (!property) return null;
     return buildPropertyDetailModel({
@@ -203,8 +206,9 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
       workOrders: orders,
       documents,
       currency: settings.currency,
+      billedInvoices,
     });
-  }, [property, units, charges, leases, orders, documents, settings.currency]);
+  }, [property, units, charges, leases, orders, documents, settings.currency, billedInvoices]);
 
   const rentModel = useMemo(() => {
     if (!property) return null;
