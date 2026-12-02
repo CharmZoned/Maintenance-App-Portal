@@ -288,13 +288,17 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
         enabled: true,
       })
       .select("user_id");
-    expectRlsWriteDenied(forged, "must not write another user's preference");
-    const landed = await sql<{ n: number }>(
-      `select 1 as n from public."NotificationPreferences"
-        where user_id = $1 and event_type = 'visit.scheduled' and channel = 'push'`,
-      [world.users.tenant.id],
-    );
-    expect(landed, "forged preference key must be absent after the denied write").toHaveLength(0);
+    await expectRlsWriteDenied(forged, "must not write another user's preference", {
+      op: "insert",
+      verifyUnchanged: async () =>
+        (
+          await sql<{ n: number }>(
+            `select 1 as n from public."NotificationPreferences"
+              where user_id = $1 and event_type = 'visit.scheduled' and channel = 'push'`,
+            [world.users.tenant.id],
+          )
+        ).length === 0,
+    });
   });
 
   test("NotificationActivity is recipient-owned; clients cannot insert or reassign", async (ctx) => {
@@ -324,7 +328,12 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
 
     const tenant = await clientFor("tenant");
     const landlord = await clientFor("landlord");
-    expectRlsWriteDenied(
+    const activityRows = async () =>
+      sql<{ recipient_user_id: string }>(
+        `select recipient_user_id from public."NotificationActivity" where event_id = $1::uuid`,
+        [eventId],
+      );
+    await expectRlsWriteDenied(
       await tenant.from("NotificationActivity").insert({
         event_id: eventId,
         recipient_user_id: world.users.tenant.id,
@@ -333,6 +342,13 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
         href: "/maintenance/1",
       }).select("event_id"),
       "clients cannot insert activity",
+      {
+        op: "insert",
+        verifyUnchanged: async () => {
+          const rows = await activityRows();
+          return rows.length === 1 && rows[0].recipient_user_id === world.users.tenant.id;
+        },
+      },
     );
 
     const seen = await landlord.from("NotificationActivity").select("event_id, recipient_user_id");
@@ -344,14 +360,13 @@ describe("[R6] Notifications — contract RLS and grants (skip until Agent A)", 
       .update({ recipient_user_id: world.users.landlord.id })
       .eq("event_id", eventId)
       .select("event_id");
-    expectRlsWriteDenied(moved, "clients cannot reassign activity");
-    const [activity] = await sql<{ recipient_user_id: string }>(
-      `select recipient_user_id from public."NotificationActivity" where event_id = $1::uuid`,
-      [eventId],
-    );
-    expect(activity?.recipient_user_id, "activity recipient must still be the tenant").toBe(
-      world.users.tenant.id,
-    );
+    await expectRlsWriteDenied(moved, "clients cannot reassign activity", {
+      op: "update",
+      verifyUnchanged: async () => {
+        const rows = await activityRows();
+        return rows.length === 1 && rows[0].recipient_user_id === world.users.tenant.id;
+      },
+    });
   });
 
   test("push subscription endpoints and keys are never visible to another user", async (ctx) => {
