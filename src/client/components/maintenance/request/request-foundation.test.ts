@@ -288,6 +288,7 @@ describe("stub components render", () => {
         visibility: sectionsForRole("maintenance"),
         status: "Assigned",
         dbStatus: "scheduled",
+        onChangeStatus: () => undefined,
       }),
     );
     expect(worker).toContain("Start work");

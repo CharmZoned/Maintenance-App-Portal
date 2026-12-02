@@ -298,11 +298,16 @@ export function workerHoldsJob(
 
 /**
  * What this viewer may see and do on one request. The role's sections
- * (sectionsForRole) plus the two cases that take writes away: a worker who
- * does not hold the job (workerHoldsJob), and a tenant looking at a
- * landlord-filed request (isLandlordFiledRequest). Wire message, photo and
- * fix-answer callbacks from canSend / canAddPhotos / canAnswerFix so a new
- * handler cannot show a write the database will refuse.
+ * (sectionsForRole) plus the two cases that take message, photo, and
+ * fix-answer writes away: a worker who does not hold the job (workerHoldsJob),
+ * and a tenant looking at a landlord-filed request (isLandlordFiledRequest).
+ * Wire those callbacks from canSend / canAddPhotos / canAnswerFix.
+ *
+ * A null viewerStaffId counts as holding an assigned job, the same rule as
+ * workerHoldsJob. A job with nobody assigned is still not held.
+ *
+ * Accept, release, and "Message the office" stay on the page. canSend stays
+ * true after the request is completed; the view closes the composer itself.
  */
 export type RequestPermissions = RequestSectionVisibility & {
   /** May post on the timeline. A completed request still closes the box in the view. */
@@ -763,13 +768,13 @@ function PhoneActionBar({
           Accept job
         </Button>
       );
-    } else if (primary) {
+    } else if (primary && onChangeStatus) {
       control = (
         <Button
           size="touch"
           className="w-full"
           disabled={busy}
-          onClick={() => onChangeStatus?.(WORKER_ACTION_TARGET[primary])}
+          onClick={() => onChangeStatus(WORKER_ACTION_TARGET[primary])}
         >
           {WORKER_ACTION_LABEL[primary]}
         </Button>
@@ -1569,7 +1574,9 @@ export function RequestDetailPage({
       posting={posting}
       onBack={goBack}
       onAssign={permissions.changeStatus && app.canAcceptAndSchedule ? openAssign : undefined}
-      onChangeStatus={permissions.changeStatus || permissions.workerStatusActions ? changeStatus : undefined}
+      onChangeStatus={
+        permissions.changeStatus || (permissions.workerStatusActions && holdsJob) ? changeStatus : undefined
+      }
       onEditVendor={permissions.costVendorEditable ? openVendor : undefined}
       onEditCost={permissions.costVendorEditable ? openCost : undefined}
       onEdit={permissions.editAndDelete ? openEdit : undefined}

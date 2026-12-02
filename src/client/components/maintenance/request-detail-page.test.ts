@@ -263,12 +263,33 @@ describe("one request page for every role", () => {
       onAddPhotos: () => undefined,
       onConfirmFixed: () => undefined,
       onStillProblem: () => undefined,
+      pendingPhotos: [{ key: "p1", name: "leak.jpg", previewUrl: null, status: "failed" }],
+      onRetryPendingPhoto: () => undefined,
+      onDiscardPendingPhoto: () => undefined,
+      onRetryMissingPhoto: () => undefined,
     });
     expect(html).toContain("Reported by Lena Owner");
+    expect(html).toContain("Upload failed");
     expect(html).not.toContain('aria-label="Message"');
     expect(html).not.toContain(">Send<");
     expect(html).not.toContain('type="file"');
     expect(html).not.toContain("Is it fixed?");
+    expect(html).not.toContain('aria-label="Retry leak.jpg"');
+    expect(html).not.toContain('aria-label="Remove leak.jpg"');
+  });
+
+  it("worker on someone else's job: no Start work, Mark completed, or Put on hold", () => {
+    const html = render({
+      role: "maintenance",
+      order: order({ status: "scheduled", assigned_staff_id: 5 }),
+      viewerStaffId: 4,
+      onChangeStatus: undefined,
+    });
+    expect(html).toContain(">Actions<");
+    expect(html).toContain("$42.00");
+    expect(html).not.toContain("Start work");
+    expect(html).not.toContain("Put on hold");
+    expect(html).not.toContain("Mark completed");
   });
 
   it("tenant, completed: Is it fixed? with both answers; then the confirmed state", () => {
@@ -403,7 +424,7 @@ describe("request page: completion, offers and links", () => {
     expect(about).toBe("Maple Court · Unit 1A · MR-001000 · Kitchen faucet leaking");
   });
 
-  it("requestPermissions is the one source for what a viewer may do", () => {
+  it("strips canSend, canAddPhotos, and canAnswerFix for a worker outsider and a tenant on a landlord-filed request", () => {
     const held = { assigned_staff_id: 4, submitted_by_landlord_id: null };
     const landlordFiled = { assigned_staff_id: 4, submitted_by_landlord_id: 2 };
 
@@ -451,6 +472,13 @@ describe("request page: completion, offers and links", () => {
       canAnswerFix: false,
       internalNotes: true,
     });
+    // A missing staff id counts as holding an assigned job. A pool job does not.
+    expect(
+      requestPermissions("maintenance", { assigned_staff_id: 5, submitted_by_landlord_id: null }, null),
+    ).toMatchObject({ canSend: true, canAddPhotos: true, canAnswerFix: false });
+    expect(
+      requestPermissions("maintenance", { assigned_staff_id: null, submitted_by_landlord_id: null }, null).canSend,
+    ).toBe(false);
 
     expect(requestPermissions("admin", landlordFiled, null)).toMatchObject({
       canSend: true,

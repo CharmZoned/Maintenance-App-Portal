@@ -151,22 +151,22 @@ function WorkerActions({
           Accept job
         </Button>
       ) : null}
-      {primary ? (
+      {primary && onChangeStatus ? (
         // Phone: the sticky bar carries the primary.
         <Button
           className="hidden w-full md:inline-flex"
-          disabled={busy || !onChangeStatus}
-          onClick={() => onChangeStatus?.(WORKER_ACTION_TARGET[primary])}
+          disabled={busy}
+          onClick={() => onChangeStatus(WORKER_ACTION_TARGET[primary])}
         >
           {WORKER_ACTION_LABEL[primary]}
         </Button>
       ) : null}
-      {canHold ? (
+      {canHold && onChangeStatus ? (
         <Button
           variant="secondary"
           className="h-11 w-full md:h-7"
-          disabled={busy || !onChangeStatus}
-          onClick={() => onChangeStatus?.("on_hold")}
+          disabled={busy}
+          onClick={() => onChangeStatus("on_hold")}
         >
           Put on hold
         </Button>
