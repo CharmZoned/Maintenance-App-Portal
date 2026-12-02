@@ -21,7 +21,9 @@ afterEach(() => {
 
 const recently = () => new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
 
-function Harness({ enabled, extra = [] }: { enabled: boolean; extra?: ReturnType<typeof workOrder>[] }) {
+const NO_EXTRA: ReturnType<typeof workOrder>[] = [];
+
+function Harness({ enabled, extra = NO_EXTRA }: { enabled: boolean; extra?: ReturnType<typeof workOrder>[] }) {
   const orders = useMemo(
     () => [
       workOrder({ id: 1, title: "Leak", request_number: "MR-1", created_at: "2026-11-20T10:00:00Z" }),
@@ -29,6 +31,7 @@ function Harness({ enabled, extra = [] }: { enabled: boolean; extra?: ReturnType
       workOrder({ id: 3, title: "Old confirmed", status: "closed", tenant_fix_response: "confirmed" }),
       workOrder({ id: 4, title: "Finished heater", request_number: "MR-4", status: "closed", created_at: "2026-11-22T10:00:00Z" }),
       workOrder({ id: 5, title: "Already closed", request_number: "MR-5", status: "closed", created_at: "2026-11-19T10:00:00Z" }),
+      ...extra,
     ],
     [extra],
   );
