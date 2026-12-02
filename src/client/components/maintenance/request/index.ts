@@ -34,7 +34,9 @@ export {
 } from "./request-states";
 export {
   sectionsForRole,
+  requestPermissions,
   viewerRoleFrom,
+  type RequestPermissions,
   backLinkFor,
   notAvailableActionFor,
   type RequestSectionVisibility,

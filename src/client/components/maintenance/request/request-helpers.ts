@@ -122,11 +122,15 @@ export function officeHrefForRequest(
  * A worker looking at a job they do not hold (a pool offer, or one assigned to
  * someone else): RLS refuses messages and photos from them, so the page hides
  * the controls that could only fail, and leaves out the tenant's name.
+ *
+ * Fails closed: with no staff id yet (staff still loading, or the login has no
+ * linked staff row) the viewer does not hold the job, because RLS only allows
+ * the assigned staff id.
  */
 export function workerHoldsJob(
   order: Pick<WorkOrder, "assigned_staff_id">,
   viewerStaffId: number | null | undefined,
 ): boolean {
   if (order.assigned_staff_id == null) return false;
-  return viewerStaffId == null || order.assigned_staff_id === viewerStaffId;
+  return viewerStaffId != null && order.assigned_staff_id === viewerStaffId;
 }

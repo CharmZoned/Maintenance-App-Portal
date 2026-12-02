@@ -68,7 +68,7 @@ export function PhoneActionBar({
         <Button
           size="touch"
           className="w-full"
-          disabled={busy}
+          disabled={busy || !onChangeStatus}
           onClick={() => onChangeStatus?.(WORKER_ACTION_TARGET[primary])}
         >
           {WORKER_ACTION_LABEL[primary]}
