@@ -124,11 +124,11 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
     }
   }
 
-  async function removeDevice(id: string) {
+  async function removeDevice(id: string, rowEndpoint?: string | null) {
     setBusy(true);
     setError(null);
     try {
-      await revokeDevice(id);
+      await revokeDevice(id, rowEndpoint);
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -230,7 +230,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
                   type="button"
                   className={cn("shrink-0 text-sm font-medium text-destructive hover:underline")}
                   disabled={busy}
-                  onClick={() => void removeDevice(device.id)}
+                  onClick={() => void removeDevice(device.id, device.endpoint)}
                 >
                   Remove
                 </button>

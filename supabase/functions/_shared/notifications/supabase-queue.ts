@@ -1,3 +1,4 @@
+import { sanitizeError } from "./retry.ts";
 import type {
   ClaimedDelivery,
   DeliveryControls,
@@ -30,8 +31,25 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (error) throw new Error(error.message);
       if (data == null) return [];
       if (!Array.isArray(data)) throw new Error("invalid_claim_payload");
-      return data.map((row) => {
-        const item = parseClaimedRow(row);
+      const { valid, invalid } = partitionClaimedBatch(data);
+      for (const bad of invalid) {
+        if (!bad.deliveryId) continue;
+        try {
+          await client.rpc("notification_ack_delivery", {
+            p_delivery_id: bad.deliveryId,
+            p_target_id: bad.targetId,
+            p_worker_id: workerId,
+            p_outcome: "permanent_failed",
+            p_provider_id: null,
+            p_error: sanitizeError(bad.error) ?? "invalid_claim_row",
+            p_mode: "capture",
+            p_attempts: bad.attemptCount,
+          });
+        } catch {
+          // One unackable row must not abandon the rest of the batch.
+        }
+      }
+      return valid.map((item) => {
         item.claimedBy = workerId;
         return item;
       });
@@ -103,6 +121,32 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
   };
 }
 
+export type InvalidClaimedRow = {
+  deliveryId: string | null;
+  targetId: string | null;
+  attemptCount: number | null;
+  error: string;
+};
+
+export function partitionClaimedBatch(rows: unknown[]): {
+  valid: ClaimedDelivery[];
+  invalid: InvalidClaimedRow[];
+} {
+  const valid: ClaimedDelivery[] = [];
+  const invalid: InvalidClaimedRow[] = [];
+  for (const row of rows) {
+    try {
+      valid.push(parseClaimedRow(row));
+    } catch (err) {
+      invalid.push({
+        ...claimRowIdentity(row),
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return { valid, invalid };
+}
+
 export function parseClaimedRow(row: unknown): ClaimedDelivery {
   const r = oneObject(row, "invalid_claim_row");
   const channel = r.channel;
@@ -155,6 +199,25 @@ function asControls(row: unknown): DeliveryControls {
     pushAllowlistUserIds: Array.isArray(r.push_allowlist_user_ids ?? r.pushAllowlistUserIds)
       ? ((r.push_allowlist_user_ids ?? r.pushAllowlistUserIds) as unknown[]).map((v) => String(v))
       : [],
+  };
+}
+
+function claimRowIdentity(row: unknown): {
+  deliveryId: string | null;
+  targetId: string | null;
+  attemptCount: number | null;
+} {
+  const obj = Array.isArray(row) && row.length === 1 ? row[0] : row;
+  if (typeof obj !== "object" || obj === null) {
+    return { deliveryId: null, targetId: null, attemptCount: null };
+  }
+  const r = obj as Record<string, unknown>;
+  const rawAttempts = r.attempt_count ?? r.attemptCount;
+  const attempts = typeof rawAttempts === "number" ? rawAttempts : typeof rawAttempts === "string" ? Number(rawAttempts) : NaN;
+  return {
+    deliveryId: str(r.delivery_id ?? r.deliveryId) || null,
+    targetId: str(r.target_id ?? r.targetId) || null,
+    attemptCount: Number.isFinite(attempts) ? attempts : null,
   };
 }
 

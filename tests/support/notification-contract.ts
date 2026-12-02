@@ -166,12 +166,10 @@ export function expectRlsWriteDenied(result: WriteResult, why: string): void {
     code !== "42703" && code !== "PGRST204" && !/undefined column|could not find the/i.test(message),
     `${why}: schema mismatch (${code || "ok"} ${message})`.trim(),
   ).toBe(true);
-  const rows = Array.isArray(result.data) ? result.data.length : result.data == null ? 0 : 1;
   const denied =
-    code === "42501" ||
-    /permission denied|row-level security/i.test(message) ||
-    (result.error === null && rows === 0);
-  expect(denied, `${why}: expected 42501 or zero rows, got ${code || "success"}`).toBe(true);
+    result.error !== null &&
+    (code === "42501" || /permission denied|row-level security/i.test(message));
+  expect(denied, `${why}: expected 42501 / RLS error, got ${code || "success"}`).toBe(true);
 }
 
 /** In-memory product email/push capture. Distinct from Auth `outbox()`. */
