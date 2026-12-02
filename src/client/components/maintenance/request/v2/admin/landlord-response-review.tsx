@@ -25,11 +25,19 @@ const RESPONSE_TITLE: Partial<Record<WorkflowAdminApproval["status"], string>> =
   rejected: "The landlord rejected the price",
   info_requested: "The landlord asked a question",
   reconsideration_requested: "The landlord asked for a different price",
+  expired: "The landlord approval request expired",
 };
+
+function isExpiredPending(approval: WorkflowAdminApproval): boolean {
+  return approval.status === "pending" && approval.expires_at != null && Date.parse(approval.expires_at) <= Date.now();
+}
 
 export function LandlordResponseReview({ ctx }: { ctx: AdminPanelContext }) {
   const { view } = ctx;
-  const approval = latestApproval(view, ["rejected", "info_requested", "reconsideration_requested"] as const);
+  const approval =
+    latestApproval(view, ["rejected", "info_requested", "reconsideration_requested", "expired"] as const) ??
+    view.approvals.find(isExpiredPending) ??
+    null;
   const version = versionById(view, approval?.price_version_id) ?? versionById(view, view.current_version_id);
   const offer = latestOffer(view, ["accepted"]) ?? latestOffer(view);
   const [mode, setMode] = useState<"none" | "absorb" | "counter">("none");
@@ -47,8 +55,10 @@ export function LandlordResponseReview({ ctx }: { ctx: AdminPanelContext }) {
   const absorbDraft: PricingDraft = { ...draftFromVersion(version), override: target != null ? centsToInput(target) : "" };
   const scopes = { scopeWorker: version?.scope_text_worker ?? "", scopeLandlord: version?.scope_text_landlord ?? "" };
 
+  const title = RESPONSE_TITLE[isExpiredPending(approval) ? "expired" : approval.status] ?? "Landlord response";
+
   return (
-    <PanelSection title={RESPONSE_TITLE[approval.status] ?? "Landlord response"} description={`Asked to approve ${money(approval.landlord_price_cents)}.`}>
+    <PanelSection title={title} description={`Asked to approve ${money(approval.landlord_price_cents)}.`}>
       <div className="grid grid-cols-2 gap-3">
         {target != null ? <ReadOnly label="Target price" value={money(target)} /> : null}
         <ReadOnly

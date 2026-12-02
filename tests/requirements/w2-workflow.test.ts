@@ -566,6 +566,194 @@ describe("[W2] change orders", () => {
     expect((await stage(id)).work_stage).toBe("in_progress");
   });
 
+  test("[W2] admin-proposed change order holds the job and blocks complete, resume, and schedule", async () => {
+    const id = await newRequest("Admin CO hold");
+    await toInProgress(id);
+    const co = (await ok("admin", "mr_propose_change_order", id, {
+      p_request_id: id, p_scope_change: "Add shutoff valve", p_worker_delta_cents: 0,
+      p_materials_delta_cents: 500, p_reason: "Office added scope",
+    })).result.change_order_id;
+
+    expect(await stage(id)).toMatchObject({ work_stage: "on_hold", status: "On Hold" });
+    expect((await view("admin", id)).hold_kind).toBe("change_order");
+    await expectViews(id, { admin: ["review_change_order", null], worker: [null, "office"], tenant: [null, "office"] });
+    const queue = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as Array<any>;
+    expect(queue.find((q) => q.request_id === id)).toMatchObject({ my_action: "review_change_order" });
+
+    expect((await refused("admin", "mr_resume", id, { p_request_id: id })).hint).toBe("INVALID_TRANSITION");
+    expect((await refused("worker", "mr_resume", id, { p_request_id: id })).hint).toBe("INVALID_TRANSITION");
+    const win = new Date(Date.now() + 86400_000).toISOString();
+    expect((await refused("admin", "mr_schedule_visit", id, {
+      p_request_id: id, p_window_start: win, p_window_end: null,
+    })).hint).toBe("INVALID_TRANSITION");
+    expect((await refused("worker", "mr_mark_work_complete", id, {
+      p_request_id: id, p_notes: "Finished.", p_final_lines: null,
+    })).hint).toBe("INVALID_TRANSITION");
+
+    // Admin accepts with unchanged worker comp and non-material increase -> applies and resumes.
+    const env = await ok("admin", "mr_decide_change_order", id, {
+      p_change_order_id: co, p_action: "accept",
+      p_lines: [...LABOR(20000), { kind: "materials", description: "Valve", amount_cents: 500 }],
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(env.result).toMatchObject({ change_order_id: co, material: false });
+    expect(await stage(id)).toMatchObject({ work_stage: "in_progress" });
+    expect((await view("admin", id)).hold_kind).toBeNull();
+  });
+
+  test("[W2] admin-proposed change order with changed worker pay waits for worker accept or decline", async () => {
+    // 1. Non-material: stays proposed and on hold until worker accepts.
+    const nonMat = await newRequest("Admin CO worker pay non-material");
+    await toInProgress(nonMat);
+    const prevApproved = (await view("admin", nonMat)).approved_version_id;
+    const co1 = (await ok("admin", "mr_propose_change_order", nonMat, {
+      p_request_id: nonMat, p_scope_change: "Extra trim", p_worker_delta_cents: 500,
+      p_materials_delta_cents: 0, p_reason: "Adjusted pay",
+    })).result.change_order_id;
+
+    const dec1 = await ok("admin", "mr_decide_change_order", nonMat, {
+      p_change_order_id: co1, p_action: "accept", p_lines: LABOR(20500),
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    expect(dec1.result).toMatchObject({ change_order_id: co1, material: false });
+    expect(await stage(nonMat)).toMatchObject({ work_stage: "on_hold" });
+    let admin1 = await view("admin", nonMat);
+    expect(admin1.hold_kind).toBe("change_order");
+    expect(admin1.approved_version_id).toBe(prevApproved);
+    expect(admin1.change_orders[0]).toMatchObject({ id: co1, status: "admin_accepted" });
+    expect(admin1.versions[0]).toMatchObject({ id: dec1.result.version_id, status: "proposed" });
+    const v1 = await expectViews(nonMat, { worker: ["respond_offer", null], admin: [null, "worker"], tenant: [null, "office"] });
+    expect(v1.worker.my_offer).toMatchObject({ status: "open", worker_amount_cents: 20500 });
+    expect((await refused("admin", "mr_resume", nonMat, { p_request_id: nonMat })).hint).toBe("INVALID_TRANSITION");
+
+    await ok("worker", "mr_worker_respond", nonMat, {
+      p_offer_id: v1.worker.my_offer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null,
+    });
+    expect(await stage(nonMat)).toMatchObject({ work_stage: "in_progress" });
+    admin1 = await view("admin", nonMat);
+    expect(admin1.hold_kind).toBeNull();
+    expect(admin1.approved_version_id).toBe(dec1.result.version_id);
+    expect(admin1.change_orders[0]).toMatchObject({ id: co1, status: "applied" });
+
+    // 2. Material: landlord is asked only AFTER worker accepts the change-order offer.
+    const mat = await newRequest("Admin CO worker pay material");
+    await toInProgress(mat);
+    const co2 = (await ok("admin", "mr_propose_change_order", mat, {
+      p_request_id: mat, p_scope_change: "Replace main riser", p_worker_delta_cents: 15000,
+      p_materials_delta_cents: 0, p_reason: "Bigger job",
+    })).result.change_order_id;
+    await ok("admin", "mr_decide_change_order", mat, {
+      p_change_order_id: co2, p_action: "accept", p_lines: LABOR(35000),
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    const v2 = await expectViews(mat, { worker: ["respond_offer", null], admin: [null, "worker"], landlord: [null, "worker"] });
+    const [pendingApprovals] = await sql<{ n: number }>(
+      `select count(*)::int as n from public."LandlordApprovals" where request_id = $1 and status = 'pending'`, [mat]);
+    expect(pendingApprovals.n).toBe(0);
+
+    await ok("worker", "mr_worker_respond", mat, {
+      p_offer_id: v2.worker.my_offer.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null,
+    });
+    const v2After = await expectViews(mat, { landlord: ["approve_price", null], admin: [null, "landlord"], worker: [null, "office"] });
+    expect(v2After.landlord.my_approval).toMatchObject({ kind: "change_order", landlord_price_cents: 42000, previous_approved_cents: 24000 });
+    await ok("landlord", "mr_landlord_decide", mat, {
+      p_approval_id: v2After.landlord.my_approval.approval_id, p_decision: "approve", p_note: null, p_target_cents: null,
+    });
+    expect(await stage(mat)).toMatchObject({ work_stage: "in_progress" });
+    expect((await view("landlord", mat)).approved_price_cents).toBe(42000);
+
+    // 3. Decline: withdraws the change order, keeps previous approved price, office can resume.
+    const dec = await newRequest("Admin CO worker pay declined");
+    await toInProgress(dec);
+    const prevDecApproved = (await view("admin", dec)).approved_version_id;
+    const co3 = (await ok("admin", "mr_propose_change_order", dec, {
+      p_request_id: dec, p_scope_change: "Reduced scope", p_worker_delta_cents: -5000,
+      p_materials_delta_cents: 0, p_reason: "Less work",
+    })).result.change_order_id;
+    const d3 = await ok("admin", "mr_decide_change_order", dec, {
+      p_change_order_id: co3, p_action: "accept", p_lines: LABOR(15000),
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    const v3 = await expectViews(dec, { worker: ["respond_offer", null], admin: [null, "worker"] });
+    await ok("worker", "mr_worker_respond", dec, {
+      p_offer_id: v3.worker.my_offer.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "Pay too low",
+    });
+    const admin3 = await view("admin", dec);
+    expect(admin3.approved_version_id).toBe(prevDecApproved);
+    expect(admin3.change_orders[0]).toMatchObject({ id: co3, status: "withdrawn" });
+    expect(admin3.versions.find((x: any) => x.id === d3.result.version_id)).toMatchObject({ status: "rejected" });
+    await expectViews(dec, { admin: ["resolve_hold", null], worker: [null, "office"] });
+    await ok("admin", "mr_resume", dec, { p_request_id: dec });
+    expect(await stage(dec)).toMatchObject({ work_stage: "in_progress" });
+    expect((await view("landlord", dec)).approved_price_cents).toBe(24000);
+  });
+
+  test("[W2] expired offers and landlord approvals surface in needs_office and stop prompting worker or landlord", async () => {
+    const expireOffer = (offerId: number) =>
+      sql(
+        `with r as (select set_config('session_replication_role', 'replica', true))
+         update public."MaintenanceJobOffers" set expires_at = now() - interval '1 minute'
+         where id = $1 and (select count(*) from r) = 1`,
+        [offerId],
+      );
+
+    // 1. Expired open offer in reviewing
+    const expOfferReq = await newRequest("Expired offer");
+    const o = await offer(expOfferReq, world.staff.worker.id);
+    await expireOffer(o.offer_id);
+    await expectViews(expOfferReq, { admin: ["price_and_offer", null], worker: [null, "office"] });
+    const officeQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as Array<any>;
+    const workerQ1 = (await rpc("admin", "admin_workflow_queue", { p_filter: "waiting_worker" })).data as Array<any>;
+    expect(officeQ1.find((q) => q.request_id === expOfferReq)).toMatchObject({ my_action: "price_and_offer" });
+    expect(workerQ1.some((q) => q.request_id === expOfferReq)).toBe(false);
+    const myOffers = (await rpc("worker", "list_my_offers")).data as Array<any>;
+    expect(myOffers.find((x) => x.offer_id === o.offer_id)).toMatchObject({ status: "expired" });
+    expect((await refused("worker", "mr_worker_respond", expOfferReq, {
+      p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null,
+    })).hint).toBe("OFFER_CLOSED");
+
+    // 2. Expired pending landlord approval in reviewing
+    const expApprReq = await newRequest("Expired approval");
+    const o2 = await offer(expApprReq, world.staff.worker.id);
+    await ok("worker", "mr_worker_respond", expApprReq, {
+      p_offer_id: o2.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null,
+    });
+    const aId = await approvalId(expApprReq);
+    await sql(`update public."LandlordApprovals" set expires_at = now() - interval '1 minute' where id = $1`, [aId]);
+    await expectViews(expApprReq, { admin: ["review_landlord_response", null], landlord: [null, "office"] });
+    const officeQ2 = (await rpc("admin", "admin_workflow_queue", { p_filter: "needs_office" })).data as Array<any>;
+    const landlordQ2 = (await rpc("admin", "admin_workflow_queue", { p_filter: "waiting_landlord" })).data as Array<any>;
+    expect(officeQ2.find((q) => q.request_id === expApprReq)).toMatchObject({ my_action: "review_landlord_response" });
+    expect(landlordQ2.some((q) => q.request_id === expApprReq)).toBe(false);
+    const pendingList = (await rpc("landlord", "list_my_pending_approvals")).data as Array<any>;
+    expect(pendingList.some((x) => x.approval_id === aId)).toBe(false);
+    expect((await refused("landlord", "mr_landlord_decide", expApprReq, {
+      p_approval_id: aId, p_decision: "approve", p_note: null, p_target_cents: null,
+    })).hint).toBe("SUPERSEDED");
+
+    // 3. Expired change-order offer -> admin can resolve hold and resume cleanly
+    const expCoReq = await newRequest("Expired CO offer");
+    await toInProgress(expCoReq);
+    const co = (await ok("admin", "mr_propose_change_order", expCoReq, {
+      p_request_id: expCoReq, p_scope_change: "Extra work", p_worker_delta_cents: 500,
+      p_materials_delta_cents: 0, p_reason: null,
+    })).result.change_order_id;
+    await ok("admin", "mr_decide_change_order", expCoReq, {
+      p_change_order_id: co, p_action: "accept", p_lines: LABOR(20500),
+      p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
+    });
+    const coOfferId = (await view("worker", expCoReq)).my_offer.offer_id;
+    await expireOffer(coOfferId);
+    await expectViews(expCoReq, { admin: ["resolve_hold", null], worker: [null, "office"] });
+    expect((await refused("worker", "mr_resume", expCoReq, { p_request_id: expCoReq })).hint).toBe("INVALID_TRANSITION");
+    await ok("admin", "mr_resume", expCoReq, { p_request_id: expCoReq });
+    expect(await stage(expCoReq)).toMatchObject({ work_stage: "in_progress" });
+    const [coRow] = await sql<{ status: string }>(`select status from public."MaintenanceChangeOrders" where id = $1`, [co]);
+    const [offerRow] = await sql<{ status: string }>(`select status from public."MaintenanceJobOffers" where id = $1`, [coOfferId]);
+    expect(coRow.status).toBe("withdrawn");
+    expect(offerRow.status).toBe("expired");
+  });
+
   test("[W2] hold and resume with a templated reason; the note stays admin-only", async () => {
     const id = await newRequest("Hold parts");
     await toInProgress(id);
@@ -687,7 +875,7 @@ describe("[W2] lifecycle: reassign, cancel, reopen, final cost", () => {
     await complete(old);
     await ok("admin", "mr_verify_and_close", old, { p_request_id: old, p_note: null });
     await sql(
-      `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+      `with f as (select private.set_mr_v2_flow('v2_close') as flow)
        update public."MaintenanceRequests" set admin_closed_at = now() - interval '31 days'
         where id = $1 and (select count(*) from f) = 1`, [old]);
     const late = await clients.tenant.rpc("reopen_maintenance_request_not_fixed", { p_request_id: old, p_note: "Again" });
