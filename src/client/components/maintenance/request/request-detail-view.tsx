@@ -204,10 +204,10 @@ export function RequestDetailView({
 }: RequestDetailViewProps) {
   const roleVisibility = sectionsForRequest(role, { v2: workflowV2 });
   const isWorker = role === "maintenance";
-  // A worker who does not hold this job cannot message on it or add photos.
+  // A worker who does not hold this job cannot message, add photos, or change its status.
   const outsider = isWorker && !workerHoldsJob(order, viewerStaffId);
   const visibility: RequestSectionVisibility = outsider
-    ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false }
+    ? { ...roleVisibility, composer: false, addPhotos: false, internalNotes: false, workerStatusActions: false }
     : roleVisibility;
   const back = { ...backLinkFor(role), ...(backLabel ? { label: backLabel } : {}) };
   const staffMap = useMemo(() => staffById(staff), [staff]);

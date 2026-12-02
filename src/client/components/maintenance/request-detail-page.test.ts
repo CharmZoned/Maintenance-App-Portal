@@ -237,6 +237,21 @@ describe("one request page for every role", () => {
     expect(html).toContain("This job isn’t assigned to you yet.");
   });
 
+  it("outsider worker on a job assigned to someone else: no Start/Complete/Hold/Release buttons", () => {
+    const html = render({
+      role: "maintenance",
+      order: order({ status: "in_progress", assigned_staff_id: 4 }),
+      viewerStaffId: 99,
+      onChangeStatus: () => undefined,
+      onReleaseJob: () => undefined,
+    });
+    expect(html).not.toContain("Mark complete");
+    expect(html).not.toContain("Start work");
+    expect(html).not.toContain("Put on hold");
+    expect(html).not.toContain("Release job");
+    expect(html).toContain("This job isn’t assigned to you.");
+  });
+
   it("worker holding the job, self-claim on: Release job", () => {
     const html = render({ role: "maintenance", order: order({ status: "scheduled" }), viewerStaffId: 4, onReleaseJob: () => undefined });
     expect(html).toContain("Release job");
@@ -383,7 +398,8 @@ describe("request page: completion, offers and links", () => {
     expect(workerHoldsJob({ assigned_staff_id: null }, 4)).toBe(false);
     expect(workerHoldsJob({ assigned_staff_id: 5 }, 4)).toBe(false);
     expect(workerHoldsJob({ assigned_staff_id: 4 }, 4)).toBe(true);
-    expect(workerHoldsJob({ assigned_staff_id: 4 }, null)).toBe(true);
+    expect(workerHoldsJob({ assigned_staff_id: 4 }, null)).toBe(false);
+    expect(workerHoldsJob({ assigned_staff_id: 4 }, undefined)).toBe(false);
   });
 
   it("tenant fix state and summary", () => {

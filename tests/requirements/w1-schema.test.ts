@@ -12,7 +12,8 @@
  *   20261202100700_w1_staff_notes_admin_write    staff notes written by the office only
  *
  * The Wave 2 RPCs do not exist yet, so v2 rows are moved with superuser SQL
- * under lg.mr_flow 'v2_test' (what a v2 RPC sets), and fixtures are written
+ * under an allowlisted lg.mr_flow via private.set_mr_v2_flow() (what a v2 RPC
+ * sets), and fixtures are written
  * with superuser SQL.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -87,10 +88,10 @@ async function newV2Request(title: string): Promise<number> {
   }
 }
 
-/** UPDATE a request as a v2 workflow RPC would: lg.mr_flow = 'v2_test' for this statement's transaction. */
-function v2Update(id: number, set: string, params: unknown[] = []) {
+/** UPDATE a request as a v2 workflow RPC would: allowlisted lg.mr_flow for this statement's transaction. */
+function v2Update(id: number, set: string, params: unknown[] = [], flow = "v2_reassign") {
   return sqlTry<Record<string, unknown>>(
-    `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+    `with f as (select private.set_mr_v2_flow('${flow}') as flow)
      update public."MaintenanceRequests" set ${set}
       where id = $1 and (select count(*) from f) = 1
      returning *`,
@@ -468,14 +469,14 @@ describe("[W1] legacy status follows the v2 stage", () => {
   test("[W1] CHECKs: v2 rows need a stage; v1 rows carry no v2 fields; v2 rows never use the legacy pool", async () => {
     const v1 = await newRequest("v1 checks");
     const stage = await sqlTry(
-      `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+      `with f as (select private.set_mr_v2_flow('v2_adopt') as flow)
        update public."MaintenanceRequests" set work_stage = 'submitted' where id = $1 and (select count(*) from f) = 1`,
       [v1],
     );
     expect(stage.error?.code).toBe("23514");
     const v2 = await newV2Request("v2 checks");
     expect((await v2Update(v2, `work_stage = null`)).error?.code).toBe("23514");
-    const pooled = await v2Update(v2, `offered_at = now(), scheduled_for = now() + interval '1 day'`);
+    const pooled = await v2Update(v2, `offered_at = now(), scheduled_for = now() + interval '1 day'`, [], "v2_adopt");
     expect(pooled.error?.code).toBe("23514");
     expect(pooled.error?.message).toMatch(/mr_v2_no_pool/);
   });
@@ -1219,7 +1220,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     // Plain superuser SQL under a v2 flow: refused at commit by the backstop.
     await expect(
       sql(
-        `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+        `with f as (select private.set_mr_v2_flow('v2_reassign') as flow)
          update public."MaintenanceRequests"
             set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = $2, scheduled_for = now() + interval '1 day'
           where id = $1 and (select count(*) from f) = 1`,
@@ -1231,7 +1232,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
       sql(`do $$
         declare h text;
         begin
-          perform set_config('lg.mr_flow', 'v2_test', true);
+          perform private.set_mr_v2_flow('v2_reassign');
           set constraints all immediate;
           update public."MaintenanceRequests"
              set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = ${staff},
@@ -1368,14 +1369,14 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     ]);
     expect(await mr(id)).toMatchObject({ priority: "Urgent", vendor_id: world.vendor.id });
     // A v2 flow may still re-place a job (Wave 2 RPCs re-price and re-approve it).
-    expect((await v2Update(id, `category = 'Electrical'`)).error).toBeNull();
+    expect((await v2Update(id, `category = 'Electrical'`, [], "v2_offer")).error).toBeNull();
   });
 
   test("[W1] minor 1: a v2 request is never demoted; only the adoption flow promotes v1 to v2", async () => {
     const v2 = await newV2Request("No demotion");
-    for (const flow of ["v2_test", "v2_adopt"]) {
+    for (const flow of ["v2_offer", "v2_adopt"]) {
       const res = await sqlTry(
-        `with f as (select set_config('lg.mr_flow', $2, true) as flow)
+        `with f as (select private.set_mr_v2_flow($2) as flow)
          update public."MaintenanceRequests" set workflow_version = 1, work_stage = null
           where id = $1 and (select count(*) from f) = 1`,
         [v2, flow],
@@ -1386,7 +1387,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     const v1 = await newRequest("Adopt me properly");
     expect((await v2Update(v1, `workflow_version = 2, work_stage = 'submitted'`)).error?.code).toBe("42501");
     const adopted = await sqlTry(
-      `with f as (select set_config('lg.mr_flow', 'v2_adopt', true) as flow)
+      `with f as (select private.set_mr_v2_flow('v2_adopt') as flow)
        update public."MaintenanceRequests" set workflow_version = 2, work_stage = 'submitted'
         where id = $1 and (select count(*) from f) = 1`,
       [v1],
@@ -1457,5 +1458,136 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     expect((await sqlTry(`delete from public."Landlords" where id = $1`, [landlord.id])).error?.code).toBe("23503");
     expect((await sqlTry(`delete from public."MaintenanceRequestPhotos" where id = $1`, [photo.id])).error?.code).toBe("23503");
     expect(await count("MaintenanceJobOffers", "staff_id = $1", [staff.id])).toBe(1);
+  });
+
+  test("[W1] review: lg.mr_flow only permits exact allowlisted v2 flow names", async () => {
+    const id = await newV2Request("Allowlist flow check");
+    // Arbitrary v2_* prefixes must not open the v2 lock gate.
+    for (const badFlow of ["v2_test", "v2_anything", "v2_"]) {
+      const direct = await sqlTry(
+        `with f as (select set_config('lg.mr_flow', $2, true) as flow)
+         update public."MaintenanceRequests" set work_stage = 'reviewing'
+          where id = $1 and (select count(*) from f) = 1`,
+        [id, badFlow],
+      );
+      expect(direct.error?.code, badFlow).toBe("42501");
+
+      const setter = await sqlTry(`select private.set_mr_v2_flow($1)`, [badFlow]);
+      expect(setter.error?.code, badFlow).toBe("22023");
+    }
+    const [priv] = await sql<{ auth: boolean; anon: boolean }>(
+      `select
+         has_function_privilege('authenticated', 'private.set_mr_v2_flow(text)', 'EXECUTE') as auth,
+         has_function_privilege('anon', 'private.set_mr_v2_flow(text)', 'EXECUTE') as anon`,
+    );
+    expect(priv).toEqual({ auth: false, anon: false });
+  });
+
+  test("[W1] review: mr_* CHECK constraints on MaintenanceRequests are all validated", async () => {
+    const rows = await sql<{ conname: string; convalidated: boolean }>(
+      `select conname, convalidated
+         from pg_constraint
+        where conrelid = 'public."MaintenanceRequests"'::regclass
+          and contype = 'c'
+          and conname like 'mr_%'
+        order by conname`,
+    );
+    expect(rows.length).toBe(10);
+    expect(rows.filter((r) => !r.convalidated)).toEqual([]);
+  });
+
+  test("[W1] review: dirty-set deduplication cleans up after commit and still catches post-IMMEDIATE edits", async () => {
+    const id = await newV2Request("Multi-line totals dedup");
+    const v = await makeVersion(id, {
+      status: "draft",
+      lines: [
+        { kind: "labor", amount_cents: 10000 },
+        { kind: "trip", amount_cents: 2500 },
+        { kind: "materials", amount_cents: 4000 },
+        { kind: "pass_through", amount_cents: 1500 },
+      ],
+    });
+    expect(v).toBeGreaterThan(0);
+    // Transaction committed: dirty scratch table must be empty.
+    const dirty = await sql<{ n: number }>(`select count(*)::int as n from private.w1_dirty_price_versions`);
+    expect(dirty[0].n).toBe(0);
+
+    // Even after SET CONSTRAINTS ALL IMMEDIATE in the same transaction, adding
+    // an extra line that breaks the stored totals must still be caught (the
+    // immediate mark trigger re-marks the version after the first check clears it).
+    const id2 = await newV2Request("Multi-line totals immediate re-mark");
+    await expect(
+      sql(`do $$
+        declare v_id bigint;
+        begin
+          v_id := private.create_price_version(
+            ${id2}, 'initial', 'draft',
+            '[{"kind":"labor","amount_cents":5000},{"kind":"trip","amount_cents":1000}]'::jsonb,
+            1500, NULL, NULL, 'override'
+          );
+          set constraints all immediate;
+          insert into public."MaintenancePriceLines" (version_id, line_no, kind, amount_cents, markup_applies)
+          values (v_id, 99, 'labor', 100, true);
+        end $$`),
+    ).rejects.toThrow(/does not match its lines/);
+  });
+
+  test("[W1] review: w1_backfill_legacy_prices supports bounded batches and skips already-backfilled rows", async () => {
+    const ids = [await newRequest("Batch 1"), await newRequest("Batch 2"), await newRequest("Batch 3")];
+    for (const id of ids) {
+      await sql(`insert into public."MaintenanceRequestWorkerPrices" (maintenance_request_id, amount) values ($1, 75)`, [id]);
+    }
+    const [b1] = await sql<{ n: number }>(`select private.w1_backfill_legacy_prices(2) as n`);
+    expect(b1.n).toBe(2);
+    const [b2] = await sql<{ n: number }>(`select private.w1_backfill_legacy_prices(2) as n`);
+    expect(b2.n).toBe(1);
+    const [b3] = await sql<{ n: number }>(`select private.w1_backfill_legacy_prices(2) as n`);
+    expect(b3.n).toBe(0);
+    expect((await sqlTry(`select private.w1_backfill_legacy_prices(0)`)).error?.code).toBe("22023");
+  });
+
+  test("[W1] review: pg_tables sweep — every public table has RLS enabled and every Wave 1+ table is in NEW_TABLES", async () => {
+    const PRE_W1_PUBLIC_TABLES = new Set([
+      "Applications",
+      "Categories",
+      "Landlords",
+      "LeaseTenants",
+      "Leases",
+      "MaintenanceRequestComments",
+      "MaintenanceRequestLandlordPrices",
+      "MaintenanceRequestPhotos",
+      "MaintenanceRequestStaffNotes",
+      "MaintenanceRequestStatusHistory",
+      "MaintenanceRequestWorkerPrices",
+      "MaintenanceRequests",
+      "MaintenanceThreadReads",
+      "NotificationReads",
+      "OfficeMessages",
+      "OfficeThreadReads",
+      "PaymentIntents",
+      "PaymentProcessorEvents",
+      "PaymentReceipts",
+      "Payments",
+      "Properties",
+      "PropertyDocuments",
+      "PropertyZelleInstructions",
+      "RentCharges",
+      "Settings",
+      "Staff",
+      "Tenants",
+      "UnitListingPhotos",
+      "Units",
+      "Vendors",
+      "inquiries",
+      "inquiry_email_budget",
+      "inquiry_email_outbox",
+      "user_roles",
+    ]);
+    const tables = await sql<{ tablename: string; rowsecurity: boolean }>(
+      `select tablename, rowsecurity from pg_tables where schemaname = 'public' order by tablename`,
+    );
+    expect(tables.filter((t) => !t.rowsecurity).map((t) => t.tablename)).toEqual([]);
+    const postW1 = tables.map((t) => t.tablename).filter((name) => !PRE_W1_PUBLIC_TABLES.has(name));
+    expect(postW1.sort()).toEqual([...NEW_TABLES].sort());
   });
 });

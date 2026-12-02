@@ -16,12 +16,17 @@ export type BilledSpend = {
   year: number;
 };
 
+export type BilledSpendSummary = BilledSpend & {
+  /** Number of closed, priced requests completed in `now`'s year (through today). */
+  pricedThisYear: number;
+};
+
 export const BILLED_LABEL = "Billed";
 
-type BilledOrder = Pick<WorkOrder, "status" | "landlord_price" | "completed_at" | "created_at">;
+type BilledOrder = Pick<WorkOrder, "status" | "landlord_price" | "completed_at">;
 
 /** What a billed-spend read returns: just enough to sum and to scope by property. */
-export type BilledRow = BilledOrder & Pick<WorkOrder, "id" | "property_id">;
+export type BilledRow = BilledOrder & Pick<WorkOrder, "id" | "property_id" | "created_at">;
 
 /** The billed amount in integer cents, or null when the order is not a bill. */
 function billedCents(order: BilledOrder): number | null {
@@ -35,19 +40,40 @@ export function billedAmount(order: BilledOrder): number | null {
   return cents == null ? null : centsToDollars(cents);
 }
 
-/** Sums in integer cents (D8), so 0.1 + 0.2 is 0.3 and many small bills never drift. */
-export function billedSpend(orders: readonly BilledOrder[], now: Date): BilledSpend {
+/**
+ * Sums closed, priced requests in integer cents (D8) using only a real
+ * `completed_at` date on or before `now`'s local calendar day.
+ */
+export function billedSpendSummary(orders: readonly BilledOrder[], now: Date): BilledSpendSummary {
+  const today = localDayKey(now);
+  const yearNum = now.getFullYear();
+  const monthNum = now.getMonth();
   let month = 0;
   let year = 0;
+  let pricedThisYear = 0;
   for (const order of orders) {
     const cents = billedCents(order);
     if (cents == null) continue;
-    const when = parseWhen(order.completed_at || order.created_at);
-    if (!when || when.getFullYear() !== now.getFullYear()) continue;
+    const when = parseWhen(order.completed_at);
+    if (!when || localDayKey(when) > today || when.getFullYear() !== yearNum) continue;
+    pricedThisYear += 1;
     year = sumCents([year, cents]);
-    if (when.getMonth() === now.getMonth()) month = sumCents([month, cents]);
+    if (when.getMonth() === monthNum) month = sumCents([month, cents]);
   }
-  return { month: centsToDollars(month), year: centsToDollars(year) };
+  return { month: centsToDollars(month), year: centsToDollars(year), pricedThisYear };
+}
+
+/** Sums in integer cents (D8), so 0.1 + 0.2 is 0.3 and many small bills never drift. */
+export function billedSpend(orders: readonly BilledOrder[], now: Date): BilledSpend {
+  const { month, year } = billedSpendSummary(orders, now);
+  return { month, year };
+}
+
+function localDayKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function parseWhen(iso: string | null | undefined): Date | null {

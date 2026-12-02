@@ -55,8 +55,8 @@ export function PhoneActionBar({
           </Button>
         </RequestStatusMenu>
       );
-  } else if (visibility.workerStatusActions && role === "maintenance") {
-    const primary = workerPrimaryAction(status);
+  } else if (role === "maintenance") {
+    const primary = visibility.workerStatusActions ? workerPrimaryAction(status) : null;
     if (status === "New" && onAcceptJob) {
       control = (
         <Button size="touch" className="w-full" disabled={busy} onClick={onAcceptJob}>

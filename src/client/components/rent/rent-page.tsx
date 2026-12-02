@@ -3,12 +3,12 @@ import { ChevronLeft, ChevronRight, Receipt, Sparkles } from "lucide-react";
 import { useApp } from "@/context";
 import { queryId, queryPeriod, type DeepLinkProps } from "@/lib/deep-link";
 import { feedbackForGenerateCharges } from "@/lib/generate-charges-feedback";
-import { centsToDollars, sumCents, toCents } from "@/lib/money";
+import { centsToDollars, formatCents, sumCents, toCents } from "@/lib/money";
 import { addMonths, cn, currentPeriod, formatDate, formatMoney, formatPeriod } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PaymentDialog } from "./payment-dialog";
+import { PaymentDialog, remainingCents } from "./payment-dialog";
 import { AwaitingVerificationSection, verifiedNotice, type VerificationFocus } from "./zelle-verification";
 import type { ChargeStatus, RentCharge } from "@/types";
 import type { ReportedZellePayment } from "@/lib/zelle-payments";
@@ -247,7 +247,7 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
               </TableHeader>
               <TableBody>
                 {charges.map((c) => {
-                  const balance = Math.max(0, (c.amount ?? 0) - (c.amount_paid ?? 0));
+                  const balanceCents = remainingCents(c);
                   return (
                     <TableRow key={c.id}>
                       <TableCell>
@@ -267,8 +267,8 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                       <TableCell className="text-sm text-muted-foreground">{formatDate(c.due_date)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(c.amount, app.settings.currency)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(c.amount_paid, app.settings.currency)}</TableCell>
-                      <TableCell className={cn("text-right tabular-nums font-medium", balance > 0 && "text-warning", c.status === "overdue" && "text-destructive")}>
-                        {formatMoney(balance, app.settings.currency)}
+                      <TableCell className={cn("text-right tabular-nums font-medium", balanceCents > 0 && "text-warning", c.status === "overdue" && "text-destructive")}>
+                        {formatCents(balanceCents, app.settings.currency)}
                       </TableCell>
                       <TableCell>
                         <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize", STATUS_TONE[c.status])}>
@@ -344,19 +344,20 @@ export function rentLedgerTotals(
   const cents = (n: number | null | undefined) => toCents(n) ?? 0;
   const charged = sumCents(charges.map((c) => cents(c.amount)));
   const collected = sumCents(charges.map((c) => cents(c.amount_paid)));
+  const outstanding = sumCents(charges.map(remainingCents));
   const overdue = sumCents(
     charges
       .filter(
         (c) =>
-          c.status === "overdue" ||
-          (c.status !== "paid" && c.status !== "waived" && c.due_date < today && c.amount_paid < c.amount),
+          remainingCents(c) > 0 &&
+          (c.status === "overdue" || (c.status !== "paid" && c.status !== "waived" && c.due_date < today)),
       )
-      .map((c) => cents(c.amount) - cents(c.amount_paid)),
+      .map(remainingCents),
   );
   return {
     charged: centsToDollars(charged),
     collected: centsToDollars(collected),
-    outstanding: centsToDollars(Math.max(0, charged - collected)),
+    outstanding: centsToDollars(outstanding),
     overdue: centsToDollars(overdue),
   };
 }

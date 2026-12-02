@@ -43,7 +43,21 @@ describe("rentLedgerTotals", () => {
     });
   });
 
-  it("never reports a negative outstanding", () => {
+  it("never reports a negative outstanding or lets an overpayment reduce other balances", () => {
     expect(rentLedgerTotals([row({ amount: 100, amount_paid: 150, status: "paid" })], today).outstanding).toBe(0);
+    expect(
+      rentLedgerTotals(
+        [
+          row({ amount: 100, amount_paid: 150, status: "overdue", due_date: "2026-11-01" }),
+          row({ amount: 200, amount_paid: 0, status: "open", due_date: "2026-11-01" }),
+        ],
+        today,
+      ),
+    ).toEqual({
+      charged: 300,
+      collected: 150,
+      outstanding: 200,
+      overdue: 200,
+    });
   });
 });

@@ -17,6 +17,13 @@
 -- The message for the v2 lock now names trade, place and tenant, and the
 -- COMMENT says the above. Nothing else in the function changes (a line diff
 -- against the 20261202100500 body shows only these additions).
+--
+-- Note: Superseded by 20261203100000_w2_flow_plumbing.sql and
+-- 20261203110000_w2_v2_flow_allowlist_and_locks_helper.sql, which extracts the
+-- v2 lock check into private.check_mr_v2_locks() and adds an exact flow allowlist. When adding a column to public."MaintenanceRequests",
+-- check: (1) private.check_mr_v2_locks(), (2) private.protect_maintenance_request()
+-- non-admin guard, (3) UPDATE column grants, (4) private.mr_workflow_defaults(),
+-- and (5) private.legacy_status_for_stage() if stages change.
 
 CREATE OR REPLACE FUNCTION private.protect_maintenance_request()
 RETURNS trigger

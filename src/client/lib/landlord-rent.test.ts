@@ -518,4 +518,24 @@ describe("money totals add up in cents (D8)", () => {
     expect(history.kpis[1]?.value).toBe("$10,000,000.29");
     expect(history.kpis[2]?.value).toBe("$0.30");
   });
+
+  it("status chips and late detection compare balances in cents rather than floats", () => {
+    const model = buildLandlordRentRollModel({
+      now,
+      properties: [property()],
+      units: [unit()],
+      charges: [
+        // 1450.00 - 1449.999 rounds to 0 cents owed -> Paid, not Late.
+        charge({ id: 1, amount: 1450, amount_paid: 1449.999, status: "open", due_date: "2026-11-01", tenant_id: 1 }),
+        // Overpaid charge marked overdue -> Paid, not Late.
+        charge({ id: 2, amount: 1450, amount_paid: 1500, status: "overdue", due_date: "2026-11-01", tenant_id: 2 }),
+        // Sub-cent partial noise (< 0.5c) is Due, not Partial.
+        charge({ id: 3, amount: 1450, amount_paid: 0.001, status: "open", due_date: "2026-11-25", tenant_id: 3 }),
+      ],
+      paymentsByCharge: new Map(),
+      awaiting: [],
+      period: "2026-11",
+    });
+    expect(model.rows.map((r) => r.status.label)).toEqual(["Paid", "Paid", "Due"]);
+  });
 });

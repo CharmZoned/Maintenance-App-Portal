@@ -224,7 +224,7 @@ export function RequestDetailPage({
       posting={actions.posting}
       onBack={goBack}
       onAssign={visibility.changeStatus && app.canAcceptAndSchedule ? actions.openAssign : undefined}
-      onChangeStatus={visibility.changeStatus || visibility.workerStatusActions ? actions.changeStatus : undefined}
+      onChangeStatus={visibility.changeStatus || (visibility.workerStatusActions && holdsJob) ? actions.changeStatus : undefined}
       onEditVendor={visibility.costVendorEditable ? actions.openVendor : undefined}
       onEditCost={visibility.costVendorEditable && visibility.cost ? actions.openCost : undefined}
       onEdit={visibility.editAndDelete ? actions.openEdit : undefined}
