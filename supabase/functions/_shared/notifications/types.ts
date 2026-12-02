@@ -115,6 +115,8 @@ export type TransportResult = {
   /** Capture/allowlist adapters set this so ops can tell a send never left the worker. */
   captured: boolean;
   revokeSubscription?: boolean;
+  /** Provider error code (Resend `name`, e.g. `invalid_from_address`), when the response had one. */
+  providerErrorName?: string | null;
 };
 
 export type EmailMessage = {

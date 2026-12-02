@@ -273,7 +273,7 @@ async function processOneInner(
   }
 
   if (result.outcome === "retryable") {
-    const authFail = item.channel === "email" && isEmailProviderAuthFailure(result.statusCode);
+    const authFail = item.channel === "email" && isEmailProviderAuthFailure(result.statusCode, result.providerErrorName);
     const retryAfter = authFail
       ? Math.max(result.retryAfterSeconds ?? 0, EMAIL_AUTH_BACKOFF_SECONDS)
       : result.retryAfterSeconds;

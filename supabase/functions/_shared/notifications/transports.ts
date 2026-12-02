@@ -69,14 +69,16 @@ export function resendEmailTransport(opts: {
       const retryAfter = parseRetryAfter(response.headers.get("retry-after"));
       let providerId: string | null = null;
       let error: string | null = null;
+      let providerErrorName: string | null = null;
       try {
         const body = (await response.json()) as { id?: string; message?: string; name?: string };
         providerId = typeof body.id === "string" ? body.id : null;
+        providerErrorName = typeof body.name === "string" ? sanitizeError(body.name, 64) : null;
         error = sanitizeError(body.message || body.name || null);
       } catch {
         error = sanitizeError(await response.text().catch(() => response.statusText));
       }
-      const classified = classifyHttpStatus(response.status, "email");
+      const classified = classifyHttpStatus(response.status, "email", providerErrorName);
       return {
         ...classified,
         providerId,
@@ -84,6 +86,7 @@ export function resendEmailTransport(opts: {
         retryAfterSeconds: retryAfter,
         error,
         captured: false,
+        providerErrorName,
       };
     },
   };

@@ -592,6 +592,66 @@ describe("[C] notification processing, retries, and dedupe", () => {
     expect([...queue.rows.values()][0]?.nextAttemptAt).toBe(c.t + EMAIL_AUTH_BACKOFF_SECONDS * 1000);
   });
 
+  it("treats Resend config 422s like auth failures but keeps a per-message 422 permanent", async () => {
+    expect(classifyHttpStatus(422, "email", "invalid_from_address")).toEqual({ outcome: "retryable", revokeSubscription: false });
+    expect(classifyHttpStatus(422, "email", "invalid_access")).toEqual({ outcome: "retryable", revokeSubscription: false });
+    expect(classifyHttpStatus(422, "email", "invalid_parameter")).toEqual({ outcome: "permanent_failed", revokeSubscription: false });
+    expect(classifyHttpStatus(422, "push", "invalid_from_address")).toEqual({ outcome: "permanent_failed", revokeSubscription: false });
+
+    const transport = (name: string) =>
+      resendEmailTransport({
+        apiKey: "re_test",
+        from: "bad-sender@unverified.example",
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ name, message: `${name} from Resend` }), { status: 422 }),
+      });
+    const config422 = await transport("invalid_from_address").send({
+      to: "user@example.test", subject: "s", text: "t", html: "h", idempotencyKey: "k", tags: {},
+    });
+    expect(config422.outcome).toBe("retryable");
+    expect(config422.providerErrorName).toBe("invalid_from_address");
+    const message422 = await transport("invalid_parameter").send({
+      to: "user@example.test", subject: "s", text: "t", html: "h", idempotencyKey: "k", tags: {},
+    });
+    expect(message422.outcome).toBe("permanent_failed");
+
+    // End to end: a misconfigured RESEND_FROM keeps the queue, aborts the batch, reports the
+    // error, and stops after maxAttempts instead of retrying forever.
+    const c = clock();
+    const queue = new FakeNotificationQueue();
+    queue.now = c.t;
+    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    queue.enqueue(delivery({ deliveryId: "d2", eventId: "e2", channel: "email", recipientUserId: "u2", recipientEmail: "two@example.test" }));
+    const sent: string[] = [];
+    const maxAttempts = 3;
+    const run = () =>
+      processDispatch({
+        queue,
+        config: cfg({ emailMode: "live", maxAttempts }),
+        clock: c,
+        controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+        email: {
+          async send(message) {
+            sent.push(message.to);
+            return transport("invalid_from_address").send(message);
+          },
+        },
+      });
+    const first = await run();
+    expect(sent).toEqual(["user@example.test"]);
+    expect(first.permanentFailed).toBe(0);
+    expect(first.retryable).toBe(2);
+    expect(first.error).toBe("invalid_from_address from Resend");
+    expect([...queue.rows.values()].every((row) => row.status === "pending")).toBe(true);
+    expect([...queue.rows.values()][0]?.nextAttemptAt).toBe(c.t + EMAIL_AUTH_BACKOFF_SECONDS * 1000);
+    for (let i = 0; i < maxAttempts + 2; i += 1) {
+      c.t += EMAIL_AUTH_BACKOFF_SECONDS * 1000 + 1;
+      queue.now = c.t;
+      await run();
+    }
+    expect([...queue.rows.values()].map((row) => row.outcome)).toEqual(["dead_letter", "dead_letter"]);
+  });
+
   it("stamps a unique worker id per run and ignores ack from a stale claim", async () => {
     expect(uniqueRunWorkerId("dispatch", () => "11111111-1111-1111-1111-111111111111")).toBe(
       "dispatch:11111111-1111-1111-1111-111111111111",
