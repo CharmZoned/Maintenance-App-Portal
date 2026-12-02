@@ -242,21 +242,18 @@ async function subscribeThisBrowser(): Promise<PushSubscription | null> {
   });
 }
 
-/** Id of the server row for this endpoint, or null when the list has no matching endpoint. */
-export function deviceIdForEndpoint(devices: readonly PushDeviceRow[], endpoint: string): string | null {
-  return devices.find((device) => device.endpoint === endpoint)?.id ?? null;
-}
-
-/** True only when the removed row's endpoint is this browser's current subscription. */
-export function shouldUnsubscribeThisBrowser(input: {
-  localEndpoint: string | null | undefined;
-  rowEndpoint?: string | null;
-}): boolean {
-  return Boolean(input.localEndpoint && input.rowEndpoint === input.localEndpoint);
-}
-
+/**
+ * This browser's device id is exactly the uuid `register_push_subscription`
+ * returns (`RETURNS uuid`). Anything else means unknown: never guess it from
+ * `list_push_devices` (no endpoint matching, no newest-row fallback).
+ */
 function registeredDeviceId(data: unknown): string | null {
   return typeof data === "string" && data.length > 0 ? data : null;
+}
+
+/** True only when this browser's stored device id is the removed row. No stored id: never. */
+export function isThisBrowsersDevice(storedDeviceId: string | null | undefined, removedId: string): boolean {
+  return Boolean(storedDeviceId) && storedDeviceId === removedId;
 }
 
 function deviceLabel(): string {
@@ -285,14 +282,16 @@ export async function disableThisDevice(): Promise<void> {
   writeBinding(null);
 }
 
-export async function revokeDevice(id: string, rowEndpoint?: string | null): Promise<void> {
-  const sub = await currentSubscription();
+export async function revokeDevice(id: string): Promise<void> {
   const { error } = await pushRpc(PUSH_RPC.revoke, { p_subscription_id: id });
   if (error) {
     if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
   }
-  if (!shouldUnsubscribeThisBrowser({ localEndpoint: sub?.endpoint, rowEndpoint })) return;
+  // Only the id register_push_subscription returned for this browser identifies it.
+  // Removing any other device (or any device while no id is stored) keeps this browser subscribed.
+  if (!isThisBrowsersDevice(readBinding()?.deviceId, id)) return;
+  const sub = await currentSubscription();
   if (sub) await sub.unsubscribe().catch(() => undefined);
   writeBinding(null);
 }
@@ -349,11 +348,9 @@ export async function reconcilePushForUser(userId: string, opts?: { force?: bool
   if (!sub) sub = await subscribeThisBrowser();
   if (!sub) return;
 
-  if (!opts?.force && binding.endpoint === sub.endpoint) {
-    const id = deviceIdForEndpoint(await listPushDevices(), sub.endpoint);
-    if (id && id !== binding.deviceId) writeBinding({ ...binding, deviceId: id });
-    return;
-  }
+  // Bound to this user and endpoint with a known id: nothing to do. With no id
+  // yet, re-register (keyed by endpoint) so the uuid the RPC returns is stored.
+  if (!opts?.force && binding.endpoint === sub.endpoint && binding.deviceId) return;
 
   try {
     const keys = subscriptionKeys(sub);
