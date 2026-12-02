@@ -1,5 +1,8 @@
 import { isAllowedPushEndpoint } from "./endpoints.ts";
 import { classifyHttpStatus, parseRetryAfter, sanitizeError } from "./retry.ts";
+
+export const RESEND_FETCH_TIMEOUT_MS = 15_000;
+export const PUSH_FETCH_TIMEOUT_MS = 10_000;
 import type { EmailMessage, EmailTransport, PushMessage, PushTransport, TransportResult } from "./types.ts";
 import { sendWebPush } from "./web-push.ts";
 
@@ -45,6 +48,7 @@ export function resendEmailTransport(opts: {
     async send(message) {
       const response = await fetchImpl("https://api.resend.com/emails", {
         method: "POST",
+        signal: AbortSignal.timeout(RESEND_FETCH_TIMEOUT_MS),
         headers: {
           Authorization: `Bearer ${opts.apiKey}`,
           "Content-Type": "application/json",

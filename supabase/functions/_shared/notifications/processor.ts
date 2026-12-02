@@ -1,5 +1,13 @@
 import { emailIsAllowlisted, mergeControls, userIsAllowlisted } from "./config.ts";
-import { idempotencyWindowExpired, nextAttemptAt, sanitizeError, shouldDeadLetter } from "./retry.ts";
+import {
+  EMAIL_AUTH_BACKOFF_SECONDS,
+  idempotencyWindowExpired,
+  isEmailProviderAuthFailure,
+  isKeyFormatError,
+  nextAttemptAt,
+  sanitizeError,
+  shouldDeadLetter,
+} from "./retry.ts";
 import { isMessageEvent, pushTtlSeconds, pushUrgency, renderEmail, renderPushPayload } from "./templates.ts";
 import { captureEmailTransport, capturePushTransport, emptyResult, livePushTransport, resendEmailTransport, sanitizeResendTag } from "./transports.ts";
 import type {
@@ -13,6 +21,7 @@ import type {
   PushTransport,
   QueueClient,
   RecheckResult,
+  TransportResult,
 } from "./types.ts";
 import { defaultClock } from "./types.ts";
 
@@ -32,13 +41,37 @@ const EMPTY_CONTROLS: DeliveryControls = {
   pushAllowlistUserIds: [],
 };
 
+const LEASE_STOP_BUFFER_SECONDS = 5;
+
+type SummaryCountKey = Exclude<
+  keyof DispatchSummary,
+  "startedAt" | "finishedAt" | "workerId" | "claimed" | "elapsedMs" | "error" | "queueUnavailable"
+>;
+
+type ItemOutcome = {
+  key: SummaryCountKey;
+  abortError?: string;
+};
+
+export function uniqueRunWorkerId(base: string, randomUUID: () => string = () => crypto.randomUUID()): string {
+  const prefix = (base.trim() || "dispatch-notifications").slice(0, 43);
+  return `${prefix}:${randomUUID()}`.slice(0, 80);
+}
+
+export function leaseStopAt(startedMs: number, leaseSeconds: number, bufferSeconds = LEASE_STOP_BUFFER_SECONDS): number {
+  const lease = Math.max(1, leaseSeconds);
+  const buffer = Math.min(Math.max(1, bufferSeconds), Math.max(1, lease - 1));
+  return startedMs + (lease - buffer) * 1000;
+}
+
 export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSummary> {
   const clock = deps.clock ?? defaultClock;
   const started = clock.now();
+  const runWorkerId = uniqueRunWorkerId(deps.config.workerId);
   const summary: DispatchSummary = {
     startedAt: new Date(started).toISOString(),
     finishedAt: "",
-    workerId: deps.config.workerId,
+    workerId: runWorkerId,
     claimed: 0,
     accepted: 0,
     captured: 0,
@@ -63,13 +96,22 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
   const gated = mergeControls(deps.config, controls);
   const emailTransport = deps.email ?? buildEmailTransport(deps.config, gated.emailMode);
   const pushTransport = deps.push ?? buildPushTransport(deps.config, gated.pushMode);
+  const stopAt = leaseStopAt(started, deps.config.leaseSeconds);
 
   try {
     await deps.queue.recoverExpiredLeases();
-    const batch = await deps.queue.claim(deps.config.workerId, deps.config.batchLimit, deps.config.leaseSeconds);
+    const batch = await deps.queue.claim(
+      runWorkerId,
+      deps.config.batchLimit,
+      deps.config.leaseSeconds,
+      deps.config.maxAttempts,
+    );
+    for (const item of batch) item.claimedBy = runWorkerId;
     summary.claimed = batch.length;
     await waitForMessageEmailDelay(batch, deps.config.messageEmailDelayMs, clock);
-    for (const item of batch) {
+    for (let i = 0; i < batch.length; i += 1) {
+      if (clock.now() >= stopAt) break;
+      const item = batch[i]!;
       const outcome = await processOne(item, {
         queue: deps.queue,
         config: deps.config,
@@ -81,7 +123,20 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
         emailAllowlist: gated.emailAllowlist,
         pushAllowlistUserIds: gated.pushAllowlistUserIds,
       });
-      summary[outcome] += 1;
+      summary[outcome.key] += 1;
+      if (outcome.abortError) {
+        summary.error = sanitizeError(outcome.abortError);
+        const remainingAt = new Date(clock.now() + EMAIL_AUTH_BACKOFF_SECONDS * 1000);
+        for (const rest of batch.slice(i + 1)) {
+          try {
+            await deps.queue.retry(rest, remainingAt, "batch_aborted_provider_auth", EMAIL_AUTH_BACKOFF_SECONDS);
+            summary.retryable += 1;
+          } catch {
+            // Lease recovery will pick these up.
+          }
+        }
+        break;
+      }
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -124,23 +179,55 @@ async function processOne(
     emailAllowlist: string[];
     pushAllowlistUserIds: string[];
   },
-): Promise<Exclude<keyof DispatchSummary, "startedAt" | "finishedAt" | "workerId" | "claimed" | "elapsedMs" | "error" | "queueUnavailable">> {
+): Promise<ItemOutcome> {
+  try {
+    return await processOneInner(item, ctx);
+  } catch (err) {
+    const message = sanitizeError(err instanceof Error ? err.message : String(err)) ?? "item_failed";
+    try {
+      await ctx.queue.retry(
+        item,
+        nextAttemptAt(ctx.clock.now(), item.attemptCount + 1, null),
+        message,
+        null,
+      );
+    } catch {
+      // Lease recovery will retry.
+    }
+    return { key: "retryable" };
+  }
+}
+
+async function processOneInner(
+  item: ClaimedDelivery,
+  ctx: {
+    queue: QueueClient;
+    config: ProcessorConfig;
+    clock: Clock;
+    email: EmailTransport;
+    push: PushTransport;
+    emailMode: ChannelMode;
+    pushMode: ChannelMode;
+    emailAllowlist: string[];
+    pushAllowlistUserIds: string[];
+  },
+): Promise<ItemOutcome> {
   const now = ctx.clock.now();
   const mode = item.channel === "email" ? ctx.emailMode : ctx.pushMode;
 
   if (mode === "off") {
     await ctx.queue.acknowledge(item, "suppressed", { providerId: null, error: "channel_off", mode });
-    return "suppressed";
+    return { key: "suppressed" };
   }
 
   if (shouldDeadLetter(item.attemptCount, ctx.config.maxAttempts)) {
     await ctx.queue.acknowledge(item, "dead_letter", { providerId: null, error: "retry_exhausted", mode });
-    return "deadLettered";
+    return { key: "deadLettered" };
   }
 
   if (item.channel === "email" && idempotencyWindowExpired(item, now, ctx.config.idempotencyTtlMs)) {
     await ctx.queue.acknowledge(item, "quarantined", { providerId: null, error: "idempotency_window_expired", mode });
-    return "quarantined";
+    return { key: "quarantined" };
   }
 
   let recheck: RecheckResult;
@@ -153,18 +240,23 @@ async function processOne(
       sanitizeError(err instanceof Error ? err.message : String(err)) ?? "recheck_failed",
       null,
     );
-    return "retryable";
+    return { key: "retryable" };
   }
 
   const suppressed = suppressionReason(item, recheck);
   if (suppressed) {
     await ctx.queue.acknowledge(item, "suppressed", { providerId: null, error: suppressed, mode });
-    return "suppressed";
+    return { key: "suppressed" };
   }
 
-  const result = item.channel === "email"
-    ? await sendEmail(item, recheck, ctx)
-    : await sendPush(item, recheck, ctx);
+  let result: TransportResult;
+  try {
+    result = item.channel === "email"
+      ? await sendEmail(item, recheck, ctx)
+      : await sendPush(item, recheck, ctx);
+  } catch (err) {
+    result = mapTransportThrow(err);
+  }
 
   if (result.revokeSubscription && recheck.subscription) {
     await ctx.queue.revokeSubscription(recheck.subscription.subscriptionId, result.error ?? "gone");
@@ -177,17 +269,24 @@ async function processOne(
       error: null,
       mode,
     });
-    return result.captured ? "captured" : "accepted";
+    return { key: result.captured ? "captured" : "accepted" };
   }
 
   if (result.outcome === "retryable") {
+    const authFail = item.channel === "email" && isEmailProviderAuthFailure(result.statusCode);
+    const retryAfter = authFail
+      ? Math.max(result.retryAfterSeconds ?? 0, EMAIL_AUTH_BACKOFF_SECONDS)
+      : result.retryAfterSeconds;
     await ctx.queue.retry(
       item,
-      nextAttemptAt(now, item.attemptCount + 1, result.retryAfterSeconds),
-      result.error ?? "retryable",
-      result.retryAfterSeconds,
+      nextAttemptAt(now, item.attemptCount + 1, retryAfter),
+      result.error ?? (authFail ? "email_provider_unauthorized" : "retryable"),
+      retryAfter,
     );
-    return "retryable";
+    return {
+      key: "retryable",
+      abortError: authFail ? (result.error ?? "email_provider_unauthorized") : undefined,
+    };
   }
 
   await ctx.queue.acknowledge(item, "permanent_failed", {
@@ -195,7 +294,22 @@ async function processOne(
     error: result.error,
     mode,
   });
-  return "permanentFailed";
+  return { key: "permanentFailed" };
+}
+
+function mapTransportThrow(err: unknown): TransportResult {
+  const message = err instanceof Error ? err.message : String(err);
+  if (isKeyFormatError(message)) {
+    return emptyResult(sanitizeError(message) ?? "key_format", "permanent_failed");
+  }
+  return {
+    outcome: "retryable",
+    providerId: null,
+    statusCode: null,
+    retryAfterSeconds: null,
+    error: sanitizeError(message) ?? "transport_error",
+    captured: false,
+  };
 }
 
 function suppressionReason(item: ClaimedDelivery, recheck: RecheckResult): string | null {

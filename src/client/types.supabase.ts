@@ -1375,7 +1375,7 @@ export interface Database {
         Returns: string;
       };
       notification_claim_deliveries: {
-        Args: { p_worker_id: string; p_limit?: number; p_lease_seconds?: number };
+        Args: { p_worker_id: string; p_limit?: number; p_lease_seconds?: number; p_max_attempts?: number };
         Returns: {
           delivery_id: string;
           target_id: string | null;
@@ -1412,6 +1412,7 @@ export interface Database {
           p_provider_id?: string | null;
           p_error?: string | null;
           p_mode?: string | null;
+          p_attempts?: number | null;
         };
         Returns: undefined;
       };
@@ -1422,6 +1423,8 @@ export interface Database {
           p_next_attempt_at: string;
           p_error: string;
           p_retry_after_seconds?: number | null;
+          p_worker_id?: string | null;
+          p_attempts?: number | null;
         };
         Returns: undefined;
       };

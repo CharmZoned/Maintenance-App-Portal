@@ -52,10 +52,10 @@ describe("[R6] notification schema and worker RPCs", () => {
 
   test("anon and authenticated cannot execute worker claim/ack RPCs", async () => {
     const names = [
-      "public.notification_claim_deliveries(text, integer, integer)",
+      "public.notification_claim_deliveries(text, integer, integer, integer)",
       "public.notification_recheck_delivery(uuid, uuid, uuid)",
-      "public.notification_ack_delivery(uuid, uuid, text, text, text, text, text)",
-      "public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer)",
+      "public.notification_ack_delivery(uuid, uuid, text, text, text, text, text, integer)",
+      "public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer, text, integer)",
       "public.notification_recover_expired_leases()",
       "public.notification_revoke_push_subscription(uuid, text)",
       "public.notification_record_provider_event(text, text, text, jsonb, text)",
@@ -162,6 +162,7 @@ describe("[R6] notification schema and worker RPCs", () => {
         p_provider_id: null,
         p_error: null,
         p_mode: "capture",
+        p_attempts: claimed[0].attempt_count,
       }),
     );
     const [after] = await sql<{ status: string }>(
@@ -213,6 +214,8 @@ describe("[R6] notification schema and worker RPCs", () => {
         p_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
         p_error: "429",
         p_retry_after_seconds: 60,
+        p_worker_id: "lease-test",
+        p_attempts: 1,
       }),
     );
     const [retried] = await sql<{ status: string; last_error: string | null }>(
@@ -351,11 +354,116 @@ describe("[R6] notification schema and worker RPCs", () => {
     );
   });
 
+  test("reassign without a status change uses a unique source_key so the new assignee is notified", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'visit.scheduled', 'email', true)`,
+      [world.users.worker2.id],
+    );
+    const [req] = await sql<{ id: string }>(
+      `insert into public."MaintenanceRequests"
+         (unit_id, property_id, submitted_by_tenant_id, title, description, category, permission_to_enter, priority, status)
+       values ($1, $2, $3, 'Reassign notify', 'Fixture.', 'Plumbing', true, 'Normal', 'Open')
+       returning id`,
+      [world.units.a.id, world.property.id, world.tenants.tenant.id],
+    );
+    await sql(
+      `update public."MaintenanceRequests"
+          set assigned_staff_id = $2,
+              scheduled_for = now() + interval '1 day',
+              scheduled_end_at = now() + interval '1 day 1 hour',
+              status = 'Scheduled'
+        where id = $1`,
+      [req.id, world.staff.worker.id],
+    );
+    const first = await sql<{ source_key: string }>(
+      `select source_key from private.notification_events where request_id = $1`,
+      [req.id],
+    );
+    expect(first.some((e) => e.source_key.startsWith("history:"))).toBe(true);
+    await sql(
+      `update public."MaintenanceRequests" set assigned_staff_id = $2 where id = $1`,
+      [req.id, world.staff.worker2.id],
+    );
+    const events = await sql<{ source_key: string; event_type: string }>(
+      `select source_key, event_type from private.notification_events where request_id = $1`,
+      [req.id],
+    );
+    expect(events.length).toBeGreaterThan(first.length);
+    expect(events.filter((e) => e.event_type === "visit.scheduled").map((e) => e.source_key)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^history:/),
+        expect.stringMatching(/^update:/),
+      ]),
+    );
+    const recips = await sql<{ recipient_user_id: string }>(
+      `select d.recipient_user_id::text
+         from private.notification_deliveries d
+         join private.notification_events e on e.id = d.event_id
+        where e.request_id = $1
+          and e.event_type = 'visit.scheduled'
+          and d.channel = 'email'`,
+      [req.id],
+    );
+    expect(recips.map((r) => r.recipient_user_id)).toContain(world.users.worker2.id);
+  });
+
+  test("stale ack/retry no-op when claimed_by or attempts do not match", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'chat.office_message', 'email', true)`,
+      [world.users.tenant.id],
+    );
+    await sql(
+      `insert into public."OfficeMessages" (thread_user_id, author_user_id, author_role, body)
+       values ($1, $2, 'admin', 'Stale lease check.')`,
+      [world.users.tenant.id, world.users.admin.id],
+    );
+    const claimed = expectOk(
+      await serviceClient().rpc("notification_claim_deliveries", {
+        p_worker_id: "owner-worker",
+        p_limit: 25,
+        p_lease_seconds: 45,
+      }),
+    ) as { delivery_id: string; attempt_count: number }[];
+    expect(claimed).toHaveLength(1);
+    expectOk(
+      await serviceClient().rpc("notification_ack_delivery", {
+        p_delivery_id: claimed[0].delivery_id,
+        p_target_id: null,
+        p_worker_id: "stale-worker",
+        p_outcome: "accepted",
+        p_attempts: claimed[0].attempt_count,
+      }),
+    );
+    const [stillClaimed] = await sql<{ status: string; claimed_by: string | null }>(
+      `select status, claimed_by from private.notification_deliveries where id = $1`,
+      [claimed[0].delivery_id],
+    );
+    expect(stillClaimed).toMatchObject({ status: "claimed", claimed_by: "owner-worker" });
+    expectOk(
+      await serviceClient().rpc("notification_ack_delivery", {
+        p_delivery_id: claimed[0].delivery_id,
+        p_target_id: null,
+        p_worker_id: "owner-worker",
+        p_outcome: "captured",
+        p_mode: "capture",
+        p_attempts: claimed[0].attempt_count,
+      }),
+    );
+    const [acked] = await sql<{ status: string }>(
+      `select status from private.notification_deliveries where id = $1`,
+      [claimed[0].delivery_id],
+    );
+    expect(acked.status).toBe("captured");
+  });
+
   test("capture fanout is allowed to execute notification_wake_dispatch; users are not", async () => {
     const [src] = await sql<{ src: string }>(
       `select pg_get_functiondef('private.notification_fanout(uuid)'::regprocedure) as src`,
     );
     expect(src.src).toMatch(/notification_wake_dispatch\(\)/);
+    expect(src.src).toMatch(/EXCEPTION\s+WHEN\s+OTHERS/i);
 
     const [priv] = await sql<{ anon: boolean; auth: boolean; owner_can: boolean }>(
       `select

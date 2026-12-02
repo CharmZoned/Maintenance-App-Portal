@@ -808,7 +808,8 @@ REVOKE ALL ON FUNCTION private.notification_is_message_event(text)
 CREATE OR REPLACE FUNCTION public.notification_claim_deliveries(
   p_worker_id text,
   p_limit integer DEFAULT 25,
-  p_lease_seconds integer DEFAULT 45
+  p_lease_seconds integer DEFAULT 45,
+  p_max_attempts integer DEFAULT 8
 )
 RETURNS TABLE (
   delivery_id uuid,
@@ -836,10 +837,12 @@ DECLARE
   v_limit integer;
   v_lease interval;
   v_worker text;
+  v_max integer;
 BEGIN
   PERFORM private.notification_require_service_role();
   v_limit := GREATEST(1, LEAST(COALESCE(p_limit, 25), 100));
   v_lease := make_interval(secs => GREATEST(15, LEAST(COALESCE(p_lease_seconds, 45), 300)));
+  v_max := GREATEST(1, LEAST(COALESCE(p_max_attempts, 8), 32));
   v_worker := NULLIF(left(btrim(COALESCE(p_worker_id, '')), 80), '');
   IF v_worker IS NULL THEN
     v_worker := 'dispatch-notifications';
@@ -852,7 +855,7 @@ BEGIN
     WHERE d.channel = 'email'
       AND d.next_attempt_at <= now()
       AND d.scheduled_for <= now()
-      AND d.attempts < 8
+      AND d.attempts <= v_max
       AND (d.expires_at IS NULL OR d.expires_at > now())
       AND (
         d.status IN ('pending', 'failed')
@@ -879,7 +882,7 @@ BEGIN
     JOIN private.notification_deliveries AS d ON d.id = t.delivery_id
     JOIN private.push_subscriptions AS s ON s.id = t.subscription_id
     WHERE t.next_attempt_at <= now()
-      AND t.attempts < 8
+      AND t.attempts <= v_max
       AND s.user_id = d.recipient_user_id
       AND (d.expires_at IS NULL OR d.expires_at > now())
       AND (
@@ -947,12 +950,12 @@ BEGIN
 END;
 $function$;
 
-COMMENT ON FUNCTION public.notification_claim_deliveries(text, integer, integer) IS
+COMMENT ON FUNCTION public.notification_claim_deliveries(text, integer, integer, integer) IS
   'FOR UPDATE SKIP LOCKED claim of due email rows and push targets. service_role only.';
 
-REVOKE ALL ON FUNCTION public.notification_claim_deliveries(text, integer, integer)
+REVOKE ALL ON FUNCTION public.notification_claim_deliveries(text, integer, integer, integer)
   FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notification_claim_deliveries(text, integer, integer)
+GRANT EXECUTE ON FUNCTION public.notification_claim_deliveries(text, integer, integer, integer)
   TO service_role;
 
 CREATE OR REPLACE FUNCTION public.notification_recheck_delivery(
@@ -1085,7 +1088,9 @@ CREATE OR REPLACE FUNCTION private.notification_apply_outcome(
   p_error text,
   p_provider_id text,
   p_is_target boolean,
-  p_id uuid
+  p_id uuid,
+  p_claimed_by text,
+  p_attempts integer
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -1095,6 +1100,7 @@ DECLARE
   v_status text;
   v_err text;
   v_provider text;
+  v_worker text;
 BEGIN
   v_status := p_status;
   IF v_status NOT IN (
@@ -1105,6 +1111,10 @@ BEGIN
   END IF;
   v_err := NULLIF(left(btrim(COALESCE(p_error, '')), 500), '');
   v_provider := NULLIF(left(btrim(COALESCE(p_provider_id, '')), 200), '');
+  v_worker := NULLIF(left(btrim(COALESCE(p_claimed_by, '')), 80), '');
+  IF v_worker IS NULL OR p_attempts IS NULL THEN
+    RETURN;
+  END IF;
 
   IF p_is_target THEN
     UPDATE private.notification_push_targets
@@ -1117,7 +1127,10 @@ BEGIN
           WHEN v_status IN ('suppressed', 'captured', 'quarantined', 'skipped') THEN COALESCE(v_err, skip_reason)
           ELSE skip_reason
         END
-    WHERE id = p_id;
+    WHERE id = p_id
+      AND status = 'claimed'
+      AND claimed_by = v_worker
+      AND attempts = p_attempts;
   ELSE
     UPDATE private.notification_deliveries
     SET status = v_status,
@@ -1129,12 +1142,15 @@ BEGIN
           WHEN v_status IN ('suppressed', 'captured', 'quarantined', 'skipped') THEN COALESCE(v_err, skip_reason)
           ELSE skip_reason
         END
-    WHERE id = p_id;
+    WHERE id = p_id
+      AND status = 'claimed'
+      AND claimed_by = v_worker
+      AND attempts = p_attempts;
   END IF;
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION private.notification_apply_outcome(text, text, text, boolean, uuid)
+REVOKE ALL ON FUNCTION private.notification_apply_outcome(text, text, text, boolean, uuid, text, integer)
   FROM public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.notification_ack_delivery(
@@ -1144,7 +1160,8 @@ CREATE OR REPLACE FUNCTION public.notification_ack_delivery(
   p_outcome text,
   p_provider_id text DEFAULT NULL,
   p_error text DEFAULT NULL,
-  p_mode text DEFAULT NULL
+  p_mode text DEFAULT NULL,
+  p_attempts integer DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -1154,36 +1171,42 @@ AS $function$
 DECLARE
   v_d private.notification_deliveries;
   v_t private.notification_push_targets;
+  v_worker text;
 BEGIN
   PERFORM private.notification_require_service_role();
+  v_worker := NULLIF(left(btrim(COALESCE(p_worker_id, '')), 80), '');
+  IF v_worker IS NULL OR p_attempts IS NULL THEN
+    RETURN;
+  END IF;
+
   SELECT * INTO v_d FROM private.notification_deliveries WHERE id = p_delivery_id;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Delivery not found' USING ERRCODE = 'P0002';
+    RETURN;
   END IF;
 
   IF p_target_id IS NOT NULL THEN
     SELECT * INTO v_t FROM private.notification_push_targets
      WHERE id = p_target_id AND delivery_id = v_d.id;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Push target not found' USING ERRCODE = 'P0002';
+      RETURN;
     END IF;
     PERFORM private.notification_apply_outcome(
-      p_outcome, COALESCE(p_error, p_mode), p_provider_id, true, v_t.id
+      p_outcome, COALESCE(p_error, p_mode), p_provider_id, true, v_t.id, v_worker, p_attempts
     );
   ELSE
     PERFORM private.notification_apply_outcome(
-      p_outcome, COALESCE(p_error, p_mode), p_provider_id, false, v_d.id
+      p_outcome, COALESCE(p_error, p_mode), p_provider_id, false, v_d.id, v_worker, p_attempts
     );
   END IF;
 END;
 $function$;
 
-COMMENT ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text) IS
-  'Record accepted/captured/suppressed/permanent_failed/quarantined/dead_letter. service_role only.';
+COMMENT ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text, integer) IS
+  'Record outcome only when claimed_by and attempts still match this worker. service_role only.';
 
-REVOKE ALL ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text)
+REVOKE ALL ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text, integer)
   FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text)
+GRANT EXECUTE ON FUNCTION public.notification_ack_delivery(uuid, uuid, text, text, text, text, text, integer)
   TO service_role;
 
 CREATE OR REPLACE FUNCTION public.notification_retry_delivery(
@@ -1191,7 +1214,9 @@ CREATE OR REPLACE FUNCTION public.notification_retry_delivery(
   p_target_id uuid,
   p_next_attempt_at timestamptz,
   p_error text,
-  p_retry_after_seconds integer DEFAULT NULL
+  p_retry_after_seconds integer DEFAULT NULL,
+  p_worker_id text DEFAULT NULL,
+  p_attempts integer DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -1202,11 +1227,17 @@ DECLARE
   v_d private.notification_deliveries;
   v_next timestamptz;
   v_err text;
+  v_worker text;
 BEGIN
   PERFORM private.notification_require_service_role();
+  v_worker := NULLIF(left(btrim(COALESCE(p_worker_id, '')), 80), '');
+  IF v_worker IS NULL OR p_attempts IS NULL THEN
+    RETURN;
+  END IF;
+
   SELECT * INTO v_d FROM private.notification_deliveries WHERE id = p_delivery_id;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Delivery not found' USING ERRCODE = 'P0002';
+    RETURN;
   END IF;
 
   v_next := COALESCE(
@@ -1226,10 +1257,10 @@ BEGIN
         lease_expires_at = NULL,
         claimed_by = NULL
     WHERE id = p_target_id
-      AND delivery_id = v_d.id;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Push target not found' USING ERRCODE = 'P0002';
-    END IF;
+      AND delivery_id = v_d.id
+      AND status = 'claimed'
+      AND claimed_by = v_worker
+      AND attempts = p_attempts;
   ELSE
     UPDATE private.notification_deliveries
     SET status = 'pending',
@@ -1237,17 +1268,20 @@ BEGIN
         last_error = v_err,
         lease_expires_at = NULL,
         claimed_by = NULL
-    WHERE id = v_d.id;
+    WHERE id = v_d.id
+      AND status = 'claimed'
+      AND claimed_by = v_worker
+      AND attempts = p_attempts;
   END IF;
 END;
 $function$;
 
-COMMENT ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer) IS
-  'Release lease, schedule next attempt, store sanitized error. service_role only.';
+COMMENT ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer, text, integer) IS
+  'Release lease only when claimed_by and attempts still match this worker. service_role only.';
 
-REVOKE ALL ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer)
+REVOKE ALL ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer, text, integer)
   FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer)
+GRANT EXECUTE ON FUNCTION public.notification_retry_delivery(uuid, uuid, timestamptz, text, integer, text, integer)
   TO service_role;
 
 CREATE OR REPLACE FUNCTION public.notification_recover_expired_leases()

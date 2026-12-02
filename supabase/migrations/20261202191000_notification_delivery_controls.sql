@@ -210,6 +210,10 @@ begin
       ),
       5000;
   return coalesce(v_request_id, 0);
+exception
+  when others then
+    raise notice 'notification_wake_dispatch failed: %', SQLERRM;
+    return 0;
 end;
 $$;
 

@@ -60,6 +60,8 @@ export type ClaimedDelivery = {
   createdAt: string;
   attemptCount: number;
   firstAttemptAt: string | null;
+  /** Worker id that holds the current lease. Set by claim; ack/retry must match. */
+  claimedBy?: string | null;
   idempotencyKey: string;
   subscription: PushSubscriptionTarget | null;
   conversationKey: string | null;
@@ -144,7 +146,7 @@ export type PushTransport = {
 
 export type QueueClient = {
   recoverExpiredLeases(): Promise<number>;
-  claim(workerId: string, limit: number, leaseSeconds: number): Promise<ClaimedDelivery[]>;
+  claim(workerId: string, limit: number, leaseSeconds: number, maxAttempts?: number): Promise<ClaimedDelivery[]>;
   recheck(item: ClaimedDelivery): Promise<RecheckResult>;
   acknowledge(item: ClaimedDelivery, outcome: Exclude<DeliveryOutcome, "retryable">, detail: {
     providerId: string | null;

@@ -18,6 +18,13 @@ type Stored = ClaimedDelivery & {
   mode: string | null;
 };
 
+function ownsClaim(row: Stored | undefined, item: ClaimedDelivery): row is Stored {
+  if (!row || row.status !== "leased") return false;
+  if (item.claimedBy && row.leasedBy !== item.claimedBy) return false;
+  if (row.attemptCount !== item.attemptCount) return false;
+  return true;
+}
+
 export class FakeNotificationQueue implements QueueClient {
   rows = new Map<string, Stored>();
   revoked = new Map<string, string>();
@@ -70,9 +77,13 @@ export class FakeNotificationQueue implements QueueClient {
     return recovered;
   }
 
-  async claim(workerId: string, limit: number, leaseSeconds: number): Promise<ClaimedDelivery[]> {
+  async claim(workerId: string, limit: number, leaseSeconds: number, maxAttempts = 8): Promise<ClaimedDelivery[]> {
     const due = [...this.rows.values()]
-      .filter((row) => row.status === "pending" && row.nextAttemptAt <= this.now)
+      .filter((row) =>
+        row.status === "pending"
+        && row.nextAttemptAt <= this.now
+        && row.attemptCount <= maxAttempts
+      )
       .slice(0, limit);
     const leaseUntil = this.now + leaseSeconds * 1000;
     for (const row of due) {
@@ -82,7 +93,7 @@ export class FakeNotificationQueue implements QueueClient {
       row.attemptCount += 1;
       if (!row.firstAttemptAt) row.firstAttemptAt = new Date(this.now).toISOString();
     }
-    return due.map((row) => ({ ...row }));
+    return due.map((row) => ({ ...row, claimedBy: workerId }));
   }
 
   async recheck(item: ClaimedDelivery): Promise<RecheckResult> {
@@ -108,18 +119,19 @@ export class FakeNotificationQueue implements QueueClient {
     detail: { providerId: string | null; error: string | null; mode: string },
   ): Promise<void> {
     const row = this.rows.get(this.keyOf(item));
-    if (!row) return;
+    if (!ownsClaim(row, item)) return;
     row.status = "done";
     row.outcome = outcome;
     row.providerId = detail.providerId;
     row.lastError = detail.error;
     row.mode = detail.mode;
     row.leaseUntil = null;
+    row.leasedBy = null;
   }
 
   async retry(item: ClaimedDelivery, nextAttemptAt: Date, error: string, _retryAfterSeconds: number | null): Promise<void> {
     const row = this.rows.get(this.keyOf(item));
-    if (!row) return;
+    if (!ownsClaim(row, item)) return;
     row.status = "pending";
     row.nextAttemptAt = nextAttemptAt.getTime();
     row.lastError = error;

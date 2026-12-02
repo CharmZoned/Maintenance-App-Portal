@@ -26,6 +26,8 @@ describe("notification RPC contract", () => {
       "utf8",
     );
     expect(capture).toContain("PERFORM public.notification_wake_dispatch()");
+    expect(capture).toMatch(/EXCEPTION\s+WHEN\s+OTHERS THEN/);
+    expect(capture).toContain("OLD.status IS DISTINCT FROM NEW.status");
   });
 
   test("delivery controls define notification_wake_dispatch", () => {
@@ -34,6 +36,7 @@ describe("notification RPC contract", () => {
       "utf8",
     );
     expect(delivery).toContain("create or replace function public.notification_wake_dispatch()");
+    expect(delivery).toMatch(/when others then/i);
     expect(delivery).toMatch(/email_live boolean not null default false/i);
     expect(delivery).toMatch(/push_live boolean not null default false/i);
   });

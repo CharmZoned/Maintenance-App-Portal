@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { workerAuthorized, verifySvixSignature, hmacSha256Base64 } from "../../supabase/functions/_shared/notifications/auth.ts";
 import { envOf, gateLiveMode, mergeControls, parseChannelMode } from "../../supabase/functions/_shared/notifications/config.ts";
 import { isAllowedPushEndpoint } from "../../supabase/functions/_shared/notifications/endpoints.ts";
-import { processDispatch } from "../../supabase/functions/_shared/notifications/processor.ts";
-import { classifyHttpStatus, idempotencyWindowExpired, nextBackoffMs } from "../../supabase/functions/_shared/notifications/retry.ts";
+import { processDispatch, uniqueRunWorkerId } from "../../supabase/functions/_shared/notifications/processor.ts";
+import {
+  classifyHttpStatus,
+  EMAIL_AUTH_BACKOFF_SECONDS,
+  idempotencyWindowExpired,
+  nextBackoffMs,
+  shouldDeadLetter,
+} from "../../supabase/functions/_shared/notifications/retry.ts";
 import { parseClaimedRow, parseRecheck } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
 import { eventCopy, isMessageEvent, renderEmail, renderPushPayload } from "../../supabase/functions/_shared/notifications/templates.ts";
 import { resendEmailTransport, sanitizeResendTag } from "../../supabase/functions/_shared/notifications/transports.ts";
@@ -198,7 +204,12 @@ describe("[C] notification processing, retries, and dedupe", () => {
     await processDispatch({ queue, config: retryCfg, clock: c, controls, email: failing });
     c.t = [...queue.rows.values()][0]!.nextAttemptAt;
     await processDispatch({ queue, config: retryCfg, clock: c, controls, email: failing });
+    expect([...queue.rows.values()][0]?.outcome).toBeNull();
+    c.t = [...queue.rows.values()][0]!.nextAttemptAt;
+    await processDispatch({ queue, config: retryCfg, clock: c, controls, email: failing });
     expect([...queue.rows.values()][0]?.outcome).toBe("dead_letter");
+    expect(shouldDeadLetter(3, 3)).toBe(false);
+    expect(shouldDeadLetter(4, 3)).toBe(true);
     expect(nextBackoffMs(1, 0, () => 0)).toBe(15_000);
   });
 
@@ -310,6 +321,10 @@ describe("[C] notification processing, retries, and dedupe", () => {
     expect(queue.revoked.get("dead")).toBe("gone");
     expect([...queue.rows.values()][0]?.outcome).toBe("permanent_failed");
     expect(classifyHttpStatus(410, "push")).toEqual({ outcome: "permanent_failed", revokeSubscription: true });
+    expect(classifyHttpStatus(401, "email")).toEqual({ outcome: "retryable", revokeSubscription: false });
+    expect(classifyHttpStatus(403, "email")).toEqual({ outcome: "retryable", revokeSubscription: false });
+    expect(classifyHttpStatus(409, "email")).toEqual({ outcome: "retryable", revokeSubscription: false });
+    expect(classifyHttpStatus(422, "email")).toEqual({ outcome: "permanent_failed", revokeSubscription: false });
   });
 
   it("does not send email using a claimed snapshot address when recheck omits recipientEmail", async () => {
@@ -460,6 +475,7 @@ describe("[C] notification processing, retries, and dedupe", () => {
       apiKey: "re_test",
       from: "noreply@example.test",
       fetchImpl: async (_url, init) => {
+        expect(init?.signal).toBeDefined();
         bodies.push(JSON.parse(String(init?.body)) as { tags: Array<{ name: string; value: string }> });
         return new Response(JSON.stringify({ id: "re_1" }), { status: 200 });
       },
@@ -484,6 +500,151 @@ describe("[C] notification processing, retries, and dedupe", () => {
       { name: "event", value: "request_created" },
       { name: "delivery", value: "deliv_1" },
     ]);
+  });
+
+  it("retries a thrown transport error and still processes the rest of the batch", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({ deliveryId: "poison", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    queue.enqueue(delivery({ deliveryId: "ok", eventId: "e2", channel: "email", recipientUserId: "u2", recipientEmail: "two@example.test" }));
+    const sent: string[] = [];
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: {
+        async send(message) {
+          if (message.to === "user@example.test") throw new Error("network down");
+          sent.push(message.to);
+          return liveOk();
+        },
+      },
+    });
+    expect(sent).toEqual(["two@example.test"]);
+    expect(summary.retryable).toBe(1);
+    expect(summary.accepted).toBe(1);
+    expect(summary.error).toBeNull();
+  });
+
+  it("maps VAPID/key-format throws to permanent_failed", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({
+      deliveryId: "d1",
+      eventId: "e1",
+      channel: "push",
+      recipientUserId: "u1",
+      targetId: "bad",
+      eventType: "work.completed",
+      destinationPath: "/maintenance/3",
+      subscription: {
+        subscriptionId: "bad",
+        endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+        p256dh: "not-a-key",
+        auth: "a",
+        vapidKeyVersion: "1",
+        revoked: false,
+      },
+    }));
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ pushMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: false, pushLive: true, emailAllowlist: [], pushAllowlistUserIds: [] },
+      push: {
+        async send() {
+          throw new Error("VAPID public key must be an uncompressed P-256 point");
+        },
+      },
+    });
+    expect(summary.permanentFailed).toBe(1);
+    expect([...queue.rows.values()][0]?.outcome).toBe("permanent_failed");
+  });
+
+  it("treats email 401/403 as retryable with long backoff, aborts the batch, and sets summary.error", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    queue.enqueue(delivery({ deliveryId: "d2", eventId: "e2", channel: "email", recipientUserId: "u2", recipientEmail: "two@example.test" }));
+    const sent: string[] = [];
+    const c = clock();
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: c,
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: {
+        async send(message) {
+          sent.push(message.to);
+          return {
+            outcome: "retryable",
+            providerId: null,
+            statusCode: 401,
+            retryAfterSeconds: null,
+            error: "invalid_api_key",
+            captured: false,
+          };
+        },
+      },
+    });
+    expect(sent).toEqual(["user@example.test"]);
+    expect(summary.retryable).toBe(2);
+    expect(summary.error).toBe("invalid_api_key");
+    expect([...queue.rows.values()].every((row) => row.status === "pending")).toBe(true);
+    expect([...queue.rows.values()][0]?.nextAttemptAt).toBe(c.t + EMAIL_AUTH_BACKOFF_SECONDS * 1000);
+  });
+
+  it("stamps a unique worker id per run and ignores ack from a stale claim", async () => {
+    expect(uniqueRunWorkerId("dispatch", () => "11111111-1111-1111-1111-111111111111")).toBe(
+      "dispatch:11111111-1111-1111-1111-111111111111",
+    );
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    const first = await queue.claim("run-a", 10, 45);
+    queue.now += 46_000;
+    await queue.recoverExpiredLeases();
+    const second = await queue.claim("run-b", 10, 45);
+    expect(second[0]?.attemptCount).toBe(2);
+    await queue.acknowledge(first[0]!, "accepted", { providerId: "stale", error: null, mode: "live" });
+    expect([...queue.rows.values()][0]?.outcome).toBeNull();
+    expect([...queue.rows.values()][0]?.leasedBy).toBe("run-b");
+    const fresh = new FakeNotificationQueue();
+    fresh.enqueue(delivery({ deliveryId: "d2", eventId: "e2", channel: "email", recipientUserId: "u2" }));
+    const summary = await processDispatch({
+      queue: fresh,
+      config: cfg({ emailMode: "live", workerId: "test-worker" }),
+      clock: clock(),
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: { async send() { return liveOk(); } },
+    });
+    expect(summary.workerId).toMatch(/^test-worker:/);
+    expect(summary.accepted).toBe(1);
+  });
+
+  it("stops claiming work before the lease window ends", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    queue.enqueue(delivery({ deliveryId: "d2", eventId: "e2", channel: "email", recipientUserId: "u2", recipientEmail: "two@example.test" }));
+    const c = clock();
+    const sent: string[] = [];
+    await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live", leaseSeconds: 10 }),
+      clock: {
+        now: () => c.t,
+        sleep: async (ms: number) => {
+          c.t += ms;
+        },
+      },
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: {
+        async send(message) {
+          sent.push(message.to);
+          c.t += 10_000;
+          return liveOk();
+        },
+      },
+    });
+    expect(sent).toHaveLength(1);
+    expect([...queue.rows.values()].filter((row) => row.status === "leased")).toHaveLength(1);
   });
 });
 

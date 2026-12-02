@@ -81,8 +81,9 @@ export function describePushCapability(state: {
   permission: NotificationPermission | "unsupported";
   subscriptionSaved: boolean;
 }): PushCapability {
-  if (!state.supported) return "unsupported";
+  // iOS Safari tabs have no PushManager until the Home Screen app is opened.
   if (state.platform === "ios" && !state.standalone) return "install_required";
+  if (!state.supported) return "unsupported";
   if (state.permission === "denied") return "permission_denied";
   if (state.subscriptionSaved && state.permission === "granted") return "enabled";
   if (state.permission === "granted") return "ready";

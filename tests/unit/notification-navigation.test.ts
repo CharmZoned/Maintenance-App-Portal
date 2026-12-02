@@ -37,8 +37,8 @@ describe("push platform", () => {
       describePushCapability({
         platform: "ios",
         standalone: false,
-        supported: true,
-        permission: "default",
+        supported: false,
+        permission: "unsupported",
         subscriptionSaved: false,
       }),
     ).toBe("install_required");

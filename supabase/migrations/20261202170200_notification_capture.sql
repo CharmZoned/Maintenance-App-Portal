@@ -601,8 +601,8 @@ BEGIN
     BEGIN
       PERFORM public.notification_wake_dispatch();
     EXCEPTION
-      WHEN undefined_function THEN
-        NULL;
+      WHEN OTHERS THEN
+        RAISE NOTICE 'notification_wake_dispatch failed: %', SQLERRM;
     END;
   END IF;
 END;
@@ -811,12 +811,19 @@ BEGIN
       COALESCE(NEW.scheduled_for::text, '') || '|' ||
       COALESCE(NEW.scheduled_end_at::text, '')
     );
-  ELSIF v_history IS NOT NULL THEN
+  ELSIF v_history IS NOT NULL AND OLD.status IS DISTINCT FROM NEW.status THEN
     v_event_id := gen_random_uuid();
     v_source := 'history:' || v_history::text;
   ELSE
     v_event_id := gen_random_uuid();
-    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || extract(epoch FROM now())::text;
+    v_source := 'update:' || NEW.id::text || ':' || v_type || ':' || md5(
+      COALESCE(OLD.assigned_staff_id::text, '') || '|' ||
+      COALESCE(NEW.assigned_staff_id::text, '') || '|' ||
+      COALESCE(OLD.scheduled_for::text, '') || '|' ||
+      COALESCE(NEW.scheduled_for::text, '') || '|' ||
+      COALESCE(OLD.scheduled_end_at::text, '') || '|' ||
+      COALESCE(NEW.scheduled_end_at::text, '')
+    );
   END IF;
 
   v_meta := jsonb_build_object(

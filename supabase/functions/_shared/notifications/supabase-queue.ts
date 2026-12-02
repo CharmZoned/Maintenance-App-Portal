@@ -12,22 +12,29 @@ type RpcClient = {
 };
 
 export function supabaseQueue(client: RpcClient, workerId: string): QueueClient {
+  let activeWorkerId = workerId;
   return {
     async recoverExpiredLeases() {
       const { data, error } = await client.rpc("notification_recover_expired_leases");
       if (error) throw new Error(error.message);
       return typeof data === "number" ? data : 0;
     },
-    async claim(workerId, limit, leaseSeconds) {
+    async claim(workerId, limit, leaseSeconds, maxAttempts) {
+      activeWorkerId = workerId;
       const { data, error } = await client.rpc("notification_claim_deliveries", {
         p_worker_id: workerId,
         p_limit: limit,
         p_lease_seconds: leaseSeconds,
+        p_max_attempts: maxAttempts ?? 8,
       });
       if (error) throw new Error(error.message);
       if (data == null) return [];
       if (!Array.isArray(data)) throw new Error("invalid_claim_payload");
-      return data.map(parseClaimedRow);
+      return data.map((row) => {
+        const item = parseClaimedRow(row);
+        item.claimedBy = workerId;
+        return item;
+      });
     },
     async recheck(item) {
       const { data, error } = await client.rpc("notification_recheck_delivery", {
@@ -42,11 +49,12 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       const { error } = await client.rpc("notification_ack_delivery", {
         p_delivery_id: item.deliveryId,
         p_target_id: item.targetId,
-        p_worker_id: workerId,
+        p_worker_id: item.claimedBy || activeWorkerId,
         p_outcome: outcome,
         p_provider_id: detail.providerId,
         p_error: detail.error,
         p_mode: detail.mode,
+        p_attempts: item.attemptCount,
       });
       if (error) throw new Error(error.message);
     },
@@ -57,6 +65,8 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
         p_next_attempt_at: nextAttemptAt.toISOString(),
         p_error: errorText,
         p_retry_after_seconds: retryAfterSeconds,
+        p_worker_id: item.claimedBy || activeWorkerId,
+        p_attempts: item.attemptCount,
       });
       if (error) throw new Error(error.message);
     },

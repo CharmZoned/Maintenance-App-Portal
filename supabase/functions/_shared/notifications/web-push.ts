@@ -1,6 +1,8 @@
 import { classifyHttpStatus, parseRetryAfter, sanitizeError } from "./retry.ts";
 import type { PushMessage, TransportResult } from "./types.ts";
 
+const PUSH_FETCH_TIMEOUT_MS = 10_000;
+
 const encoder = new TextEncoder();
 
 function asBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -24,6 +26,7 @@ export async function sendWebPush(opts: PushMessage & {
   const response = await opts.fetchImpl(opts.endpoint, {
     method: "POST",
     redirect: "manual",
+    signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
     headers: {
       Authorization: authorization,
       TTL: String(opts.ttlSeconds),

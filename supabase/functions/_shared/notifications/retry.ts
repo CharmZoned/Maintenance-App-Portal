@@ -32,7 +32,9 @@ export function idempotencyWindowExpired(
 }
 
 export function shouldDeadLetter(attemptCount: number, maxAttempts: number): boolean {
-  return attemptCount >= maxAttempts;
+  // Claim increments attempts before the worker sees the row, so the Nth
+  // send is attemptCount === maxAttempts. Dead-letter only after that send.
+  return attemptCount > maxAttempts;
 }
 
 export function parseRetryAfter(header: string | null, fallbackSeconds: number | null = null): number | null {
@@ -57,7 +59,20 @@ export function classifyHttpStatus(status: number, channel: "email" | "push"): {
   }
   if (status === 429 || status >= 500) return { outcome: "retryable", revokeSubscription: false };
   if (status === 408) return { outcome: "retryable", revokeSubscription: false };
+  if (channel === "email" && (status === 401 || status === 403 || status === 409)) {
+    return { outcome: "retryable", revokeSubscription: false };
+  }
   return { outcome: "permanent_failed", revokeSubscription: false };
+}
+
+export function isEmailProviderAuthFailure(status: number | null | undefined): boolean {
+  return status === 401 || status === 403;
+}
+
+export const EMAIL_AUTH_BACKOFF_SECONDS = 15 * 60;
+
+export function isKeyFormatError(message: string): boolean {
+  return /key must be|invalid key|malformed|DataError|p256dh|VAPID/i.test(message);
 }
 
 export function sanitizeError(message: string | null | undefined, max = 180): string | null {
