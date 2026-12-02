@@ -79,7 +79,7 @@ export function PortalNavMenu({
               >
                 <span className="truncate">{item.label}</span>
                 {showCount ? (
-                  <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1.5 py-px text-[0.6875rem] font-medium text-on-brand">
+                  <span className="lg-micro inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1.5 py-px text-on-brand">
                     {item.count}
                   </span>
                 ) : null}
