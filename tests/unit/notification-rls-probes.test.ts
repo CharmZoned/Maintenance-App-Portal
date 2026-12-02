@@ -7,7 +7,7 @@
  * the row. "Invisible afterward" must never count as a denial.
  */
 import { describe, expect, test } from "vitest";
-import { expectRlsWriteDenied } from "../support/notification-contract";
+import { expectRlsWriteDenied, pushKeyLeaks } from "../support/notification-contract";
 
 type Row = { id: string; owner: string };
 type Result = { data: Row[] | null; error: { code?: string; message?: string } | null };
@@ -135,5 +135,38 @@ describe("expectRlsWriteDenied", () => {
     await expect(
       expectRlsWriteDenied({ data: null, error: { code: "23505", message: "duplicate key" } }, "x", ok),
     ).rejects.toThrow(/expected 42501/);
+  });
+});
+
+describe("pushKeyLeaks", () => {
+  const A = "landlord-a";
+  const B = "landlord-b";
+  const other = { endpoint: "https://push.example/b", p256dh: "BKEY", auth: "bauth" };
+  const ownRow = { id: 1, user_id: A, endpoint: "https://push.example/a", p256dh: "AKEY", auth_secret: "aauth" };
+
+  test("landlord A reading their own row, keys included, is not a leak", () => {
+    expect(pushKeyLeaks([ownRow], A, other)).toEqual([]);
+  });
+
+  test("B's row with endpoint/keys in A's result is a leak", () => {
+    const bRow = { id: 2, user_id: B, endpoint: other.endpoint, p256dh: other.p256dh, auth_secret: other.auth };
+    expect(pushKeyLeaks([ownRow, bRow], A, other).length).toBeGreaterThan(0);
+  });
+
+  test("an ownerless or differently-owned row with key columns is a leak, not a skip", () => {
+    expect(pushKeyLeaks([{ id: 3, endpoint: "https://push.example/x" }], A, other)).toEqual([
+      "key columns [endpoint] on a row owned by nobody",
+    ]);
+    expect(pushKeyLeaks([{ id: 4, owner_id: B, p256dh: "x" }], A, other)).toHaveLength(1);
+  });
+
+  test("B's secret value under a renamed column is a leak", () => {
+    expect(pushKeyLeaks([{ id: 5, user_id: A, device_url: other.endpoint }], A, other)).toHaveLength(1);
+  });
+
+  test("the d97e111 rule (no endpoint/p256dh/auth key on any landlord row) failed A's own row", () => {
+    const legacyPass = [ownRow].every((row) => !Object.keys(row).some((key) => /endpoint|p256dh|^auth$/i.test(key)));
+    expect(legacyPass).toBe(false);
+    expect(pushKeyLeaks([ownRow], A, other)).toEqual([]);
   });
 });

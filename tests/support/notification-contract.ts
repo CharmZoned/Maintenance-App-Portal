@@ -208,6 +208,37 @@ export async function expectRlsWriteDenied(
   expect(await opts.verifyUnchanged(), `${why}: privileged read shows the ${opts.op} was written`).toBe(true);
 }
 
+export type PushKeyRow = Record<string, unknown>;
+
+const PUSH_KEY_COLUMN = /endpoint|p256dh|^auth$|auth_secret|auth_key/i;
+
+/**
+ * Leaks in one caller's read of a push-subscription table.
+ * The caller's own rows (owner column === viewerId) may carry their keys.
+ * A key-like column on a row owned by someone else, or by nobody, is a leak,
+ * as is any row carrying one of the other user's seeded endpoint/key values.
+ */
+export function pushKeyLeaks(
+  rows: readonly PushKeyRow[],
+  viewerId: string,
+  other: { endpoint: string; p256dh: string; auth: string },
+  ownerColumn = "user_id",
+): string[] {
+  const problems: string[] = [];
+  const secrets = new Set([other.endpoint, other.p256dh, other.auth]);
+  for (const row of rows) {
+    const owner = typeof row[ownerColumn] === "string" ? (row[ownerColumn] as string) : null;
+    const keyCols = Object.keys(row).filter((key) => PUSH_KEY_COLUMN.test(key));
+    if (Object.values(row).some((v) => typeof v === "string" && secrets.has(v))) {
+      problems.push(`row owned by ${owner ?? "nobody"} exposes another user's endpoint or key`);
+    }
+    if (keyCols.length > 0 && owner !== viewerId) {
+      problems.push(`key columns [${keyCols.join(", ")}] on a row owned by ${owner ?? "nobody"}`);
+    }
+  }
+  return problems;
+}
+
 /** In-memory product email/push capture. Distinct from Auth `outbox()`. */
 export interface CapturedEmail {
   to: string;
