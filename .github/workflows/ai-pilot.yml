@@ -1,0 +1,205 @@
+name: AI pilot handoffs and QA
+
+on:
+  issues:
+    types: [labeled]
+  pull_request_target:
+    branches: [staging]
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  # This base-branch job only posts a fixed comment and never checks out pull request code.
+  design:
+    name: Request a design handoff
+    if: >-
+      github.repository == 'CharmZoned/Maintenance-App-Portal' &&
+      (github.event_name == 'issues' ||
+       (github.event_name == 'pull_request_target' &&
+        github.event.pull_request.head.repo.full_name == github.repository)) &&
+      github.event.sender.login == 'CharmZoned' &&
+      github.triggering_actor == 'CharmZoned' &&
+      github.event.sender.type == 'User' &&
+      (github.event.issue.state == 'open' || github.event.pull_request.state == 'open') &&
+      (contains(github.event.issue.labels.*.name, 'ai:pilot') ||
+       contains(github.event.pull_request.labels.*.name, 'ai:pilot')) &&
+      github.event.label.name == 'ai:design-needed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: [
+                'Design handoff requested. Open this item in the connected Claude Code session.',
+                'Record the design decision and the proposed scope in a comment.',
+                'If a wireframe is requested, link the editable Figma frames and note the relevant states.',
+                'Wait for the owner to approve the handoff before editing app code.'
+              ].join(' ')
+            });
+
+  approve:
+    name: Record the owner's implementation approval
+    if: >-
+      github.repository == 'CharmZoned/Maintenance-App-Portal' &&
+      github.event_name == 'issue_comment' &&
+      github.event.sender.login == 'CharmZoned' &&
+      github.triggering_actor == 'CharmZoned' &&
+      github.event.sender.type == 'User' &&
+      github.event.comment.author_association == 'OWNER' &&
+      contains(github.event.issue.labels.*.name, 'ai:pilot') &&
+      startsWith(github.event.comment.body, '/pilot approve ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const command = context.payload.comment;
+            const match = /^\/pilot approve (https:\/\/github\.com\/\S+#issuecomment-([1-9]\d*))$/.exec(command.body.trim());
+            if (!match) {
+              core.setFailed('Use /pilot approve followed by the URL of the proposed handoff comment.');
+              return;
+            }
+
+            const item = { ...context.repo, issue_number: context.issue.number };
+            const [{ data: issue }, { data: handoff }, { data: approval }] = await Promise.all([
+              github.rest.issues.get(item),
+              github.rest.issues.getComment({ ...context.repo, comment_id: Number(match[2]) }),
+              github.rest.issues.getComment({ ...context.repo, comment_id: command.id })
+            ]);
+            if (issue.state !== 'open' || !issue.labels.some(label => label.name === 'ai:pilot') ||
+                handoff.issue_url !== issue.url || handoff.html_url !== match[1] ||
+                handoff.id === approval.id || approval.body !== command.body ||
+                Date.parse(handoff.updated_at) > Date.parse(approval.created_at)) {
+              core.setFailed('Approve a handoff on this open pilot item. If the handoff changed, submit a new approval.');
+              return;
+            }
+
+            await github.rest.issues.addLabels({ ...item, labels: ['ai:implementation-approved'] });
+            await core.summary.addRaw('The owner approved [this handoff](' + handoff.html_url + ').').write();
+
+  qa:
+    name: Verify the current pilot pull request
+    if: >-
+      github.repository == 'CharmZoned/Maintenance-App-Portal' &&
+      github.event_name == 'issue_comment' &&
+      github.event.sender.login == 'CharmZoned' &&
+      github.triggering_actor == 'CharmZoned' &&
+      github.event.sender.type == 'User' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'ai:pilot') &&
+      github.event.comment.body == '/pilot qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const ref = { ...context.repo, pull_number: context.issue.number };
+            const { data: pr } = await github.rest.pulls.get(ref);
+            if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'staging' ||
+                pr.head.repo?.full_name !== pr.base.repo.full_name ||
+                !pr.labels.some(label => label.name === 'ai:pilot')) {
+              core.setFailed('QA requires an open, ready-for-review pilot pull request from this repository into staging.');
+              return;
+            }
+
+            const sha = pr.head.sha;
+            const status = {
+              ...context.repo,
+              sha,
+              context: 'AI pilot / QA',
+              target_url: context.serverUrl + '/' + pr.base.repo.full_name + '/actions/runs/' + context.runId
+            };
+            await github.rest.repos.createCommitStatus({
+              ...status, state: 'pending', description: 'Checking CI, Bugbot, Vercel and Supabase'
+            });
+
+            const commit = { ...context.repo, ref: sha, per_page: 100 };
+            const [files, checks, reviews, statuses, threadData] = await Promise.all([
+              github.paginate(github.rest.pulls.listFiles, { ...ref, per_page: 100 }),
+              github.paginate(github.rest.checks.listForRef, { ...commit, filter: 'latest' }),
+              github.paginate(github.rest.pulls.listReviews, { ...ref, per_page: 100 }),
+              github.rest.repos.listCommitStatusesForRef(commit),
+              github.graphql(
+                'query($owner:String!, $repo:String!, $number:Int!) {' +
+                ' repository(owner:$owner, name:$repo) { pullRequest(number:$number) {' +
+                ' reviewThreads(first:100) { pageInfo { hasNextPage } nodes {' +
+                ' isResolved isOutdated comments(first:1) { nodes { author { login } url } }' +
+                ' } } } } }',
+                { ...context.repo, number: ref.pull_number }
+              )
+            ]);
+
+            const blockers = [];
+            const passed = (app, name) => checks.some(check =>
+              check.app?.slug === app && check.name === name && check.conclusion === 'success'
+            );
+            for (const name of ['typecheck / build / test', 'browser smoke (emulator)']) {
+              if (!passed('github-actions', name)) blockers.push('Wait for ' + name + ' to pass.');
+            }
+
+            const changed = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
+            if (files.length !== pr.changed_files || changed.length === 0) {
+              blockers.push('Review the full changed-file list.');
+            }
+            if (changed.some(filename => !filename.startsWith('docs/'))) {
+              const vercel = statuses.data.find(result => result.context === 'Vercel');
+              if (vercel?.state !== 'success' ||
+                  !vercel.target_url?.startsWith('https://vercel.com/chrmstone/maintenance-app-portal/')) {
+                blockers.push('Wait for this commit’s Vercel deployment to succeed.');
+              }
+            }
+            if (changed.some(filename => filename.startsWith('supabase/')) &&
+                !passed('supabase', 'Supabase Preview')) {
+              blockers.push('Get a successful Supabase Preview run for this Supabase change.');
+            }
+
+            const bugbotPassed = checks.some(check =>
+              check.app?.slug === 'cursor' && /bugbot/i.test(check.name) && check.conclusion === 'success'
+            );
+            const bugbotReviewed = reviews.some(review =>
+              review.user?.login === 'cursor[bot]' && review.commit_id === sha && review.state === 'COMMENTED'
+            );
+            if (!bugbotPassed && !bugbotReviewed) blockers.push('Get a Bugbot review for this commit.');
+
+            const threads = threadData.repository.pullRequest.reviewThreads;
+            if (threads.pageInfo.hasNextPage) blockers.push('Check the complete Bugbot discussion before QA.');
+            for (const thread of threads.nodes) {
+              const first = thread.comments.nodes[0];
+              if (!thread.isResolved && !thread.isOutdated &&
+                  ['cursor', 'cursor[bot]'].includes(first?.author?.login)) {
+                blockers.push('Resolve [this Bugbot finding](' + first.url + ').');
+              }
+            }
+
+            await github.rest.repos.createCommitStatus({
+              ...status,
+              state: blockers.length ? 'failure' : 'success',
+              description: blockers.length ? 'Pilot QA needs attention' : 'Automated evidence verified'
+            });
+            core.summary.addHeading('Pilot QA for ' + sha.slice(0, 12));
+            if (blockers.length) {
+              await core.summary.addRaw('\n' + blockers.map(blocker => '- ' + blocker).join('\n'), true).write();
+              core.setFailed('Pilot QA found ' + blockers.length + ' item(s) to address.');
+            } else {
+              await core.summary.addRaw(
+                'Automated evidence is current. Record the relevant walkthrough and the owner’s acceptance on the pull request.'
+              ).write();
+            }
