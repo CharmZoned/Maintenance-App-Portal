@@ -39,14 +39,14 @@ export function ApprovalCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-foreground">{name}</h3>
+          <h3 className="lg-subsection truncate text-foreground">{name}</h3>
           {hasName ? (
-            <p className="truncate text-[13px] text-muted-foreground">{user.email ?? "(no email)"}</p>
+            <p className="text-xs truncate text-muted-foreground">{user.email ?? "(no email)"}</p>
           ) : null}
         </div>
         <PortalStatus status="pending" />
       </div>
-      <dl className="grid gap-1 text-[13px]">
+      <dl className="text-sm grid gap-1">
         <div className="flex flex-wrap gap-x-1.5">
           <dt className="sr-only">Role</dt>
           <dd className="font-medium text-foreground">{signupClaim(user)}</dd>

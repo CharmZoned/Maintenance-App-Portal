@@ -32,7 +32,7 @@ export function RentKpiStrip({ kpis }: { kpis: RentKpi[] }) {
       {kpis.map((kpi) => (
         <div key={kpi.label} className="rounded-sm border border-border bg-card p-5">
           <p className="lg-label uppercase text-muted-foreground">{kpi.label}</p>
-          <p className="mt-1.5 lg-heading text-foreground">{kpi.value}</p>
+          <p className="lg-stat mt-1.5 text-foreground">{kpi.value}</p>
           {kpi.caption ? <p className="mt-1.5 lg-caption text-muted-foreground">{kpi.caption}</p> : null}
         </div>
       ))}

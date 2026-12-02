@@ -262,7 +262,7 @@ export function AccountPage({
               onSubmit={saveProfile}
               className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
             >
-              <h2 className="text-[15px] font-semibold">Profile</h2>
+              <h2 className="lg-section">Profile</h2>
               <p className="text-xs text-muted-foreground">
                 Name and phone save to your Auth profile for this portal. Phone is not synced to the
                 tenant, landlord, or staff directory yet — maintenance and staff may still see the
@@ -317,7 +317,7 @@ export function AccountPage({
               onSubmit={updatePassword}
               className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
             >
-              <h2 className="text-[15px] font-semibold">Password</h2>
+              <h2 className="lg-section">Password</h2>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="acct-current-pw" className="text-xs font-medium text-muted-foreground">
                   Current password
@@ -358,7 +358,7 @@ export function AccountPage({
           </div>
 
           <section className="rounded-md border border-border bg-card p-4">
-            <h2 className="text-[15px] font-semibold">Notifications</h2>
+            <h2 className="lg-section">Notifications</h2>
             <p className="mb-2 text-xs text-muted-foreground">
               Preferences are saved on this device only (notification backend pending).
             </p>

@@ -14,7 +14,7 @@ export function BlockedPage({ title, message, onLogout, onRetry, retryLabel = "R
     <AuthShell>
       <AuthCard>
         <AuthNotice tone="muted">
-          <h1 className="text-[15px] font-semibold text-foreground">{title}</h1>
+          <h1 className="lg-title text-foreground">{title}</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{message}</p>
         </AuthNotice>
         <p className="text-xs text-muted-foreground">

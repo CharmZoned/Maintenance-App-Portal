@@ -271,7 +271,7 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                         {formatMoney(balance, app.settings.currency)}
                       </TableCell>
                       <TableCell>
-                        <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize", STATUS_TONE[c.status])}>
+                        <span className={cn("lg-micro inline-flex items-center rounded-full border px-2 py-0.5 capitalize", STATUS_TONE[c.status])}>
                           {c.status}
                         </span>
                       </TableCell>
@@ -320,7 +320,7 @@ function Stat({
     <Card className="p-4">
       <div className="stat-label">{label}</div>
       <div className={cn(
-        "mt-1 text-xl font-semibold tabular-nums",
+        "lg-stat mt-1 tabular-nums",
         tone === "positive" && "text-success",
         tone === "warn" && "text-warning",
         tone === "danger" && "text-destructive",

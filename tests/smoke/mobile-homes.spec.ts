@@ -38,9 +38,11 @@ for (const role of roles) {
       const box = await firstAction.boundingBox();
       if (width === 375) {
         expect(box, "first action header exists").not.toBeNull();
-        const tabs = page.getByRole("navigation", { name: "Primary" });
-        const bottomLimit = role === "admin" ? 667 : (await tabs.boundingBox())?.y ?? 667;
-        expect(box!.y + box!.height, "first action header is visible above the tab bar at 375×667 with ribbon").toBeLessThan(bottomLimit);
+        expect(box!.y + box!.height, "first action header is visible at 375×667 with ribbon").toBeLessThan(667);
+        // Navigation is the menu button at the top, never a bar along the bottom.
+        await expect(page.getByRole("button", { name: /^Open navigation menu/ })).toBeVisible();
+        // Role queries skip hidden elements: the desktop rail is in the DOM but not shown.
+        await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
@@ -69,6 +71,40 @@ for (const role of roles) {
       for (const href of destinations) {
         await page.locator(`[data-compact-kpis] a[href="${href}"]`).click();
         await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(href);
+        await page.goBack();
+        await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+      }
+      if (role !== "admin") {
+        // Phone menu: a dropdown from the header sized to the role's pages (not a
+        // full-height panel); navigates and closes.
+        const menuButton = page.getByRole("button", { name: /^Open navigation menu/ });
+        await menuButton.click();
+        const menu = page.getByRole("menu", { name: "Navigation" });
+        await expect(menu).toBeVisible();
+        const box = (await menu.boundingBox())!;
+        expect(box.height).toBeLessThan(375);
+        expect(box.width).toBeLessThan(300);
+        await page.waitForTimeout(300); // let the open animation finish for the capture
+        await page.screenshot({ path: path.join(folder, `${role}-menu.png`) });
+        await menu.getByRole("menuitem", { name: /^Messages/ }).click();
+        await expect(menu).toHaveCount(0);
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");
+        await page.goBack();
+        await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+        await menuButton.click();
+        await expect(menu).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        await expect(menuButton).toBeFocused();
+        // Rotating past md while it's open closes it: the rail takes over and the
+        // page is usable (the menu is modal, so a stale one would block it).
+        await menuButton.click();
+        await expect(menu).toBeVisible();
+        await page.setViewportSize({ width: 1024, height: 667 });
+        await expect(menu).toHaveCount(0);
+        await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Messages/ }).click();
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");
+        await page.setViewportSize({ width: 375, height: 667 });
         await page.goBack();
         await expect(page.locator("[data-compact-kpis]")).toBeVisible();
       }

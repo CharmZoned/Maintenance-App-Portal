@@ -176,7 +176,7 @@ export function RequestListTab({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-11 items-center whitespace-nowrap rounded-sm px-3 text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 md:min-h-8",
+        "text-sm inline-flex min-h-11 items-center whitespace-nowrap rounded-sm px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 md:min-h-8",
         active
           ? "bg-brand-tint font-medium text-brand-text"
           : "border border-border font-normal text-muted-foreground hover:bg-muted",
@@ -224,7 +224,7 @@ function SortHeader({
         onClick={() => onSortChange(nextSort(sort, field))}
         aria-label={active ? `${label}, sorted ${dirWords}. Activate to reverse.` : `Sort by ${label}`}
         className={cn(
-          "-mx-1 inline-flex items-center gap-1 rounded-xs px-1 py-0.5 text-[13px] font-medium leading-[18px] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
+          "text-sm -mx-1 inline-flex items-center gap-1 rounded-xs px-1 py-0.5 font-medium leading-[18px] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
@@ -462,7 +462,7 @@ function RequestListRow({
       >
         <RequestThumb url={thumbnailUrl} />
         <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold leading-[22px] text-foreground">{o.title}</div>
+          <div className="lg-subsection truncate text-foreground">{o.title}</div>
           <div className="truncate text-sm leading-5 text-muted-foreground">{item.context}</div>
         </div>
         {showAssignee ? (

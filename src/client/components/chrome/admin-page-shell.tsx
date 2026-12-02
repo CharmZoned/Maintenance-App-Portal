@@ -118,7 +118,7 @@ function AdminPageIntro({
   return (
     <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col">
-        <h1 className="lg-heading break-words text-foreground">{title}</h1>
+        <h1 className="lg-title break-words text-foreground">{title}</h1>
         {meta ? (
           <div className="lg-caption break-words text-muted-foreground">{meta}</div>
         ) : null}

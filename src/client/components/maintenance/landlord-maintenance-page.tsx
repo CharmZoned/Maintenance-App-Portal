@@ -362,7 +362,7 @@ function SummaryCard({
       <p className="lg-label uppercase text-muted-foreground">
         <ResponsiveText full={label} compact={labelCompact} />
       </p>
-      <p className="mt-1 lg-heading text-foreground">
+      <p className="lg-stat mt-1 text-foreground">
         <ResponsiveText full={value} compact={valueCompact} />
       </p>
       <p className="mt-1 lg-caption text-muted-foreground">

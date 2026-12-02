@@ -484,7 +484,7 @@ function Overview({
         {model.kpis.map((kpi) => (
           <div key={kpi.label} className="rounded-sm border border-border bg-card p-5">
             <p className="lg-label uppercase text-muted-foreground">{kpi.label}</p>
-            <p className="mt-1.5 lg-heading text-foreground">{kpi.value}</p>
+            <p className="lg-stat mt-1.5 text-foreground">{kpi.value}</p>
             <p className="mt-1.5 lg-caption text-muted-foreground">{kpi.caption}</p>
           </div>
         ))}
@@ -512,7 +512,7 @@ function Overview({
                 View rent roll
               </Button>
             </div>
-            <p className="lg-heading text-foreground">{model.rent.headline}</p>
+            <p className="lg-stat text-foreground">{model.rent.headline}</p>
             {model.rent.percent != null ? (
               <div>
                 <div className="h-2 overflow-hidden rounded-sm bg-muted" aria-hidden>
@@ -554,7 +554,7 @@ function Overview({
             <p className="lg-body-medium text-foreground">{model.maintenance.summary}</p>
             <div className="rounded-sm bg-muted p-3">
               <p className="lg-label uppercase text-muted-foreground">{model.maintenance.spendLabel}</p>
-              <p className="mt-0.5 lg-heading text-foreground">{model.maintenance.spendValue}</p>
+              <p className="lg-stat mt-0.5 text-foreground">{model.maintenance.spendValue}</p>
               <p className="mt-0.5 lg-caption text-muted-foreground">{model.maintenance.spendCaption}</p>
             </div>
             {model.maintenance.rows.map((row) => (

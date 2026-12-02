@@ -176,7 +176,7 @@ export function NotificationsPanel({
           <div className="relative shrink-0 px-6 pt-7">
             <LandlordScopeHeading label="Landlord portal" />
             <div className="mt-4 pr-12">
-              <h2 className="lg-heading text-foreground">Notifications</h2>
+              <h2 className="lg-section text-foreground">Notifications</h2>
             </div>
             <Button
               ref={closeRef}
@@ -277,7 +277,7 @@ export function NotificationsPanel({
   );
 
   const stubNote = items.some((i) => i.stub) ? (
-    <p className="shrink-0 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+    <p className="lg-micro shrink-0 border-t border-border px-4 py-2 text-muted-foreground">
       These alerts show here in the portal. Email and push alerts are coming soon.
     </p>
   ) : null;
@@ -303,7 +303,7 @@ export function NotificationsPanel({
           >
             Close
           </button>
-          <h2 className="text-base font-semibold">Notifications</h2>
+          <h2 className="lg-section">Notifications</h2>
           {unread ? (
             <button
               type="button"
@@ -339,7 +339,7 @@ export function NotificationsPanel({
         aria-label="Notifications"
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-          <h2 className="text-[15px] font-medium">Notifications</h2>
+          <h2 className="lg-section">Notifications</h2>
           <div className="flex items-center gap-3">
             {unread ? (
               <button
