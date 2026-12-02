@@ -4,7 +4,7 @@ import { envOf, gateLiveMode, mergeControls, parseChannelMode } from "../../supa
 import { isAllowedPushEndpoint } from "../../supabase/functions/_shared/notifications/endpoints.ts";
 import { processDispatch } from "../../supabase/functions/_shared/notifications/processor.ts";
 import { classifyHttpStatus, idempotencyWindowExpired, nextBackoffMs } from "../../supabase/functions/_shared/notifications/retry.ts";
-import { parseClaimedRow, parseRecheck } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
+import { parseClaimedRow, parseRecheck, partitionClaimedBatch, supabaseQueue } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
 import { eventCopy, isMessageEvent, renderEmail, renderPushPayload } from "../../supabase/functions/_shared/notifications/templates.ts";
 import { resendEmailTransport, sanitizeResendTag } from "../../supabase/functions/_shared/notifications/transports.ts";
 import { providerWebhookStoreResponse } from "../../supabase/functions/_shared/notifications/webhook.ts";
@@ -584,6 +584,77 @@ describe("[C] fail-closed RPC payloads and webhook recorder", () => {
       recipient_user_id: "u1",
       idempotency_key: "k1",
     })).toThrow(/invalid_claim_channel/);
+  });
+
+  it("keeps valid claimed rows when a sibling in the same batch is malformed", () => {
+    const good = {
+      delivery_id: "good",
+      event_id: "e1",
+      event_type: "request.created",
+      channel: "email",
+      recipient_user_id: "u1",
+      idempotency_key: "k1",
+    };
+    const bad = {
+      delivery_id: "bad",
+      event_id: "e2",
+      event_type: "request.created",
+      channel: "sms",
+      recipient_user_id: "u2",
+      idempotency_key: "k2",
+    };
+    const { valid, invalid } = partitionClaimedBatch([good, bad, { ...good, delivery_id: "good2", event_id: "e3", idempotency_key: "k3" }]);
+    expect(valid.map((row) => row.deliveryId)).toEqual(["good", "good2"]);
+    expect(invalid).toEqual([
+      { deliveryId: "bad", targetId: null, error: "invalid_claim_channel" },
+    ]);
+  });
+
+  it("acks only the malformed claimed row and still returns its valid siblings", async () => {
+    const calls: Array<{ fn: string; args?: Record<string, unknown> }> = [];
+    const queue = supabaseQueue(
+      {
+        async rpc(fn, args) {
+          calls.push({ fn, args });
+          if (fn === "notification_claim_deliveries") {
+            return {
+              data: [
+                {
+                  delivery_id: "good",
+                  event_id: "e1",
+                  event_type: "request.created",
+                  channel: "email",
+                  recipient_user_id: "u1",
+                  idempotency_key: "k1",
+                },
+                {
+                  delivery_id: "bad",
+                  event_id: "e2",
+                  event_type: "request.created",
+                  channel: "sms",
+                  recipient_user_id: "u2",
+                  idempotency_key: "k2",
+                },
+                "not-an-object",
+              ],
+              error: null,
+            };
+          }
+          return { data: null, error: null };
+        },
+      },
+      "test-worker",
+    );
+    const claimed = await queue.claim("test-worker", 10, 45);
+    expect(claimed.map((row) => row.deliveryId)).toEqual(["good"]);
+    const acks = calls.filter((call) => call.fn === "notification_ack_delivery");
+    expect(acks).toHaveLength(1);
+    expect(acks[0]?.args).toMatchObject({
+      p_delivery_id: "bad",
+      p_outcome: "permanent_failed",
+      p_error: "invalid_claim_channel",
+      p_worker_id: "test-worker",
+    });
   });
 
   it("returns 503 when the provider-event recorder RPC is missing", () => {
