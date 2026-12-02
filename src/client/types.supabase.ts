@@ -862,6 +862,42 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["NotificationReads"]["Insert"]>;
         Relationships: [];
       };
+      // ── W3 notifications (WS-6; 20261204200000): own rows only, text pre-rendered per audience ──
+      NotificationRecipients: {
+        Row: {
+          id: number;
+          event_id: number | null;
+          user_id: string;
+          audience: "admin" | "worker" | "landlord" | "tenant";
+          kind: string;
+          title: string;
+          body: string;
+          href: string | null;
+          dedupe_key: string | null;
+          created_at: string;
+          read_at: string | null;
+        };
+        /** No INSERT / UPDATE grant: written by the server fan-out; read_at only via notification_mark_read. */
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      NotificationPreferences: {
+        Row: {
+          user_id: string;
+          kind: string;
+          email: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          kind: string;
+          email?: boolean;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["NotificationPreferences"]["Insert"]>;
+        Relationships: [];
+      };
       MaintenanceRequestStaffNotes: {
         Row: {
           maintenance_request_id: number;
@@ -1382,6 +1418,15 @@ export interface Database {
       confirm_maintenance_request_fixed: {
         Args: { p_request_id: number; p_fixed: boolean; p_note?: string | null };
         Returns: Database["public"]["Tables"]["MaintenanceRequests"]["Row"];
+      };
+      // ── W3 notifications (WS-6): mark own rows read; returns how many changed ──
+      notification_mark_read: {
+        Args: { p_ids: number[] };
+        Returns: number;
+      };
+      notification_mark_all_read: {
+        Args: { p_before?: string | null };
+        Returns: number;
       };
       list_request_reporter_names: {
         Args: { p_request_ids: number[] };

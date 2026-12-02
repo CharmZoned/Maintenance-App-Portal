@@ -16,6 +16,14 @@
  *
  * Copy speaks to the reader ("Your request “Kitchen tap” was completed") and
  * never tells someone about themselves.
+ *
+ * Maintenance workflow v2 (FEATURES.maintenanceV2, contract §2.5). With the flag ON
+ * the bell also reads the durable feed (lib/notification-feed.ts: the user's own
+ * NotificationRecipients rows, text rendered server-side per audience) for workflow
+ * items. Status and urgent rows derived for a v2 request are then left out — the
+ * feed covers it — while v1 requests keep their derived rows and message rows stay
+ * inbox-backed. Feed rows keep their own read_at (marked through the RPC). With the
+ * flag OFF nothing about the bell changes: same queries, same rows.
  */
 import {
   hasRequestConversations,
@@ -25,7 +33,17 @@ import {
   type InboxConversation,
   type InboxViewer,
 } from "@/lib/inbox";
+import { FEATURES } from "@/lib/feature-flags";
 import { formatMessageTime, type NotificationItemData } from "@/lib/messages";
+import {
+  feedItem,
+  feedRowId,
+  isFeedItemId,
+  loadFeed,
+  markAllFeedRead,
+  markFeedRead,
+  type FeedRow,
+} from "@/lib/notification-feed";
 import { requestDayInSentence } from "@/lib/request-status";
 import { supabase } from "@/lib/supabase";
 import type { AppRole } from "@/types.supabase";
@@ -55,6 +73,8 @@ export interface NotificationRequestRow {
   submitted_by_tenant_id: number | null;
   assigned_staff_id: number | null;
   property_id: number | null;
+  /** Read only with the v2 flag on: 2 = covered by the feed, so no derived status / urgent row. */
+  workflow_version?: number | null;
 }
 
 export interface NotificationReadRow {
@@ -74,6 +94,11 @@ const URGENT_SCAN = 20;
 
 const REQUEST_COLUMNS =
   "id, title, priority, created_at, scheduled_for, submitted_by_tenant_id, assigned_staff_id, property_id";
+/** With the v2 flag on, the request lookups also say which workflow a request is on. */
+const REQUEST_COLUMNS_V2 =
+  "id, title, priority, created_at, scheduled_for, submitted_by_tenant_id, assigned_staff_id, property_id, workflow_version";
+
+const isV2Request = (request: NotificationRequestRow | undefined) => request?.workflow_version === 2;
 
 const ms = (iso: string | null | undefined) => {
   const t = iso ? Date.parse(iso) : Number.NaN;
@@ -289,6 +314,8 @@ export function buildNotifications(input: {
   reads: readonly NotificationReadRow[];
   propertyNames?: ReadonlyMap<number, string>;
   now?: Date;
+  /** v2 flag on: the reader's feed rows. Undefined (flag off) leaves the legacy bell untouched. */
+  feed?: readonly FeedRow[];
 }): NotificationItemData[] {
   const now = input.now ?? new Date();
   const since = now.getTime() - NOTIFICATION_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -323,6 +350,8 @@ export function buildNotifications(input: {
     if (ms(event.created_at) < since) continue;
     const dedupe = `${event.maintenance_request_id}:${statusKind(event.to_status)}`;
     if (seenStatus.has(dedupe)) continue;
+    // v2 requests notify through the feed (only known when the flag is on).
+    if (input.feed && isV2Request(requests.get(event.maintenance_request_id))) continue;
     const item = statusItem(event, input.viewer, requests, propertyNames, now);
     if (!item) continue;
     seenStatus.add(dedupe);
@@ -332,9 +361,15 @@ export function buildNotifications(input: {
   if (input.viewer.role === "landlord") {
     for (const request of input.urgent) {
       if (ms(request.created_at) < since) continue;
+      if (input.feed && isV2Request(request)) continue;
       const item = urgentItem(request, propertyNames, now);
       if (item) items.push(unreadAfterMarks(item));
     }
+  }
+
+  for (const row of input.feed ?? []) {
+    if (ms(row.created_at) < since) continue;
+    items.push(feedItem(row, now));
   }
 
   return items
@@ -392,14 +427,21 @@ export interface NotificationsSnapshot {
 /** Everything the bell shows for `viewer`. */
 export async function loadNotifications(
   viewer: NotificationViewer,
-  opts?: { propertyNames?: ReadonlyMap<number, string>; now?: Date },
+  opts?: {
+    propertyNames?: ReadonlyMap<number, string>;
+    now?: Date;
+    /** Read the v2 feed too. Defaults to FEATURES.maintenanceV2; off = the legacy bell exactly. */
+    v2?: boolean;
+  },
 ): Promise<NotificationsSnapshot> {
   const now = opts?.now ?? new Date();
+  const v2 = opts?.v2 ?? FEATURES.maintenanceV2;
+  const columns: string = v2 ? REQUEST_COLUMNS_V2 : REQUEST_COLUMNS;
   const since = new Date(now.getTime() - NOTIFICATION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const none = Promise.resolve({ data: [] as never[], error: null });
   const toStatuses = viewer.role === "landlord" ? ["Closed"] : ["Scheduled", "In Progress", "Closed"];
 
-  const [inbox, history, urgent, reads] = await Promise.all([
+  const [inbox, history, urgent, reads, feed] = await Promise.all([
     loadInbox(viewer),
     supabase
       .from("MaintenanceRequestStatusHistory")
@@ -411,20 +453,21 @@ export async function loadNotifications(
     viewer.role === "landlord"
       ? supabase
           .from("MaintenanceRequests")
-          .select(REQUEST_COLUMNS)
+          .select(columns)
           .in("priority", ["High", "Urgent"])
           .gte("created_at", since)
           .order("created_at", { ascending: false })
           .limit(URGENT_SCAN)
       : none,
     supabase.from("NotificationReads").select("item_key, read_at"),
+    v2 ? loadFeed({ since }) : Promise.resolve(undefined),
   ]);
   fail(history.error);
   fail(urgent.error);
   fail(reads.error);
 
   const statusEvents = (history.data ?? []) as StatusEventRow[];
-  const urgentRows = (urgent.data ?? []) as NotificationRequestRow[];
+  const urgentRows = (urgent.data ?? []) as unknown as NotificationRequestRow[];
 
   // Titles for the requests the other sources name (one lookup, bounded).
   const known = new Set(urgentRows.map((r) => r.id));
@@ -439,7 +482,7 @@ export async function loadNotifications(
   }
   const ids = [...wanted].slice(0, STATUS_SCAN + MESSAGE_CAP);
   const lookup = ids.length
-    ? await supabase.from("MaintenanceRequests").select(REQUEST_COLUMNS).in("id", ids)
+    ? await supabase.from("MaintenanceRequests").select(columns).in("id", ids)
     : { data: [] as NotificationRequestRow[], error: null };
   fail(lookup.error);
 
@@ -454,6 +497,7 @@ export async function loadNotifications(
       reads: (reads.data ?? []) as NotificationReadRow[],
       propertyNames: opts?.propertyNames,
       now,
+      ...(feed ? { feed } : {}),
     }),
   };
 }
@@ -467,6 +511,11 @@ export async function markNotificationRead(
   if (item.id.startsWith("msg:")) {
     const conversation = snapshot.inbox.find((c) => `msg:${c.key}` === item.id);
     if (conversation?.unread) await markConversationRead(conversation, conversation.last.at, viewer);
+    return;
+  }
+  const feedId = feedRowId(item.id);
+  if (feedId != null) {
+    await markFeedRead([feedId]);
     return;
   }
   const { error } = await supabase
@@ -496,11 +545,14 @@ export async function markAllNotificationsRead(
   viewer: InboxViewer,
 ): Promise<void> {
   const conversations = conversationsToMarkRead(snapshot);
-  const newest = snapshot.items
-    .filter((i) => !i.id.startsWith("msg:"))
-    .reduce<string | null>((best, i) => (i.at && ms(i.at) > ms(best) ? i.at : best), null);
+  const newestOf = (items: NotificationItemData[]) =>
+    items.reduce<string | null>((best, i) => (i.at && ms(i.at) > ms(best) ? i.at : best), null);
+  const newest = newestOf(snapshot.items.filter((i) => !i.id.startsWith("msg:") && !isFeedItemId(i.id)));
+  const feedItems = snapshot.items.filter((i) => isFeedItemId(i.id));
 
   const writes: Promise<unknown>[] = conversations.map((c) => markConversationRead(c, c.last.at, viewer));
+  // v2 feed rows: every own row up to the newest shown (a server time), through the RPC.
+  if (feedItems.some((i) => i.unread)) writes.push(markAllFeedRead(newestOf(feedItems)));
   if (newest) {
     writes.push(
       (async () => {
