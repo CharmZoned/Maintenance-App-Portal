@@ -563,6 +563,10 @@ COMMENT ON FUNCTION private.has_open_offer_to_me(bigint) IS
 REVOKE ALL ON FUNCTION private.has_open_offer_to_me(bigint) FROM public, anon;
 GRANT EXECUTE ON FUNCTION private.has_open_offer_to_me(bigint) TO authenticated, service_role;
 
+-- Base: 20261201120400_w0_landlord_owns_property_level (which already folds in
+-- staging #111, 20261130140000). The landlord arm stays a column predicate, not
+-- landlord_owns_request(id), so a landlord's report-an-issue INSERT ... RETURNING
+-- still sees its own new row. Only the offer-preview branch is new.
 DROP POLICY IF EXISTS maintenance_requests_select ON public."MaintenanceRequests";
 CREATE POLICY maintenance_requests_select ON public."MaintenanceRequests"
   FOR SELECT TO authenticated

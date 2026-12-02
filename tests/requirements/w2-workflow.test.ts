@@ -832,3 +832,107 @@ describe("[W2] concurrency and idempotency (emulator, serial)", () => {
     expect([bad.error?.code, bad.error?.hint]).toEqual(["22023", "p_filter"]);
   });
 });
+
+// ── Landlord-created requests (staging #111, LP-B1) ────────────────
+// A landlord's report-an-issue row has submitted_by_tenant_id NULL and the
+// landlord as the reporter. It must walk both workflows; tenants never see it
+// (not even the tenant of the unit), so nothing in the v2 tenant views or
+// tenant RPCs applies to it.
+describe("[W2] a landlord-created request (#111, LP-B1) works on v1 and v2", () => {
+  const landlordDraft = (title: string, unitId: number | null) => ({
+    title,
+    description: "Reported by the owner.",
+    category: "Plumbing",
+    property_id: world.property.id,
+    unit_id: unitId,
+    permission_to_enter: true,
+  });
+
+  test("[W2] v2: the owner reports it, adds photos until it is authorized, approves, and it closes; tenants are never involved", async () => {
+    await signInApp("landlord");
+    const created = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: common-area leak", null));
+    const id = created.id;
+    const ownerPhoto = await data.uploadMaintenancePhoto(id, pngFile("owner.png"));
+    await signOutApp();
+    const [row] = await sql<{ workflow_version: number; work_stage: string; submitted_by_tenant_id: string | null; unit_id: string | null }>(
+      `select workflow_version, work_stage, submitted_by_tenant_id, unit_id from public."MaintenanceRequests" where id = $1`, [id]);
+    expect(row).toEqual({ workflow_version: 2, work_stage: "submitted", submitted_by_tenant_id: null, unit_id: null });
+    await expectViews(id, { admin: ["triage", null], landlord: [null, "office"], tenant: "hidden", worker: "hidden" });
+
+    // No tenant to ask; the tenant cannot withdraw it; the owner cannot cancel it either (office only).
+    const noTenant = await refused("admin", "mr_request_info", id, { p_request_id: id, p_from: "tenant", p_question: "When are you home?" });
+    expect(noTenant.hint).toBe("INVALID_TRANSITION");
+    expect((await act("tenant", "mr_cancel", id, { p_request_id: id, p_cancel_code: "tenant_withdrew", p_note: null, p_fee_cents: null })).error).not.toBeNull();
+    expect((await act("landlord", "mr_cancel", id, { p_request_id: id, p_cancel_code: "other", p_note: null, p_fee_cents: null })).error).not.toBeNull();
+
+    await ok("admin", "mr_triage", id, { p_request_id: id, p_priority: "Normal", p_category: null });
+    const o = await offer(id, world.staff.worker.id);
+    // The offered worker previews the request, the owner's photo and the address.
+    expect(((await clients.worker.from("MaintenanceRequests").select("id").eq("id", id)).data ?? []).length).toBe(1);
+    expect(((await clients.worker.from("MaintenanceRequestPhotos").select("id").eq("maintenance_request_id", id)).data ?? []).length).toBe(1);
+    expect((await clients.worker.storage.from("maintenance-photos").createSignedUrl(ownerPhoto.storage_path, 60)).error).toBeNull();
+    const locations = (await rpc("worker", "list_available_job_locations")).data as Array<{ maintenance_request_id: number; unit_label: string | null; property_name: string }>;
+    expect(locations.find((l) => Number(l.maintenance_request_id) === id)).toMatchObject({ unit_label: null, property_name: "Maple Court" });
+
+    // Still reviewing (status Open, unassigned): the owner may add another photo.
+    await signInApp("landlord");
+    await data.uploadMaintenancePhoto(id, pngFile("owner-2.png"));
+    await signOutApp();
+
+    await ok("worker", "mr_worker_respond", id, { p_offer_id: o.offer_id, p_action: "accept", p_counter_cents: null, p_reason: null });
+    const pending = (await rpc("landlord", "list_my_pending_approvals")).data as Array<{ request_id: number; unit_name: string | null }>;
+    expect(pending.find((p) => p.request_id === id)).toBeTruthy();
+    await ok("landlord", "mr_landlord_decide", id, { p_approval_id: await approvalId(id), p_decision: "approve", p_note: null, p_target_cents: null });
+    expect(await stage(id)).toMatchObject({ work_stage: "authorized", assigned_staff_id: world.staff.worker.id });
+
+    // Authorized means assigned: the owner's create-time photo grant has ended.
+    await signInApp("landlord");
+    await expect(data.uploadMaintenancePhoto(id, pngFile("late.png"))).rejects.toThrow();
+    await signOutApp();
+    expect((await clients.landlord.storage.from("maintenance-photos").remove([ownerPhoto.storage_path])).data ?? []).toEqual([]);
+
+    await schedule(id);
+    await ok("worker", "mr_start_work", id, { p_request_id: id });
+    await complete(id);
+    // No tenant: the owner and the office see it complete; nobody is asked to confirm the fix.
+    await expectViews(id, { admin: ["verify_completion", null], landlord: [null, "office"], tenant: "hidden" });
+    await ok("admin", "mr_verify_and_close", id, { p_request_id: id, p_note: null });
+    await expectViews(id, { admin: [null, null], landlord: [null, null], tenant: "hidden" });
+
+    // The tenant of the property never sees the row, its photos or its thread.
+    expect((await clients.tenant.from("MaintenanceRequests").select("id").eq("id", id)).data).toEqual([]);
+    expect((await clients.tenant.from("MaintenanceRequestPhotos").select("id").eq("maintenance_request_id", id)).data).toEqual([]);
+  });
+
+  test("[W2] v1 (switch off): the owner's unit request is worked and closed the legacy way; the unit's tenant cannot confirm or reopen it", async () => {
+    await setSwitch(false);
+    await signInApp("landlord");
+    const created = await data.submitLandlordMaintenanceRequest(landlordDraft("Owner: unit 1A radiator", world.units.a.id));
+    const id = created.id;
+    await data.uploadMaintenancePhoto(id, pngFile("radiator.png"));
+    await signOutApp();
+    expect(await stage(id)).toMatchObject({ work_stage: null, status: "Open" });
+    expect(await view("landlord", id)).toEqual({ request_id: id, workflow_version: 1 });
+    expect((await rpc("tenant", "get_request_workflow", { p_request_id: id })).error?.code).toBe("P0002");
+
+    await sql(
+      `update public."MaintenanceRequests"
+          set status = 'Scheduled', assigned_staff_id = $2, scheduled_for = now() + interval '1 day'
+        where id = $1`,
+      [id, world.staff.worker.id],
+    );
+    await signInApp("worker");
+    await data.updateWorkOrder(id, { status: "in_progress" }, { previousStatus: "scheduled" });
+    await data.uploadMaintenancePhoto(id, pngFile("fixed.png"));
+    await data.updateWorkOrder(id, { status: "closed", resolution_notes: "Bled the radiator." }, { previousStatus: "in_progress" });
+    expect(await stage(id)).toMatchObject({ status: "Closed" });
+
+    await signInApp("landlord");
+    expect((await data.listWorkOrders({ status: "closed" })).map((w) => w.id)).toContain(id);
+    await signInApp("tenant");
+    await expect(data.confirmMaintenanceRequestFixed(id)).rejects.toThrow();
+    await expect(data.reopenMaintenanceRequestNotFixed(id, "Still cold")).rejects.toThrow();
+    await signOutApp();
+    expect(await stage(id)).toMatchObject({ status: "Closed" });
+  });
+});
