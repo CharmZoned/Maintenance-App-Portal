@@ -1412,6 +1412,129 @@ export async function updateSettings(patch: Record<string, string>): Promise<Rec
   return getSettings();
 }
 
+/**
+ * Office settings › Rent defaults (admin). Saves the due day and late fee
+ * together through `admin_update_rent_defaults` (one transaction, one audit
+ * row) and returns every Settings key, so grace days and currency stay as stored.
+ */
+export async function updateRentDefaults(input: {
+  defaultRentDueDay: number;
+  lateFeeAmount: number;
+}): Promise<Record<string, string>> {
+  const { error } = await supabase.rpc("admin_update_rent_defaults", {
+    p_default_rent_due_day: input.defaultRentDueDay,
+    p_late_fee_amount: input.lateFeeAmount,
+  });
+  if (error) throwSb(error);
+  return getSettings();
+}
+
+export type OfficeContactRow = Tables<"OfficeContact">;
+
+/**
+ * The office contact singleton. Approved accounts can read it; anyone else
+ * (and an environment without the table) gets null, and callers fall back to
+ * the VITE_SUPPORT_* values.
+ */
+export async function getOfficeContact(): Promise<OfficeContactRow | null> {
+  const { data, error } = await supabase.from("OfficeContact").select("*").maybeSingle();
+  if (error) throwSb(error);
+  return (data as OfficeContactRow | null) ?? null;
+}
+
+/** Office settings › Office contact (admin). Blank values clear a line. */
+export async function updateOfficeContact(input: {
+  officePhone: string;
+  officeEmail: string;
+  afterHoursPhone: string;
+}): Promise<OfficeContactRow> {
+  const { data, error } = await supabase.rpc("admin_update_office_contact", {
+    p_office_phone: input.officePhone,
+    p_office_email: input.officeEmail,
+    p_after_hours_phone: input.afterHoursPhone,
+  });
+  if (error) throwSb(error);
+  return data as OfficeContactRow;
+}
+
+// ── Account: the signed-in user's directory phone ─────────────────
+
+/** Which directory record holds the signed-in user's operational phone. */
+export type DirectoryPhoneKind = "tenant" | "landlord" | "staff";
+
+async function myRoleLinks(): Promise<{
+  tenant_id: number | null;
+  landlord_id: number | null;
+  staff_id: number | null;
+} | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data, error } = await supabase
+    .from("user_roles")
+    .select("tenant_id, landlord_id, staff_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) throwSb(error);
+  return (data as { tenant_id: number | null; landlord_id: number | null; staff_id: number | null } | null) ?? null;
+}
+
+/**
+ * The phone stored on the signed-in user's own Tenants / Landlords / Staff row,
+ * or null when it is empty. Throws when the row cannot be read.
+ */
+export async function getMyDirectoryPhone(kind: DirectoryPhoneKind): Promise<string | null> {
+  const links = await myRoleLinks();
+  if (kind === "tenant") {
+    if (links?.tenant_id == null) throw new Error("Your account is not linked to a tenant record.");
+    const { data, error } = await supabase
+      .from("Tenants")
+      .select("mobile_phone")
+      .eq("id", links.tenant_id)
+      .maybeSingle();
+    if (error) throwSb(error);
+    return (data as { mobile_phone: string | null } | null)?.mobile_phone ?? null;
+  }
+  if (kind === "landlord") {
+    if (links?.landlord_id == null) throw new Error("Your account is not linked to an owner record.");
+    const { data, error } = await supabase
+      .from("Landlords")
+      .select("mobile_phone")
+      .eq("id", links.landlord_id)
+      .maybeSingle();
+    if (error) throwSb(error);
+    return (data as { mobile_phone: string | null } | null)?.mobile_phone ?? null;
+  }
+  if (links?.staff_id == null) throw new Error("Your account is not linked to a staff record.");
+  const { data, error } = await supabase.from("Staff").select("phone").eq("id", links.staff_id).maybeSingle();
+  if (error) throwSb(error);
+  return (data as { phone: string | null } | null)?.phone ?? null;
+}
+
+/**
+ * Save the signed-in user's directory phone and return the value the database
+ * stored. Tenants and owners use their phone-only procedures; staff use a
+ * phone-only call to `update_staff_profile` (an empty string clears it, null
+ * would leave it unchanged).
+ */
+export async function updateMyDirectoryPhone(kind: DirectoryPhoneKind, phone: string): Promise<string | null> {
+  const value = phone.trim();
+  if (kind === "tenant") {
+    const { data, error } = await supabase.rpc("update_tenant_phone", { p_mobile_phone: value || null });
+    if (error) throwSb(error);
+    return (data as string | null) ?? null;
+  }
+  if (kind === "landlord") {
+    const { data, error } = await supabase.rpc("update_landlord_phone", { p_mobile_phone: value || null });
+    if (error) throwSb(error);
+    return (data as string | null) ?? null;
+  }
+  const { data, error } = await supabase.rpc("update_staff_profile", { p_phone: value });
+  if (error) throwSb(error);
+  return (data as { phone: string | null } | null)?.phone ?? null;
+}
+
 // ── Maintenance / work orders ─────────────────────────────────────
 
 /** Staff/admin-only; RLS returns no rows for landlord/tenant (not an error). */
