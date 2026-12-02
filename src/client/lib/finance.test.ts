@@ -79,6 +79,18 @@ describe("finance wrappers", () => {
     expect(calls[1].args).toEqual({ p_kind: "ar_aging", p_from: null, p_to: "2026-12-31" });
   });
 
+  it("sends what the office saw per payout item (expected kind and default) and checks it first", async () => {
+    const { api, calls } = fake(() => env({ payout_id: 3, total_cents: -3000, request_ids: [1] }));
+    await api.recordPayout({
+      staffId: 4, items: [{ requestId: 1, expectedKind: "clawback", expectedDefaultCents: 3000 }], method: "zelle", idempotencyKey: KEY,
+    });
+    expect(calls[0].args).toMatchObject({ p_items: [{ request_id: 1, expected_kind: "clawback", expected_default_cents: 3000 }] });
+    await expect(api.recordPayout({
+      staffId: 4, items: [{ requestId: 1, expectedKind: "refund" as never }], method: "ach", idempotencyKey: KEY,
+    })).rejects.toMatchObject({ field: "items[0].expectedKind" });
+    expect(calls).toHaveLength(1);
+  });
+
   it("reads a SQL NULL list as [] and refuses a response off contract", async () => {
     const { api } = fake((fn) => (fn === "fin_my_invoices" ? { data: null, error: null } : { data: [{ amount_cents: "lots" }], error: null }));
     expect(await api.myInvoices()).toEqual([]);

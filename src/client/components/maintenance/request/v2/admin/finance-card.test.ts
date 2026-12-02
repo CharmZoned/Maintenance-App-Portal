@@ -12,6 +12,7 @@ import {
   choose,
   click,
   envelope,
+  fail,
   fakeFinance,
   hasButton,
   lastCall,
@@ -26,7 +27,7 @@ import type { AdminFinance } from "@/lib/finance";
 import { workflowApi } from "@/lib/maintenance-workflow";
 import type { AdminPanelContext } from "./admin-action";
 import { order, staff, view } from "./admin-panel.test-kit";
-import { FinanceCard, financeActions, payableWorkers } from "./finance-card";
+import { FinanceCard, financeActions, payableWorkers, voidPayoutText } from "./finance-card";
 
 let fake: FakeFinance;
 let m: Mounted | null = null;
@@ -140,8 +141,67 @@ describe("FinanceCard worker payouts after an adjustment, and former workers", (
     await click("Record payout", dialog);
     const sent = lastCall(fake, "fin_record_payout").args as { p_staff_id: number; p_items: Array<Record<string, unknown>> };
     expect(sent.p_staff_id).toBe(4);
-    expect(sent.p_items).toEqual([{ request_id: 12 }]);
+    // No amount (the default), plus what the card showed: a top-up of $15.
+    expect(sent.p_items).toEqual([{ request_id: 12, expected_kind: "adjustment", expected_default_cents: 1500 }]);
     expect(c.notifySuccess).toHaveBeenCalledWith("Payout recorded");
+  });
+
+  it("a stale view: the server says the balance changed, and the dialog says so and stays open", async () => {
+    fake.on("fin_record_payout", () =>
+      fail({ code: "P0001", hint: "BALANCE_CHANGED", message: "What is owed on a job in this payout changed: reload and check" }));
+    const c = ctx(finance({
+      worker_payout_status: "clawback_pending",
+      payout_items: [PAID_ITEM],
+      worker_balances: [{ staff_id: 4, staff_name: "Sam Fixit", status: "clawback_pending", outstanding_cents: -3000, is_assigned: true }],
+    }));
+    m = await mount(fake, createElement(FinanceCard, { ctx: c }));
+    await click("Collect $30 clawback");
+    const dialog = document.querySelector('[data-testid="payout-dialog"]')!;
+    await click("Record clawback", dialog);
+    expect(lastCall(fake, "fin_record_payout").args).toMatchObject({
+      p_items: [{ request_id: 12, expected_kind: "clawback", expected_default_cents: 3000 }],
+    });
+    expect(text(dialog)).toContain("The balance changed since this was opened. Reload and check");
+    expect(document.querySelector('[data-testid="payout-dialog"]')).not.toBeNull();
+    expect(c.notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it("Void names what it voids: a former worker's clawback, with what happens after", async () => {
+    const clawbackItem = { ...PAID_ITEM, id: 9, payout_id: 8, kind: "clawback" as const, amount_cents: -2000, payout_total_cents: -2000 };
+    const bItem = { ...PAID_ITEM, id: 2, payout_id: 4, staff_id: 5, amount_cents: 15000, payout_total_cents: 15000 };
+    fake.on("fin_void_payout", () => ok(envelope({ payout_id: 8, request_ids: [12] })));
+    const c = ctx(finance({
+      worker_payout_status: "paid",
+      payout_items: [clawbackItem, bItem, PAID_ITEM],
+      worker_balances: [
+        { staff_id: 5, staff_name: "Ada Bell", status: "paid", outstanding_cents: 0, is_assigned: true },
+        { staff_id: 4, staff_name: "Sam Fixit", status: "paid", outstanding_cents: 0, is_assigned: false },
+      ],
+    }));
+    m = await mount(fake, createElement(FinanceCard, { ctx: c }));
+    expect(hasButton("Void payout")).toBe(false);
+    await click("Void clawback · Sam Fixit");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(text(dialog)).toContain("The $20 clawback from Sam Fixit is undone: they owe it again.");
+    expect(text(dialog)).not.toContain("becomes due again");
+    await type("#fin-reason", "Check bounced");
+    await click("Void clawback", dialog);
+    expect(lastCall(fake, "fin_void_payout").args).toMatchObject({ p_payout_id: 8, p_reason: "Check bounced" });
+    expect(c.notifySuccess).toHaveBeenCalledWith("Clawback voided");
+  });
+
+  it("voidPayoutText: the assigned worker's pay is due again; a former worker's can't be paid again; a top-up is owed again", () => {
+    expect(voidPayoutText(PAID_ITEM, "Sam Fixit", true, false)).toEqual({
+      label: "Void payout", title: "Void payout", description: "Sam Fixit's pay for this job becomes due again.", done: "Payout voided",
+    });
+    expect(voidPayoutText(PAID_ITEM, "Sam Fixit", false, true)).toMatchObject({
+      label: "Void payout · Sam Fixit",
+      description: "Sam Fixit is no longer this job's worker: after the void they can't be paid for it again.",
+    });
+    expect(voidPayoutText({ ...PAID_ITEM, kind: "adjustment", amount_cents: 1500, payout_total_cents: 4500 }, "Sam Fixit", true, false)).toMatchObject({
+      label: "Void top-up",
+      description: "The $15 top-up to Sam Fixit is undone: it is owed to them again. The other jobs in the same payout are voided too.",
+    });
   });
 
   it("a former worker's clawback is offered next to the assigned worker; a different amount needs a note and is sent", async () => {

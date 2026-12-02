@@ -26,6 +26,7 @@ import {
   reversibleTxns,
   TXN_TYPE_LABEL,
   type AdminFinance,
+  type AdminPayoutItem,
   type AdminTransaction,
   type PayoutItemKind,
   type TxnType,
@@ -42,7 +43,7 @@ type Dialog =
   | { kind: "void-invoice" }
   | { kind: "txn"; type: TxnType; reversesId?: number }
   | { kind: "payout"; worker: PayableWorker }
-  | { kind: "void-payout"; payoutId: number }
+  | { kind: "void-payout"; item: AdminPayoutItem; text: VoidPayoutText }
   | { kind: "adjust" };
 
 const TXN_ACTIONS: Array<{ type: TxnType; label: string }> = [
@@ -136,6 +137,37 @@ export function payoutButtonLabel(w: PayableWorker, name: string, several: boole
   }
 }
 
+export interface VoidPayoutText {
+  label: string;
+  title: string;
+  description: string;
+  /** The success toast. */
+  done: string;
+}
+
+/**
+ * The void action for one live payout item: says what it voids (payout, top-up
+ * or clawback; whose, when there are several workers or it is a former
+ * worker's) and what happens after.
+ */
+export function voidPayoutText(item: AdminPayoutItem, name: string, isAssigned: boolean, severalWorkers: boolean): VoidPayoutText {
+  const what = item.kind === "adjustment" ? "top-up" : item.kind === "clawback" ? "clawback" : "payout";
+  const who = severalWorkers || !isAssigned ? ` · ${name}` : "";
+  const others = item.payout_total_cents !== item.amount_cents ? " The other jobs in the same payout are voided too." : "";
+  let description: string;
+  if (item.kind === "adjustment") {
+    description = `The ${money(item.amount_cents)} top-up to ${name} is undone: it is owed to them again.`;
+  } else if (item.kind === "clawback") {
+    description = `The ${money(-item.amount_cents)} clawback from ${name} is undone: they owe it again.`;
+  } else if (isAssigned) {
+    description = `${name}'s pay for this job becomes due again.`;
+  } else {
+    description = `${name} is no longer this job's worker: after the void they can't be paid for it again.`;
+  }
+  const done = `${what.charAt(0).toUpperCase()}${what.slice(1)} voided`;
+  return { label: `Void ${what}${who}`, title: `Void ${what}`, description: description + others, done };
+}
+
 export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
   const { view, order, staff, requestId } = ctx;
   const finance = view.finance;
@@ -162,7 +194,17 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
   const balances = finance.worker_balances.filter(
     (b) => b.staff_id != null && b.outstanding_cents != null && b.outstanding_cents !== 0,
   );
+  // The newest live item (a top-up / clawback comes before the payout it settles,
+  // which the server requires: HAS_SETTLEMENTS).
   const livePayout = finance.payout_items.find((item) => !item.voided && item.payout_status !== "void");
+  const livePayoutText = livePayout
+    ? voidPayoutText(
+        livePayout,
+        nameOf(livePayout.staff_id, finance.worker_balances.find((b) => b.staff_id === livePayout.staff_id)?.staff_name ?? null),
+        finance.worker_balances.find((b) => b.staff_id === livePayout.staff_id)?.is_assigned ?? livePayout.staff_id === order.assigned_staff_id,
+        finance.worker_balances.length > 1,
+      )
+    : null;
   const txnAllowed: Record<TxnType, boolean> = {
     payment: avail.payment,
     refund: avail.refund,
@@ -333,14 +375,14 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
               {payoutButtonLabel(w, nameOf(w.staffId, w.staffName), payable.length > 1)}
             </Button>
           ))}
-          {livePayout ? (
+          {livePayout && livePayoutText ? (
             <Button
               size="touch"
               variant="ghost"
               className={TOUCH_BUTTON}
-              onClick={() => setDialog({ kind: "void-payout", payoutId: livePayout.payout_id })}
+              onClick={() => setDialog({ kind: "void-payout", item: livePayout, text: livePayoutText })}
             >
-              Void payout
+              {livePayoutText.label}
             </Button>
           ) : null}
           <Button size="touch" variant="ghost" className={TOUCH_BUTTON} onClick={() => setDialog({ kind: "adjust" })}>
@@ -403,12 +445,12 @@ export function FinanceCard({ ctx }: { ctx: AdminPanelContext }) {
         <ReasonDialog
           open
           onOpenChange={close}
-          title="Void payout"
-          description="Every job in this payout becomes due again."
-          submitLabel="Void payout"
-          scope={`fin-void-payout:${dialog.payoutId}`}
-          onSubmit={(reason, key) => api.voidPayout({ payoutId: dialog.payoutId, reason, idempotencyKey: key })}
-          onSaved={saved("Payout voided")}
+          title={dialog.text.title}
+          description={dialog.text.description}
+          submitLabel={dialog.text.title}
+          scope={`fin-void-payout:${dialog.item.payout_id}`}
+          onSubmit={(reason, key) => api.voidPayout({ payoutId: dialog.item.payout_id, reason, idempotencyKey: key })}
+          onSaved={saved(dialog.text.done)}
         />
       ) : null}
       {dialog?.kind === "adjust" ? (

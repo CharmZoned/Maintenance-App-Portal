@@ -21,6 +21,12 @@
  *   r2-B  status and settlement cover every worker of the job: a former worker's
  *         balance keeps the job open and can be settled; no second payout item
  *
+ * Round 3 (follow-ups):
+ *   r3-1  a stale view is refused (BALANCE_CHANGED) instead of flipping a
+ *         clawback into a top-up or settling a different figure
+ *   r3-2  a payout item is voided only after its worker's top-ups / clawbacks on
+ *         the job (HAS_SETTLEMENTS), so no settlement item is left ownerless
+ *
  * (m1, the client flag gate, is covered in tests/requirements/w3-flag-off.test.ts,
  * tests/unit/portal-nav.test.ts, src/client/hooks/use-router.test.ts and
  * src/client/components/settings/settings-page.flag.test.ts.)
@@ -597,6 +603,113 @@ describe("[W3] r2-B payout status and settlement cover every worker of the job",
       { staff_id: a, status: "paid", outstanding_cents: 0, is_assigned: false },
     ]);
     expect((await statuses(id))[1]).toBe("due");
+    expect(await drift()).toEqual([]);
+  });
+});
+
+// ── Round 3: stale views and voids ───────────────────────────────────
+type Expect = { request_id: number; amount_cents?: number | null; expected_kind?: string; expected_default_cents?: number };
+const payoutItemsOf = async (id: number) =>
+  sql<{ staff: number; kind: string; amount: number; voided: boolean }>(
+    `select staff_id::int staff, kind, amount_cents::int amount, voided from public."WorkerPayoutItems" where request_id = $1 order by id`, [id]);
+const payoutIdOf = async (id: number, staff: number, kind: string) =>
+  Number((await sql<{ p: string }>(
+    `select payout_id p from public."WorkerPayoutItems" where request_id = $1 and staff_id = $2 and kind = $3 and not voided order by id desc limit 1`,
+    [id, staff, kind]))[0].p);
+const voidPayout = (payoutId: number) => fin("admin", "fin_void_payout", { p_payout_id: payoutId, p_reason: "Bounced" });
+
+describe("[W3] r3-1 a stale view never flips the direction or settles a different figure", () => {
+  test("[W3] shown 'collect $30 clawback'; another admin adds +$50 → the default submit is refused (BALANCE_CHANGED); nothing is written", async () => {
+    const id = await closedJob("Stale clawback");
+    expect((await payout("worker", [{ request_id: id }])).error).toBeNull();
+    await ok("admin", "fin_record_adjustment", id, { p_request_id: id, p_side: "worker", p_amount_cents: -3000, p_reason: "Overpaid" });
+    // What the first admin's card showed.
+    const shown: Expect = { request_id: id, amount_cents: null, expected_kind: "clawback", expected_default_cents: 3000 };
+
+    // Meanwhile another admin records +$50: the worker is now owed $20.
+    await ok("admin", "fin_record_adjustment", id, { p_request_id: id, p_side: "worker", p_amount_cents: 5000, p_reason: "Missed a day" });
+    expect((await statuses(id))[1]).toBe("adjusted");
+
+    const stale = await payout("worker", [shown as never]);
+    expect([stale.error?.code, stale.error?.hint]).toEqual(["P0001", "BALANCE_CHANGED"]);
+    // Without the guard this wrote an adjustment item paying the worker $20.
+    expect(await payoutItemsOf(id)).toEqual([{ staff: world.staff.worker.id, kind: "payout", amount: 20000, voided: false }]);
+    expect((await statuses(id))[1]).toBe("adjusted");
+
+    // Same direction, different figure: also refused, also with an explicit amount.
+    const figure = await payout("worker", [{ request_id: id, expected_kind: "adjustment", expected_default_cents: 1500 } as never]);
+    expect(figure.error?.hint).toBe("BALANCE_CHANGED");
+    const typed = await payout("worker", [{ request_id: id, amount_cents: 1500, expected_kind: "adjustment", expected_default_cents: 1500 } as never],
+      { p_note: "Partial" });
+    expect(typed.error?.hint).toBe("BALANCE_CHANGED");
+    // A bad kind is bad input.
+    expect((await payout("worker", [{ request_id: id, expected_kind: "refund" } as never])).error?.hint).toBe("p_items");
+
+    // After a reload (the current view), it settles.
+    const fresh = await payout("worker", [{ request_id: id, amount_cents: null, expected_kind: "adjustment", expected_default_cents: 2000 } as never]);
+    expect(fresh.error, fresh.error?.message).toBeNull();
+    expect(fresh.data.result.total_cents).toBe(2000);
+    expect((await statuses(id))[1]).toBe("paid");
+    expect(await drift()).toEqual([]);
+  });
+
+  test("[W3] a due payout carries the agreed pay as its expectation; callers that send none still work", async () => {
+    const id = await closedJob("Due with expectation");
+    const wrong = await payout("worker", [{ request_id: id, expected_kind: "adjustment", expected_default_cents: 20000 } as never]);
+    expect(wrong.error?.hint).toBe("BALANCE_CHANGED");
+    const res = await payout("worker", [{ request_id: id, expected_kind: "payout", expected_default_cents: 20000 } as never]);
+    expect(res.error, res.error?.message).toBeNull();
+    const plain = await closedJob("Due without expectation");
+    expect((await payout("worker", [{ request_id: plain }])).error).toBeNull();
+  });
+});
+
+describe("[W3] r3-2 a payout is voided only after the top-ups / clawbacks it anchors", () => {
+  test("[W3] assigned worker: payout with a live top-up → refused (HAS_SETTLEMENTS); void the top-up, then the payout → due again", async () => {
+    const id = await closedJob("Void order, assigned");
+    const sam = world.staff.worker.id;
+    expect((await payout("worker", [{ request_id: id }])).error).toBeNull();
+    await ok("admin", "fin_record_adjustment", id, { p_request_id: id, p_side: "worker", p_amount_cents: 1500, p_reason: "Extra part" });
+    expect((await payout("worker", [{ request_id: id }])).error).toBeNull();
+    expect((await statuses(id))[1]).toBe("paid");
+
+    const first = await voidPayout(await payoutIdOf(id, sam, "payout"));
+    expect([first.error?.code, first.error?.hint]).toEqual(["P0001", "HAS_SETTLEMENTS"]);
+    expect((await voidPayout(await payoutIdOf(id, sam, "adjustment"))).error).toBeNull();
+    expect((await statuses(id))[1]).toBe("adjusted");
+    expect((await voidPayout(await payoutIdOf(id, sam, "payout"))).error).toBeNull();
+    expect((await statuses(id))[1]).toBe("due");
+    // Nothing live is left over to skew the next payment.
+    expect((await payoutItemsOf(id)).filter((i) => !i.voided)).toEqual([]);
+    expect(await drift()).toEqual([]);
+  });
+
+  test("[W3] former worker: their clawback first, then their payout; afterwards they are off the job and nothing of theirs is live", async () => {
+    const id = await closedJob("Void order, former", { staff: "worker" });
+    const a = world.staff.worker.id;
+    const b = world.staff.worker2.id;
+    expect((await payout("worker", [{ request_id: id }])).error).toBeNull();
+    await ok("admin", "fin_record_adjustment", id, { p_request_id: id, p_side: "worker", p_amount_cents: -2000, p_reason: "Part returned" });
+    await ok("admin", "mr_reopen", id, { p_request_id: id, p_reason: "Again" });
+    await ok("admin", "mr_reassign", id, { p_request_id: id, p_reason: "Other trade" });
+    await workToClose(id, "worker2", 15000, "landlord");
+    expect((await payout("worker2", [{ request_id: id }])).error).toBeNull();
+    expect((await payout("worker", [{ request_id: id }])).error).toBeNull(); // A's clawback
+
+    expect((await voidPayout(await payoutIdOf(id, a, "payout"))).error?.hint).toBe("HAS_SETTLEMENTS");
+    expect((await voidPayout(await payoutIdOf(id, a, "clawback"))).error).toBeNull();
+    expect(await balances(id)).toEqual([
+      { staff_id: b, status: "paid", outstanding_cents: 0, is_assigned: true },
+      { staff_id: a, status: "clawback_pending", outstanding_cents: -2000, is_assigned: false },
+    ]);
+    expect((await voidPayout(await payoutIdOf(id, a, "payout"))).error).toBeNull();
+    // A is off the job's payout: no live item of A's counts anywhere.
+    expect(await balances(id)).toEqual([{ staff_id: b, status: "paid", outstanding_cents: 0, is_assigned: true }]);
+    expect((await payoutItemsOf(id)).filter((i) => !i.voided)).toEqual([{ staff: b, kind: "payout", amount: 15000, voided: false }]);
+    const [{ paid }] = await sql<{ paid: number }>(
+      `select worker_paid_cents::int paid from public."MaintenanceRequestFinancials" where request_id = $1`, [id]);
+    expect(paid).toBe(15000);
+    expect((await payout("worker", [{ request_id: id }])).error?.hint).toBe("p_items");
     expect(await drift()).toEqual([]);
   });
 });

@@ -45,7 +45,8 @@ export const WORKER_PAYOUT_STATUSES = ["not_due", "due", "scheduled", "paid", "a
 export type WorkerPayoutStatus = (typeof WORKER_PAYOUT_STATUSES)[number];
 
 /** The payout item fin_record_payout writes: the job's pay, a top-up still owed, or money the worker paid back. */
-export type PayoutItemKind = "payout" | "adjustment" | "clawback";
+export const PAYOUT_ITEM_KINDS = ["payout", "adjustment", "clawback"] as const;
+export type PayoutItemKind = (typeof PAYOUT_ITEM_KINDS)[number];
 
 /**
  * Which item fin_record_payout writes for a worker in this status (their own
@@ -613,6 +614,8 @@ const FINANCE_HINT_COPY: Record<string, string> = {
   NOT_V2: "This request uses the older workflow.",
   POSSIBLE_DUPLICATE: "A matching transaction (same method, reference and amount) was recorded in the last 7 days.",
   IDEMPOTENCY_KEY_REUSED: "This form was already used for a different entry. Close it and start again.",
+  BALANCE_CHANGED: "The balance changed since this was opened. Reload and check what is owed before recording it.",
+  HAS_SETTLEMENTS: "This worker has a top-up or clawback recorded on the job. Void that first, then this payout.",
 };
 
 export interface FinanceFailure {
@@ -636,7 +639,7 @@ export function describeFinanceFailure(error: unknown): FinanceFailure {
     return {
       message: FINANCE_HINT_COPY[hint],
       duplicate: false,
-      stale: hint === "SUPERSEDED" || hint === "INVALID_TRANSITION",
+      stale: hint === "SUPERSEDED" || hint === "INVALID_TRANSITION" || hint === "BALANCE_CHANGED",
     };
   }
   switch (error.kind) {
@@ -814,8 +817,16 @@ export interface RecordLandlordTxnParams {
 }
 export interface PayoutItemInput {
   requestId: number;
-  /** Omit for the agreed pay (final approved worker comp). */
+  /** Omit for the default: the agreed pay, or the outstanding balance for a top-up / clawback. */
   amountCents?: number | null;
+  /**
+   * What the office saw (the screens always send both): the item kind and the
+   * default amount. The server refuses with BALANCE_CHANGED when either is no
+   * longer true, so a stale view never flips the direction or settles a
+   * different figure.
+   */
+  expectedKind?: PayoutItemKind;
+  expectedDefaultCents?: number | null;
 }
 export interface RecordPayoutParams {
   staffId: number;
@@ -913,10 +924,17 @@ export function createFinanceApi(client: FinanceRpcClient) {
       if (!FINANCE_METHODS.includes(p.method)) throw inputError("method", "Unknown method.", rpc);
       if (!Array.isArray(p.items) || p.items.length === 0) throw inputError("items", "List the jobs in this payout.", rpc);
       const items: Json = p.items.map((item, i) => {
-        const out: { request_id: number; amount_cents?: number } = {
+        const out: { request_id: number; amount_cents?: number; expected_kind?: PayoutItemKind; expected_default_cents?: number } = {
           request_id: checkId(item.requestId, `items[${i}].requestId`, rpc),
         };
         if (item.amountCents != null) out.amount_cents = checkPositiveCents(item.amountCents, `items[${i}].amountCents`, rpc, true);
+        if (item.expectedKind != null) {
+          if (!PAYOUT_ITEM_KINDS.includes(item.expectedKind)) throw inputError(`items[${i}].expectedKind`, "Unknown payout kind.", rpc);
+          out.expected_kind = item.expectedKind;
+        }
+        if (item.expectedDefaultCents != null) {
+          out.expected_default_cents = checkPositiveCents(item.expectedDefaultCents, `items[${i}].expectedDefaultCents`, rpc, true);
+        }
         return out;
       });
       const data = await call(client, rpc, {

@@ -21,7 +21,7 @@
 --   * Errors: P0001 + HINT for business rules (INVALID_TRANSITION, NOT_V2,
 --     COST_UNKNOWN, INVOICE_EXISTS, HAS_PAYMENTS, OVERPAYMENT,
 --     REFUND_EXCEEDS_PAID, EXCEEDS_BALANCE, EXCEEDS_REVERSIBLE, NOT_DUE,
---     NO_LANDLORD), 22023 + HINT
+--     NO_LANDLORD, BALANCE_CHANGED, HAS_SETTLEMENTS), 22023 + HINT
 --     = the p_ parameter for bad input, 22023 HINT POSSIBLE_DUPLICATE for the
 --     soft duplicate guard, P0002 not found. Messages never contain amounts.
 --   * Every mutation ends in private.v2_finish, called as it is (W2 body,
@@ -538,25 +538,40 @@ BEGIN
     PERFORM private.v2_bad_input('p_items', 'List the jobs in this payout');
   END IF;
 
-  -- Normalise: [{request_id, amount_cents|null}] sorted by request id, no repeats.
+  -- Normalise: [{request_id, amount_cents|null, expected_kind?, expected_default_cents?}]
+  -- sorted by request id, no repeats. The two expected_* keys are optional (older
+  -- callers omit them) and stay out of the hashed payload when absent.
   FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
     IF jsonb_typeof(v_item) <> 'object' OR jsonb_typeof(v_item -> 'request_id') <> 'number'
       OR (v_item ? 'amount_cents' AND jsonb_typeof(v_item -> 'amount_cents') NOT IN ('number', 'null'))
+      OR (v_item ? 'expected_kind' AND jsonb_typeof(v_item -> 'expected_kind') NOT IN ('string', 'null'))
+      OR (v_item ? 'expected_default_cents' AND jsonb_typeof(v_item -> 'expected_default_cents') NOT IN ('number', 'null'))
     THEN
       PERFORM private.v2_bad_input('p_items', 'Each job needs a request id and an optional amount in cents');
     END IF;
     IF (v_item ->> 'request_id') !~ '^[0-9]{1,18}$'
       OR (v_item ? 'amount_cents' AND jsonb_typeof(v_item -> 'amount_cents') = 'number'
           AND (v_item ->> 'amount_cents') !~ '^[0-9]{1,12}$')
+      OR (v_item ? 'expected_default_cents' AND jsonb_typeof(v_item -> 'expected_default_cents') = 'number'
+          AND (v_item ->> 'expected_default_cents') !~ '^[0-9]{1,12}$')
     THEN
       PERFORM private.v2_bad_input('p_items', 'Amounts are whole, non-negative cents');
+    END IF;
+    IF (v_item ->> 'expected_kind') IS NOT NULL
+      AND (v_item ->> 'expected_kind') NOT IN ('payout', 'adjustment', 'clawback')
+    THEN
+      PERFORM private.v2_bad_input('p_items', 'Unknown payout item kind');
     END IF;
   END LOOP;
   SELECT jsonb_agg(jsonb_build_object(
            'request_id', (value ->> 'request_id')::bigint,
            'amount_cents', CASE WHEN jsonb_typeof(value -> 'amount_cents') = 'number'
                                 THEN (value ->> 'amount_cents')::bigint END
-         ) ORDER BY (value ->> 'request_id')::bigint),
+         ) || jsonb_strip_nulls(jsonb_build_object(
+           'expected_kind', value ->> 'expected_kind',
+           'expected_default_cents', CASE WHEN jsonb_typeof(value -> 'expected_default_cents') = 'number'
+                                          THEN (value ->> 'expected_default_cents')::bigint END
+         )) ORDER BY (value ->> 'request_id')::bigint),
          array_agg(DISTINCT (value ->> 'request_id')::bigint)
   INTO v_items, v_ids
   FROM jsonb_array_elements(p_items);
@@ -622,6 +637,19 @@ BEGIN
                    WHEN 'payout' THEN v_final.worker_comp_cents
                    ELSE abs(private.fin_worker_outstanding(r.id, p_staff_id))
                  END;
+    -- Stale-view guard: what the office saw (expected_kind, expected_default_cents)
+    -- must still be true. Another admin's worker adjustment can flip a clawback into
+    -- a top-up, or change the outstanding; a payout recorded from the old view would
+    -- then move money the wrong way or settle a different figure, so it is refused
+    -- (BALANCE_CHANGED) and the office reloads.
+    IF (v_item ->> 'expected_kind') IS NOT NULL AND (v_item ->> 'expected_kind') <> v_kind THEN
+      PERFORM private.v2_fail('BALANCE_CHANGED', 'What is owed on a job in this payout changed: reload and check');
+    END IF;
+    IF (v_item ->> 'expected_default_cents') IS NOT NULL
+      AND (v_item ->> 'expected_default_cents')::bigint IS DISTINCT FROM v_default
+    THEN
+      PERFORM private.v2_fail('BALANCE_CHANGED', 'What is owed on a job in this payout changed: reload and check');
+    END IF;
     v_amount := COALESCE((v_item ->> 'amount_cents')::bigint, v_default);
     IF v_kind <> 'payout' AND v_amount = 0 THEN
       PERFORM private.v2_bad_input('p_items', 'A settlement needs a non-zero amount');
@@ -683,7 +711,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_record_payout(bigint, jsonb, text, timestamptz, text, uuid, text) IS
-  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?}]). Each job must be closed. The worker''s own status on the job (private.fin_worker_statuses) decides: due (the assigned worker only): a payout item, default the final approved worker comp. adjusted: an adjustment item paying what is still owed after a later worker-side adjustment. clawback_pending: a clawback item recording money the worker paid back (amount entered positive, stored negative). A former worker (paid before a reopen + reassignment) can be paid only to settle adjusted / clawback_pending. A different amount than the default needs p_note (kept in the admin-only event). One non-void payout item per (request, worker): a worker is never paid twice for a job; a new worker after a reopen + reassignment can be. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
+  'W3 (contract §1.3): admin records a payout to one worker for one or more jobs (p_items [{request_id, amount_cents?, expected_kind?, expected_default_cents?}]). expected_kind (payout / adjustment / clawback) and expected_default_cents (the default the office saw) are optional; when sent and no longer true the call is refused with BALANCE_CHANGED, so a stale view never flips the direction or settles a different figure. Each job must be closed. The worker''s own status on the job (private.fin_worker_statuses) decides: due (the assigned worker only): a payout item, default the final approved worker comp. adjusted: an adjustment item paying what is still owed after a later worker-side adjustment. clawback_pending: a clawback item recording money the worker paid back (amount entered positive, stored negative). A former worker (paid before a reopen + reassignment) can be paid only to settle adjusted / clawback_pending. A different amount than the default needs p_note (kept in the admin-only event). One non-void payout item per (request, worker): a worker is never paid twice for a job; a new worker after a reopen + reassignment can be. One event per request. Returns the envelope of the first request with {payout_id, total_cents, request_ids}.';
 
 -- ── fin_void_payout ────────────────────────────────────────────────
 
@@ -729,6 +757,24 @@ BEGIN
   IF NULLIF(trim(COALESCE(p_reason, '')), '') IS NULL THEN
     PERFORM private.v2_bad_input('p_reason', 'Say why the payout is void');
   END IF;
+  -- A worker's 'payout' item is the anchor of their top-ups / clawbacks on that
+  -- job (fin_worker_outstanding is NULL without it). Voiding it while such items
+  -- are live would leave them counted in worker_paid_cents but owned by nobody
+  -- (a former worker drops out of fin_worker_statuses), or, for the assigned
+  -- worker, turn them into a phantom clawback after the job is paid again. So
+  -- the top-ups / clawbacks are voided first (newest first), then the payout.
+  IF EXISTS (
+    SELECT 1
+    FROM public."WorkerPayoutItems" AS anchor
+    JOIN public."WorkerPayoutItems" AS item
+      ON item.request_id = anchor.request_id AND item.staff_id = anchor.staff_id
+    JOIN public."WorkerPayouts" AS other ON other.id = item.payout_id
+    WHERE anchor.payout_id = v_payout.id AND anchor.kind = 'payout' AND NOT anchor.voided
+      AND item.payout_id <> v_payout.id AND item.kind IN ('adjustment', 'clawback')
+      AND NOT item.voided AND other.status <> 'void'
+  ) THEN
+    PERFORM private.v2_fail('HAS_SETTLEMENTS', 'Void this worker''s top-up or clawback for the job first');
+  END IF;
 
   UPDATE public."WorkerPayouts" SET status = 'void', voided_at = now() WHERE id = v_payout.id;
   UPDATE public."WorkerPayoutItems" SET voided = true WHERE payout_id = v_payout.id AND NOT voided;
@@ -757,7 +803,7 @@ END;
 $function$;
 
 COMMENT ON FUNCTION public.fin_void_payout(bigint, text, uuid) IS
-  'W3 (contract §1.3): admin voids a payout and its items, so each job is due again. One event per request; the reason is kept in the admin-only event.';
+  'W3 (contract §1.3): admin voids a payout and its items. A payout item makes the assigned worker due again; a former worker''s payout item takes them off the job''s payout (they can''t be paid for it again); a top-up / clawback item reopens what it settled. Refused (HAS_SETTLEMENTS) while a payout item''s worker still has a live top-up / clawback on that job: void those first. One event per request; the reason is kept in the admin-only event.';
 
 -- ── fin_record_adjustment ──────────────────────────────────────────
 

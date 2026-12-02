@@ -74,6 +74,12 @@
 -- belongs to nobody: the payout amount itself settles it (a different amount
 -- needs a note). Voiding a payout re-attributes the adjustments that followed it
 -- to the payout before it (or to nobody), as if the voided payout never happened.
+-- fin_void_payout refuses to void a worker's 'payout' item while that worker still
+-- has a live adjustment / clawback item on the job (HAS_SETTLEMENTS): those are
+-- voided first, so no settlement item is ever left without its worker. A former
+-- worker whose payout item is voided then leaves fin_worker_statuses (no longer
+-- the job's worker, nothing live on it): the office has decided they are not paid
+-- for the job, and fin_record_payout will not pay them for it again.
 --
 -- The request's worker_payout_status aggregates the per-worker statuses, first
 -- match wins: due, adjusted, clawback_pending, scheduled, not_due, paid. So it is

@@ -105,6 +105,11 @@ export function PayoutDialog({
           // outstanding balance for a top-up / clawback (which is what
           // defaultCents holds then).
           amountCents: p.job.defaultCents !== null && p.cents === p.job.defaultCents ? null : p.cents,
+          // What this dialog showed: if another admin changed the balance meanwhile
+          // (a clawback became a top-up, or the outstanding moved), the server
+          // refuses with BALANCE_CHANGED instead of settling the new figure.
+          expectedKind: p.job.kind ?? "payout",
+          expectedDefaultCents: p.job.defaultCents,
         })),
         method,
         paidAt: paidOn,

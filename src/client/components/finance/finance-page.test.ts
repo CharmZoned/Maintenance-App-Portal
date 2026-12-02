@@ -141,9 +141,13 @@ describe("FinancePage", () => {
     expect(text(dialog)).toContain("$15 back from the worker");
     expect(document.querySelector<HTMLInputElement>("#fin-payout-amount-13")!.value).toBe("30");
     await click("Record payout", dialog);
-    // Both at their default: no amounts sent, so the server settles each outstanding.
-    expect(lastCall(fake, "fin_record_payout").args).toMatchObject({ p_staff_id: 4, p_items: [{ request_id: 12 }, { request_id: 13 }] });
-    expect((lastCall(fake, "fin_record_payout").args as { p_items: object[] }).p_items).toEqual([{ request_id: 12 }, { request_id: 13 }]);
+    // Both at their default: no amounts sent, so the server settles each outstanding,
+    // but only if each is still the kind and figure shown (else BALANCE_CHANGED).
+    expect(lastCall(fake, "fin_record_payout").args).toMatchObject({ p_staff_id: 4 });
+    expect((lastCall(fake, "fin_record_payout").args as { p_items: object[] }).p_items).toEqual([
+      { request_id: 12, expected_kind: "adjustment", expected_default_cents: 1500 },
+      { request_id: 13, expected_kind: "clawback", expected_default_cents: 3000 },
+    ]);
   });
 
   it("opens a request from a report row and shows a retry on failure", async () => {
