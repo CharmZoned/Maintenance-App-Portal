@@ -107,6 +107,41 @@ export const CATEGORY_COPY: Record<NotificationCategory, { title: string; hint: 
   },
 };
 
+/**
+ * Role-specific wording for a category. Owners' "new requests" switch maps to
+ * `request.urgent` (High or Emergency requests on properties they own); stored
+ * `Urgent` priority is shown as **Emergency**. The bell keeps showing those
+ * items whatever these switches say: they only govern email and phone.
+ */
+export function categoryCopy(
+  category: NotificationCategory,
+  role: "admin" | "landlord" | "tenant" | "maintenance",
+): { title: string; hint: string } {
+  if (category === "new_requests") {
+    if (role === "landlord") {
+      return {
+        title: "Emergency and High requests",
+        hint: "A new Emergency or High priority request on any property you own. These always show in the bell.",
+      };
+    }
+    if (role === "admin") {
+      return { title: "New requests", hint: "New maintenance requests coming in to the office." };
+    }
+  }
+  if (category === "request_updates") {
+    if (role === "tenant") {
+      return { title: "Request and visit updates", hint: "Visits booked or moved, work started or finished on your requests." };
+    }
+    if (role === "maintenance") {
+      return {
+        title: "Assignments and visits",
+        hint: "Jobs assigned to you, visits booked or moved, and other changes to your jobs.",
+      };
+    }
+  }
+  return CATEGORY_COPY[category];
+}
+
 export type NotificationPreferenceRow = {
   user_id: string;
   event_type: NotificationEventType;

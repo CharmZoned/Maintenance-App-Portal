@@ -1,4 +1,5 @@
-import { SUPPORT_CONTACT, type SupportContact, type SupportLine } from "@/lib/support-contact";
+import { useSupportContact } from "@/hooks/use-support-contact";
+import type { SupportContact, SupportLine } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
 
 /** The one emergency sentence, used wherever urgent help is shown. */
@@ -32,16 +33,19 @@ export function SupportContactNotice({
   variant,
   lead,
   audience = "tenant",
-  contact = SUPPORT_CONTACT,
+  contact: contactProp,
   className,
 }: {
   variant: "urgent" | "compact" | "list";
   /** Optional opening clause, e.g. "While your account is pending,". */
   lead?: string;
   audience?: Audience;
+  /** Override for previews and tests; otherwise OfficeContact with VITE_SUPPORT_* fallback. */
   contact?: SupportContact;
   className?: string;
 }) {
+  const officeContact = useSupportContact();
+  const contact = contactProp ?? officeContact;
   const lines = (
     <dl className="space-y-0.5">
       <ContactLine line={contact.officePhone} />

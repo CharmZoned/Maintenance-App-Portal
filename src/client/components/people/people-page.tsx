@@ -19,6 +19,7 @@ import { PersonRow } from "./person-row";
 import { TeamRow } from "./team-row";
 import { TeamMemberDialog } from "./team-member-dialog";
 import { VendorRow } from "./vendor-row";
+import { VendorDialog } from "./vendor-dialog";
 import { LandlordsTab } from "./landlords-tab";
 import { displayName } from "./account-labels";
 import { useResource, type Resource } from "./use-resource";
@@ -112,6 +113,7 @@ export function PeoplePage({
   /** Bumped when the landlord dialog closes so the Landlords tab refreshes. */
   const [landlordReload, setLandlordReload] = useState(0);
   const [teamDialog, setTeamDialog] = useState<{ member?: StaffMember } | null>(null);
+  const [vendorDialog, setVendorDialog] = useState<{ vendor?: Vendor } | null>(null);
   const [assigning, setAssigning] = useState<UserAccountRow | null>(null);
   const [rejecting, setRejecting] = useState<UserAccountRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -209,6 +211,10 @@ export function PeoplePage({
         }}
       >
         <Plus className="size-4" /> Add landlord
+      </Button>
+    ) : tab === "vendors" && canMutatePortfolio ? (
+      <Button variant="default" size="header" type="button" onClick={() => setVendorDialog({})}>
+        <Plus className="size-4" /> Add vendor
       </Button>
     ) : tab === "team" && isAdmin ? (
       <Button variant="default" size="header" type="button" onClick={() => setTeamDialog({})}>
@@ -427,6 +433,7 @@ export function PeoplePage({
                   key={v.id}
                   name={v.name}
                   meta={[v.category, v.phone, v.email].filter(Boolean).join(" · ")}
+                  onClick={canMutatePortfolio ? () => setVendorDialog({ vendor: v }) : undefined}
                 />
               ))}
             </div>
@@ -435,6 +442,17 @@ export function PeoplePage({
         </TabsContent>
       </Tabs>
 
+      <VendorDialog
+        open={vendorDialog != null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setVendorDialog(null);
+            // The dialog closes after a save or delete: refresh this tab's list.
+            void vendorList.reload({ quiet: true });
+          }
+        }}
+        vendor={vendorDialog?.vendor}
+      />
       <TenantDialog
         open={tenantDialog}
         onOpenChange={setTenantDialog}

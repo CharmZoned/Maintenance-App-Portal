@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/context";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { useSupportContact } from "@/hooks/use-support-contact";
 import { cn } from "@/lib/utils";
 import {
   MAINTENANCE_CATEGORIES,
@@ -275,8 +275,9 @@ export function LandlordReportIssuePage({
     if (created) navigate?.(`/maintenance/${created.id}`);
   }
 
-  const phone = SUPPORT_CONTACT.officePhone;
-  const email = SUPPORT_CONTACT.officeEmail;
+  const supportContact = useSupportContact();
+  const phone = supportContact.officePhone;
+  const email = supportContact.officeEmail;
 
   return (
     <PageShell
@@ -655,7 +656,7 @@ export function LandlordReportIssuePage({
               <div className={sectionCardClass("gap-2 p-6")}>
                 <p className="lg-body-medium text-foreground">Need to talk it through?</p>
                 <SupportContactNotice variant="list" audience="owner" className="mt-1" />
-                {!SUPPORT_CONTACT.configured ? (
+                {!supportContact.configured ? (
                   <p className="lg-caption text-muted-foreground">
                     {email.configured ? email.value : "Support contact not configured."}
                   </p>

@@ -373,6 +373,16 @@ export function useAppState(
     setSettings(parseSettings(res));
   }, [requireAdmin]);
 
+  /** Office settings › Rent defaults: due day and late fee saved together (admin RPC). */
+  const updateRentDefaults = useCallback(
+    async (input: { defaultRentDueDay: number; lateFeeAmount: number }) => {
+      requireAdmin();
+      const res = await data.updateRentDefaults(input);
+      setSettings(parseSettings(res));
+    },
+    [requireAdmin],
+  );
+
   return {
     isAdmin,
     isTenant,
@@ -401,6 +411,7 @@ export function useAppState(
     setNotice,
     refreshLookups,
     updateSettings,
+    updateRentDefaults,
     createProperty,
     updateProperty,
     deleteProperty,

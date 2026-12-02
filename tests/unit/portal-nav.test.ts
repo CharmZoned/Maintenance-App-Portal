@@ -40,7 +40,7 @@ describe("portal-nav", () => {
       ["Messages", "/messages"],
       ["Documents", "/documents"],
       ["Website listings", "/listings"],
-      ["Settings", "/settings"],
+      ["Office settings", "/settings"],
     ]);
     // Every rail row has an icon, and no row carries a count until one is loaded.
     expect(items.every((i) => i.icon)).toBe(true);
@@ -50,11 +50,11 @@ describe("portal-nav", () => {
 
   test("non-admin staff do not get admin-only destinations", () => {
     const labels = navItemsForAudience("staff", { isAdmin: false }).map((i) => i.label);
-    expect(labels).not.toContain("Settings");
+    expect(labels).not.toContain("Office settings");
     expect(labels).toContain("Rent");
     expect(labels).toContain("Website listings");
     expect(navItemsForAudience("staff", { isAdmin: true }).map((i) => i.label)).toContain(
-      "Settings",
+      "Office settings",
     );
   });
 

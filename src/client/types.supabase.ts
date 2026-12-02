@@ -478,6 +478,27 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["Settings"]["Insert"]>;
         Relationships: [];
       };
+      /** Singleton office contact. Approved accounts read; writes via admin_update_office_contact only. */
+      OfficeContact: {
+        Row: {
+          id: boolean;
+          office_phone: string | null;
+          office_email: string | null;
+          after_hours_phone: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: boolean;
+          office_phone?: string | null;
+          office_email?: string | null;
+          after_hours_phone?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["OfficeContact"]["Insert"]>;
+        Relationships: [];
+      };
       MaintenanceRequests: {
         Row: {
           id: number;
@@ -1378,6 +1399,30 @@ export interface Database {
       delete_payment: {
         Args: { p_payment_id: number };
         Returns: Database["public"]["Tables"]["RentCharges"]["Row"];
+      };
+      /** Approved tenant: updates only their own mobile_phone. Returns the saved value. */
+      update_tenant_phone: {
+        Args: { p_mobile_phone: string | null };
+        Returns: string | null;
+      };
+      /** Approved landlord: updates only their own Landlords.mobile_phone. Returns the saved value. */
+      update_landlord_phone: {
+        Args: { p_mobile_phone: string | null };
+        Returns: string | null;
+      };
+      /** Admin only (42501 otherwise). Saves both keys together and writes one audit row. */
+      admin_update_rent_defaults: {
+        Args: { p_default_rent_due_day: number; p_late_fee_amount: number };
+        Returns: { default_rent_due_day: string; late_fee_amount: string };
+      };
+      /** Admin only (42501 otherwise). Trims, validates and upserts the singleton. */
+      admin_update_office_contact: {
+        Args: {
+          p_office_phone: string | null;
+          p_office_email: string | null;
+          p_after_hours_phone: string | null;
+        };
+        Returns: Database["public"]["Tables"]["OfficeContact"]["Row"];
       };
       update_tenant_profile: {
         Args: {

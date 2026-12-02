@@ -3,10 +3,12 @@
  * portal: tenants waiting for account approval, tenants filing an urgent
  * request, and owners on their home page (audit UX-02).
  *
- * Values come from build-time env so the real numbers can ship without a code
- * change. Until the business confirms them, each line renders an explicit
- * "to be confirmed" placeholder rather than disappearing, so the slot, layout
- * and wording can be reviewed now.
+ * Approved accounts read the office's own values from the `OfficeContact`
+ * singleton (Office settings › Office contact). Each line falls back, field by
+ * field, to the build-time env value below when the row, that field, or the
+ * read is missing — pending, rejected and suspended users always see the env
+ * values. When neither is set, the line renders an explicit "to be confirmed"
+ * placeholder rather than disappearing.
  *
  *   VITE_SUPPORT_OFFICE_PHONE       e.g. "(555) 010-2000"
  *   VITE_SUPPORT_OFFICE_EMAIL       e.g. "office@example.com"
@@ -69,3 +71,27 @@ export function resolveSupportContact(env: SupportContactEnv): SupportContact {
 }
 
 export const SUPPORT_CONTACT: SupportContact = resolveSupportContact(import.meta.env);
+
+/** The `OfficeContact` columns the support lines read. */
+export type OfficeContactValues = {
+  office_phone?: string | null;
+  office_email?: string | null;
+  after_hours_phone?: string | null;
+};
+
+/**
+ * Support contact from the office row, falling back field by field to the
+ * matching `VITE_SUPPORT_*` value when the row or a field is missing or blank.
+ */
+export function resolveOfficeSupportContact(
+  office: OfficeContactValues | null | undefined,
+  env: SupportContactEnv,
+): SupportContact {
+  const pick = (value: string | null | undefined, fallback: string | undefined) =>
+    value?.trim() ? value : fallback;
+  return resolveSupportContact({
+    VITE_SUPPORT_OFFICE_PHONE: pick(office?.office_phone, env.VITE_SUPPORT_OFFICE_PHONE),
+    VITE_SUPPORT_OFFICE_EMAIL: pick(office?.office_email, env.VITE_SUPPORT_OFFICE_EMAIL),
+    VITE_SUPPORT_AFTER_HOURS_PHONE: pick(office?.after_hours_phone, env.VITE_SUPPORT_AFTER_HOURS_PHONE),
+  });
+}

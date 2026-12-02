@@ -1,290 +1,162 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
-import { SuccessNotice } from "@/components/patterns/success-notice";
-import { ErrorRetry } from "@/components/patterns/error-retry";
 import { NotificationPreferencesCard } from "@/components/account/notification-preferences-card";
 import { PhoneNotificationsSetup } from "@/components/account/phone-notifications-setup";
-import { getMyTrades } from "@/lib/data";
-import { displayNameFromEmail, roleLabel } from "@/lib/portal-nav";
-import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import {
+  ACCOUNT_SECTION_LABELS,
+  accountSectionFromSearch,
+  accountSectionSearch,
+  accountSectionsForRole,
+  type AccountSection,
+} from "@/lib/account-sections";
+import { FEATURES } from "@/lib/feature-flags";
+import { roleLabel } from "@/lib/portal-nav";
+import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types.supabase";
+import { AccountProfileSection } from "./account-profile-section";
+import {
+  HelpSection,
+  LandlordPropertiesSection,
+  TenantHomeSection,
+  WorkProfileSection,
+} from "./account-role-sections";
+import { AccountSecuritySection } from "./account-security-section";
 
-const NAME_MAX = 80;
-const PHONE_MAX = 40;
+type NavigateFn = (to: string, opts?: { replace?: boolean; search?: string }) => void;
 
 /**
- * Account settings (Figma N6 Account). Profile/password use Auth user_metadata
- * where possible; notification prefs persist on the account (PR #136).
+ * Account settings (docs/settings-implementation-plan.md, Figma Settings
+ * screens). Every role gets the same shared sections plus one of its own.
+ * Each section has a bookmarkable `/account?section=<id>` URL.
+ *
+ * Phones: an entry list, then one full-width section with a back link.
+ * Desktop: the same sections in a left rail beside the open section.
+ * Each section loads its own data, so one failing does not blank the screen.
  */
 export function AccountPage({
   userId,
   email,
   role,
+  search = "",
+  navigate,
   onSignOut,
 }: {
   userId: string;
   email: string;
   role: AppRole;
+  search?: string;
+  navigate: NavigateFn;
   onSignOut: () => void;
 }) {
-  const [name, setName] = useState(() => displayNameFromEmail(email));
-  const [phone, setPhone] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [profileBusy, setProfileBusy] = useState(false);
-  const [profileMsg, setProfileMsg] = useState<string | null>(null);
-  const [profileErr, setProfileErr] = useState<string | null>(null);
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const sections = accountSectionsForRole(role, FEATURES);
+  const requested = accountSectionFromSearch(search, role, FEATURES);
+  const active: AccountSection | null = requested ?? (isDesktop ? "profile" : null);
 
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [pwBusy, setPwBusy] = useState(false);
-  const [pwMsg, setPwMsg] = useState<string | null>(null);
-  const [pwErr, setPwErr] = useState<string | null>(null);
+  const openSection = (section: AccountSection) => navigate("/account", { search: accountSectionSearch(section) });
+  const go = (href: string) => navigate(href);
 
-  // Workers see their trades read-only: the office sets them (they decide
-  // which pooled jobs a worker is offered).
-  const isWorker = role === "maintenance";
-  const [trades, setTrades] = useState<string[] | null>(null);
-  useEffect(() => {
-    if (!isWorker) return;
-    let cancelled = false;
-    getMyTrades().then(
-      (list) => {
-        if (!cancelled) setTrades(list);
-      },
-      () => {
-        if (!cancelled) setTrades(null);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [isWorker, userId]);
-
-  async function loadProfile() {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const { data, error } = await supabase.auth.getUser();
-      if (error) throw error;
-      const meta = data.user?.user_metadata ?? {};
-      if (typeof meta.full_name === "string" && meta.full_name.trim()) {
-        setName(meta.full_name);
-      } else {
-        setName(displayNameFromEmail(data.user?.email ?? email));
-      }
-      setPhone(typeof meta.phone === "string" ? meta.phone : "");
-    } catch (err) {
-      setLoadError((err as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadProfile();
-  }, [email]);
-
-  async function saveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    setProfileBusy(true);
-    setProfileMsg(null);
-    setProfileErr(null);
-    const trimmedName = name.trim();
-    const trimmedPhone = phone.trim();
-    if (!trimmedName) {
-      setProfileErr("Enter your name.");
-      setProfileBusy(false);
-      return;
-    }
-    if (trimmedName.length > NAME_MAX) {
-      setProfileErr(`Name must be at most ${NAME_MAX} characters.`);
-      setProfileBusy(false);
-      return;
-    }
-    if (trimmedPhone.length > PHONE_MAX) {
-      setProfileErr(`Phone must be at most ${PHONE_MAX} characters.`);
-      setProfileBusy(false);
-      return;
-    }
-    try {
-      const { error } = await supabase.auth.updateUser({
-        data: { full_name: trimmedName, phone: trimmedPhone || null },
-      });
-      if (error) throw error;
-      setName(trimmedName);
-      setPhone(trimmedPhone);
-      setProfileMsg("Profile saved.");
-    } catch (err) {
-      setProfileErr((err as Error).message);
-    } finally {
-      setProfileBusy(false);
-    }
-  }
-
-  async function updatePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setPwMsg(null);
-    setPwErr(null);
-    if (!currentPassword) {
-      setPwErr("Enter your current password.");
-      return;
-    }
-    if (newPassword.length < PASSWORD_MIN_LENGTH) {
-      setPwErr(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
-      return;
-    }
-    setPwBusy(true);
-    try {
-      // Stub: prove current password via sign-in (not Auth reauthenticate()).
-      // See docs/ops/auth-password-policy.md — Account password change stub.
-      const { error: signErr } = await supabase.auth.signInWithPassword({
-        email,
-        password: currentPassword,
-      });
-      if (signErr) {
-        if (signErr.code === "invalid_credentials") {
-          throw new Error("Current password is incorrect.");
-        }
-        throw new Error(signErr.message);
-      }
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) throw error;
-      setCurrentPassword("");
-      setNewPassword("");
-      setPwMsg("Password updated.");
-    } catch (err) {
-      setPwErr((err as Error).message);
-    } finally {
-      setPwBusy(false);
-    }
-  }
-
-  const metaLine = `${name || displayNameFromEmail(email)} · ${roleLabel(role)}`;
-
-  return (
-    <PageShell title="Account" meta={metaLine}>
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Loading account…</p>
-      ) : loadError ? (
-        <ErrorRetry message={loadError} onRetry={() => void loadProfile()} />
-      ) : (
-        <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <form
-              onSubmit={saveProfile}
-              className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
-            >
-              <h2 className="lg-section">Profile</h2>
-              <p className="text-xs text-muted-foreground">
-                Name and phone save to your Auth profile for this portal. Phone is not synced to the
-                tenant, landlord, or staff directory yet — maintenance and staff may still see the
-                older number from those records.
-              </p>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="acct-name" className="text-xs font-medium text-muted-foreground">
-                  Name
-                </label>
-                <Input
-                  id="acct-name"
-                  className="h-11"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={NAME_MAX}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="acct-phone" className="text-xs font-medium text-muted-foreground">
-                  Phone
-                </label>
-                <Input
-                  id="acct-phone"
-                  className="h-11"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  inputMode="tel"
-                  maxLength={PHONE_MAX}
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <p className="text-xs text-muted-foreground">Email</p>
-                <p className="text-sm font-medium">{email}</p>
-              </div>
-              {isWorker && trades ? (
-                <div className="flex flex-col gap-0.5" data-testid="account-trades">
-                  <p className="text-xs text-muted-foreground">Trades · Set by the office</p>
-                  <p className="text-sm font-medium">{trades.length ? trades.join(", ") : "None yet"}</p>
-                </div>
-              ) : null}
-              {profileErr && <p className="text-sm text-destructive">{profileErr}</p>}
-              {profileMsg && <SuccessNotice message={profileMsg} />}
-              <div>
-                <Button type="submit" variant="brand" className="h-9 px-3.5" disabled={profileBusy}>
-                  {profileBusy ? "Saving…" : "Save profile"}
-                </Button>
-              </div>
-            </form>
-
-            <form
-              onSubmit={updatePassword}
-              className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
-            >
-              <h2 className="lg-section">Password</h2>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="acct-current-pw" className="text-xs font-medium text-muted-foreground">
-                  Current password
-                </label>
-                <Input
-                  id="acct-current-pw"
-                  className="h-11"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="acct-new-pw" className="text-xs font-medium text-muted-foreground">
-                  New password
-                </label>
-                <Input
-                  id="acct-new-pw"
-                  className="h-11"
-                  type="password"
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  minLength={PASSWORD_MIN_LENGTH}
-                  required
-                />
-              </div>
-              {pwErr && <p className="text-sm text-destructive">{pwErr}</p>}
-              {pwMsg && <SuccessNotice message={pwMsg} />}
-              <div>
-                <Button type="submit" variant="brand" className="h-9 px-3.5" disabled={pwBusy}>
-                  {pwBusy ? "Updating…" : "Update password"}
-                </Button>
-              </div>
-            </form>
-          </div>
-
+  let body: ReactNode = null;
+  switch (active) {
+    case "profile":
+      body = <AccountProfileSection email={email} role={role} />;
+      break;
+    case "home":
+      body = <TenantHomeSection navigate={go} />;
+      break;
+    case "properties":
+      body = <LandlordPropertiesSection navigate={go} />;
+      break;
+    case "work":
+      body = <WorkProfileSection navigate={go} />;
+      break;
+    case "notifications":
+      body = (
+        <div className="flex flex-col gap-4">
           <NotificationPreferencesCard userId={userId} role={role} />
           <PhoneNotificationsSetup userId={userId} />
+        </div>
+      );
+      break;
+    case "security":
+      body = <AccountSecuritySection email={email} />;
+      break;
+    case "help":
+      body = <HelpSection role={role} navigate={go} />;
+      break;
+    default:
+      body = null;
+  }
 
+  return (
+    <PageShell title="Account settings" meta={`${roleLabel(role)} · ${email}`} section="Account settings">
+      <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-6">
+        <nav
+          aria-label="Account settings sections"
+          className={cn("flex flex-col gap-1", active ? "max-md:hidden" : undefined)}
+        >
+          <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card md:divide-y-0 md:border-0 md:bg-transparent">
+            {sections.map((section) => {
+              const current = section === active;
+              return (
+                <li key={section}>
+                  <button
+                    type="button"
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => openSection(section)}
+                    className={cn(
+                      "flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm md:rounded-sm md:px-3 md:py-2",
+                      current
+                        ? "font-semibold text-foreground md:bg-accent"
+                        : "text-foreground hover:bg-accent",
+                    )}
+                  >
+                    <span>{ACCOUNT_SECTION_LABELS[section]}</span>
+                    <ChevronRight className="size-4 text-muted-foreground md:hidden" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {role === "admin" ? (
+            <button
+              type="button"
+              onClick={() => navigate("/settings")}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-4 py-3 text-left text-sm hover:bg-accent md:rounded-sm md:border-0 md:bg-transparent md:px-3 md:py-2"
+            >
+              <span className="flex flex-col">
+                <span>Office settings</span>
+                <span className="text-xs text-muted-foreground">Rent defaults and office contact</span>
+              </span>
+              <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onSignOut}
-            className="rounded-md border border-border bg-card px-4 py-3 text-sm font-medium text-destructive hover:bg-destructive-tint"
+            className="mt-2 min-h-11 w-full rounded-md border border-border bg-card px-4 py-3 text-left text-sm font-medium text-destructive hover:bg-destructive-tint md:rounded-sm md:border-0 md:bg-transparent md:px-3 md:py-2"
           >
             Sign out
           </button>
-        </div>
-      )}
+        </nav>
+
+        {active ? (
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate("/account", { search: "" })}
+              className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-text md:hidden"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+              Account settings
+            </button>
+            {/* key: switching sections remounts, so each loads its own data fresh. */}
+            <div key={active}>{body}</div>
+          </div>
+        ) : null}
+      </div>
     </PageShell>
   );
 }

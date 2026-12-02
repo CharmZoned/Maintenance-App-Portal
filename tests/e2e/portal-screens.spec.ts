@@ -55,7 +55,7 @@ test.describe("[R8] Admin web portal — who sees what", () => {
       "Messages",
       "Documents",
       "Website listings",
-      "Settings",
+      "Office settings",
     ]);
     await expect(page.getByRole("link", { name: "Landlord Gopher" })).toBeVisible();
     await shot(page, testInfo, "Admin dashboard");
