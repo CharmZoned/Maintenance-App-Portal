@@ -732,7 +732,7 @@ Other options include Users / Portal approvals / Rental applicants / Website inq
 <a id="d31"></a>
 ### D31 · Staff availability and personal profile
 
-**Roles and access** · Dictionary terms `LG-ACC-010`, `LG-ACC-023`, `LG-ACC-041`, `LG-ACC-042`, `LG-OPS-059`.
+**Roles and access** · Dictionary terms `LG-ACC-010`, `LG-ACC-011`, `LG-ACC-023`, `LG-ACC-041`, `LG-ACC-042`, `LG-OPS-059`.
 
 #### Observed variations
 
@@ -743,7 +743,7 @@ Other options include Users / Portal approvals / Rental applicants / Website inq
 
 #### Functional finding
 
-Availability is a Staff flag and part of notification eligibility. Approved account is an access state. Lease activity is temporal. Auth-profile phone and directory phone are separate values.
+`Staff.active` describes work availability and filters technician recipients when capture looks them up by Staff ID. New-request intake uses the approved-admin lookup, and high-priority and emergency alerts use the scoped property owner lookup. `Staff.gets_request_alerts` is the separate flag displayed in the team directory. The assignment picker uses linked-account rules, retains the current assignee and can include unlinked staff. Account approval is an access state. Active lease describes the lease lifecycle. Auth-profile phone and directory phone are separate values. [Staff recipient lookup](../../supabase/migrations/20261202170200_notification_capture.sql#L115) · [New-request routing](../../supabase/migrations/20261202170200_notification_capture.sql#L241) · [Assignment picker](../../src/client/components/maintenance/request/request-helpers.ts#L53)
 
 #### Recommendation
 
