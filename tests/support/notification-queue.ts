@@ -97,6 +97,7 @@ export class FakeNotificationQueue implements QueueClient {
   }
 
   async recheck(item: ClaimedDelivery): Promise<RecheckResult> {
+    if (this.onRecheck) await this.onRecheck(item);
     if (this.rawRechecks.has(item.deliveryId)) {
       return parseRecheck(this.rawRechecks.get(item.deliveryId));
     }
@@ -111,6 +112,19 @@ export class FakeNotificationQueue implements QueueClient {
         suppressionReason: null,
       }
     );
+  }
+
+  /** Runs inside recheck, before the send: lets a test move time or start another worker. */
+  onRecheck: ((item: ClaimedDelivery) => Promise<void> | void) | null = null;
+  fenceCalls = 0;
+
+  async fence(item: ClaimedDelivery, holdSeconds: number): Promise<boolean> {
+    this.fenceCalls += 1;
+    const row = this.rows.get(this.keyOf(item));
+    if (!ownsClaim(row, item)) return false;
+    if ((row.leaseUntil ?? 0) <= this.now) return false;
+    row.leaseUntil = Math.max(row.leaseUntil ?? 0, this.now + holdSeconds * 1000);
+    return true;
   }
 
   async acknowledge(

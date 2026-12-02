@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { workerAuthorized, verifySvixSignature, hmacSha256Base64 } from "../../supabase/functions/_shared/notifications/auth.ts";
 import { envOf, gateLiveMode, mergeControls, parseChannelMode } from "../../supabase/functions/_shared/notifications/config.ts";
 import { isAllowedPushEndpoint } from "../../supabase/functions/_shared/notifications/endpoints.ts";
-import { processDispatch, uniqueRunWorkerId } from "../../supabase/functions/_shared/notifications/processor.ts";
+import {
+  effectiveLeaseSeconds,
+  leaseStopAt,
+  processDispatch,
+  SEND_HOLD_SECONDS,
+  uniqueRunWorkerId,
+} from "../../supabase/functions/_shared/notifications/processor.ts";
 import {
   classifyHttpStatus,
   EMAIL_AUTH_BACKOFF_SECONDS,
@@ -12,7 +18,12 @@ import {
 } from "../../supabase/functions/_shared/notifications/retry.ts";
 import { parseClaimedRow, parseRecheck, partitionClaimedBatch, supabaseQueue } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
 import { eventCopy, isMessageEvent, renderEmail, renderPushPayload } from "../../supabase/functions/_shared/notifications/templates.ts";
-import { resendEmailTransport, sanitizeResendTag } from "../../supabase/functions/_shared/notifications/transports.ts";
+import {
+  PUSH_FETCH_TIMEOUT_MS,
+  RESEND_FETCH_TIMEOUT_MS,
+  resendEmailTransport,
+  sanitizeResendTag,
+} from "../../supabase/functions/_shared/notifications/transports.ts";
 import { providerWebhookStoreResponse } from "../../supabase/functions/_shared/notifications/webhook.ts";
 import type { Clock, ProcessorConfig, TransportResult } from "../../supabase/functions/_shared/notifications/types.ts";
 import { delivery, FakeNotificationQueue } from "../support/notification-queue.ts";
@@ -679,32 +690,140 @@ describe("[C] notification processing, retries, and dedupe", () => {
     expect(summary.accepted).toBe(1);
   });
 
-  it("stops claiming work before the lease window ends", async () => {
-    const queue = new FakeNotificationQueue();
-    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
-    queue.enqueue(delivery({ deliveryId: "d2", eventId: "e2", channel: "email", recipientUserId: "u2", recipientEmail: "two@example.test" }));
+  it("stops starting sends while less than the send timeout plus margin is left on the lease", async () => {
+    // Cutoff must cover the slowest provider call (Resend 15s, push 10s) plus margin.
+    expect(SEND_HOLD_SECONDS).toBeGreaterThanOrEqual(RESEND_FETCH_TIMEOUT_MS / 1000 + 5);
+    expect(SEND_HOLD_SECONDS).toBeGreaterThanOrEqual(PUSH_FETCH_TIMEOUT_MS / 1000 + 5);
+    expect(leaseStopAt(0, 45)).toBeLessThanOrEqual((45 - SEND_HOLD_SECONDS) * 1000);
+    // A configured lease too short to fit one send is raised, not silently starved.
+    expect(effectiveLeaseSeconds(10)).toBeGreaterThan(SEND_HOLD_SECONDS);
+
     const c = clock();
-    const sent: string[] = [];
+    const queue = new FakeNotificationQueue();
+    queue.now = c.t;
+    for (const n of [1, 2, 3]) {
+      queue.enqueue(delivery({ deliveryId: `d${n}`, eventId: `e${n}`, channel: "email", recipientUserId: `u${n}`, recipientEmail: `${n}@example.test` }));
+    }
+    const sentAt: number[] = [];
+    const claimedAt = c.t;
     await processDispatch({
       queue,
-      config: cfg({ emailMode: "live", leaseSeconds: 10 }),
-      clock: {
-        now: () => c.t,
-        sleep: async (ms: number) => {
-          c.t += ms;
-        },
-      },
+      config: cfg({ emailMode: "live", leaseSeconds: 45 }),
+      clock: c,
       controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
       email: {
-        async send(message) {
-          sent.push(message.to);
-          c.t += 10_000;
+        async send() {
+          sentAt.push(c.t - claimedAt);
+          c.t += 12_000;
+          queue.now = c.t;
           return liveOk();
         },
       },
     });
-    expect(sent).toHaveLength(1);
+    // Sends start at 0s and 12s; 24s would leave < SEND_HOLD_SECONDS of a 45s lease.
+    expect(sentAt).toEqual([0, 12_000]);
+    expect(sentAt.every((t) => t + RESEND_FETCH_TIMEOUT_MS <= 45_000)).toBe(true);
     expect([...queue.rows.values()].filter((row) => row.status === "leased")).toHaveLength(1);
+  });
+
+  it("does not send a push the stale worker lost to a newer claim", async () => {
+    const c = clock();
+    const queue = new FakeNotificationQueue();
+    queue.now = c.t;
+    queue.enqueue(delivery({
+      deliveryId: "d1",
+      eventId: "e1",
+      channel: "push",
+      recipientUserId: "u1",
+      targetId: "t1",
+      subscription: {
+        subscriptionId: "s1",
+        endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+        p256dh: "p",
+        auth: "a",
+        vapidKeyVersion: "1",
+        revoked: false,
+      },
+    }));
+    const sends: string[] = [];
+    const run = (name: string) =>
+      processDispatch({
+        queue,
+        config: cfg({ pushMode: "live", workerId: name }),
+        clock: c,
+        controls: { emailLive: false, pushLive: true, emailAllowlist: [], pushAllowlistUserIds: [] },
+        push: {
+          async send() {
+            sends.push(name);
+            return liveOk();
+          },
+        },
+      });
+    let stalled = false;
+    queue.onRecheck = async () => {
+      if (stalled) return;
+      stalled = true;
+      // Run A stalls (slow recheck / GC pause) past its lease; run B reclaims and sends.
+      c.t += 60_000;
+      queue.now = c.t;
+      await run("run-b");
+    };
+    await run("run-a");
+    expect(sends).toEqual(["run-b"]);
+    expect([...queue.rows.values()][0]?.outcome).toBe("accepted");
+  });
+
+  it("extends the lease before a send so an in-flight push is not reclaimed and sent twice", async () => {
+    const c = clock();
+    const queue = new FakeNotificationQueue();
+    queue.now = c.t;
+    queue.enqueue(delivery({
+      deliveryId: "d1",
+      eventId: "e1",
+      channel: "push",
+      recipientUserId: "u1",
+      targetId: "t1",
+      subscription: {
+        subscriptionId: "s1",
+        endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+        p256dh: "p",
+        auth: "a",
+        vapidKeyVersion: "1",
+        revoked: false,
+      },
+    }));
+    const sends: string[] = [];
+    let nested = false;
+    const run = (name: string): Promise<unknown> =>
+      processDispatch({
+        queue,
+        config: cfg({ pushMode: "live", workerId: name, leaseSeconds: 45 }),
+        clock: c,
+        controls: { emailLive: false, pushLive: true, emailAllowlist: [], pushAllowlistUserIds: [] },
+        push: {
+          async send() {
+            sends.push(name);
+            if (!nested) {
+              nested = true;
+              // The send hangs until just before its 10s timeout, which ends past the
+              // original 45s lease; the next cron run starts meanwhile.
+              c.t += PUSH_FETCH_TIMEOUT_MS - 1;
+              queue.now = c.t;
+              await run("run-b");
+            }
+            return liveOk();
+          },
+        },
+      });
+    // Run A starts its only send 40s into a 45s lease.
+    queue.onRecheck = () => {
+      if (nested) return;
+      c.t += 40_000;
+      queue.now = c.t;
+    };
+    await run("run-a");
+    expect(sends).toEqual(["run-a"]);
+    expect([...queue.rows.values()][0]?.outcome).toBe("accepted");
   });
 });
 

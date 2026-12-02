@@ -603,6 +603,79 @@ describe("[R6] notification schema and worker RPCs", () => {
     expect(acked.status).toBe("captured");
   });
 
+  test("send fence passes only for the current claim holder and extends its lease over the send", async () => {
+    await sql(
+      `insert into public."NotificationPreferences" (user_id, event_type, channel, enabled)
+       values ($1, 'chat.office_message', 'email', true)`,
+      [world.users.tenant.id],
+    );
+    await sql(
+      `insert into public."OfficeMessages" (thread_user_id, author_user_id, author_role, body)
+       values ($1, $2, 'admin', 'Fence check.')`,
+      [world.users.tenant.id, world.users.admin.id],
+    );
+    const claimed = expectOk(
+      await serviceClient().rpc("notification_claim_deliveries", {
+        p_worker_id: "run-a",
+        p_limit: 25,
+        p_lease_seconds: 45,
+      }),
+    ) as { delivery_id: string; attempt_count: number }[];
+    expect(claimed).toHaveLength(1);
+    const id = claimed[0].delivery_id;
+    const fence = async (worker: string, attempts: number) =>
+      expectOk(
+        await serviceClient().rpc("notification_fence_delivery", {
+          p_delivery_id: id,
+          p_target_id: null,
+          p_worker_id: worker,
+          p_attempts: attempts,
+          p_hold_seconds: 25,
+        }),
+      );
+
+    expect(await fence("stale-worker", claimed[0].attempt_count)).toBe(false);
+    expect(await fence("run-a", claimed[0].attempt_count - 1)).toBe(false);
+
+    // 5s of lease left: the fence must push it past the send timeout.
+    await sql(
+      `update private.notification_deliveries set lease_expires_at = now() + interval '5 seconds' where id = $1`,
+      [id],
+    );
+    expect(await fence("run-a", claimed[0].attempt_count)).toBe(true);
+    const [lease] = await sql<{ remaining: number }>(
+      `select extract(epoch from lease_expires_at - now())::float8 as remaining
+         from private.notification_deliveries where id = $1`,
+      [id],
+    );
+    expect(lease.remaining).toBeGreaterThan(20);
+
+    // Once the lease has expired and another run reclaimed the row, the old run cannot send.
+    await sql(
+      `update private.notification_deliveries set lease_expires_at = now() - interval '1 second' where id = $1`,
+      [id],
+    );
+    expect(await fence("run-a", claimed[0].attempt_count)).toBe(false);
+    expectOk(await serviceClient().rpc("notification_recover_expired_leases"));
+    const reclaimed = expectOk(
+      await serviceClient().rpc("notification_claim_deliveries", {
+        p_worker_id: "run-b",
+        p_limit: 25,
+        p_lease_seconds: 45,
+      }),
+    ) as { delivery_id: string; attempt_count: number }[];
+    expect(reclaimed.map((r) => r.delivery_id)).toEqual([id]);
+    expect(await fence("run-a", claimed[0].attempt_count)).toBe(false);
+    expect(await fence("run-b", reclaimed[0].attempt_count)).toBe(true);
+
+    const [priv] = await sql<{ anon: boolean; auth: boolean }>(
+      `select
+         has_function_privilege('anon', 'public.notification_fence_delivery(uuid, uuid, text, integer, integer)', 'EXECUTE') as anon,
+         has_function_privilege('authenticated', 'public.notification_fence_delivery(uuid, uuid, text, integer, integer)', 'EXECUTE') as auth`,
+    );
+    expect(priv).toEqual({ anon: false, auth: false });
+  });
+
   test("capture fanout is allowed to execute notification_wake_dispatch; users are not", async () => {
     const [src] = await sql<{ src: string }>(
       `select pg_get_functiondef('private.notification_fanout(uuid)'::regprocedure) as src`,

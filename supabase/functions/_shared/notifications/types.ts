@@ -150,6 +150,13 @@ export type QueueClient = {
   recoverExpiredLeases(): Promise<number>;
   claim(workerId: string, limit: number, leaseSeconds: number, maxAttempts?: number): Promise<ClaimedDelivery[]>;
   recheck(item: ClaimedDelivery): Promise<RecheckResult>;
+  /**
+   * Call immediately before a provider send. Resolves true only while this
+   * worker still holds the claim (claimed_by + attempts match, lease not
+   * expired) and extends the lease to at least now + holdSeconds, so the row
+   * cannot be reclaimed while the send is in flight. False means do not send.
+   */
+  fence(item: ClaimedDelivery, holdSeconds: number): Promise<boolean>;
   acknowledge(item: ClaimedDelivery, outcome: Exclude<DeliveryOutcome, "retryable">, detail: {
     providerId: string | null;
     error: string | null;

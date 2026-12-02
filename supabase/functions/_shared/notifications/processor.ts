@@ -9,7 +9,16 @@ import {
   shouldDeadLetter,
 } from "./retry.ts";
 import { isMessageEvent, pushTtlSeconds, pushUrgency, renderEmail, renderPushPayload } from "./templates.ts";
-import { captureEmailTransport, capturePushTransport, emptyResult, livePushTransport, resendEmailTransport, sanitizeResendTag } from "./transports.ts";
+import {
+  captureEmailTransport,
+  capturePushTransport,
+  emptyResult,
+  livePushTransport,
+  PUSH_FETCH_TIMEOUT_MS,
+  RESEND_FETCH_TIMEOUT_MS,
+  resendEmailTransport,
+  sanitizeResendTag,
+} from "./transports.ts";
 import type {
   ChannelMode,
   ClaimedDelivery,
@@ -41,7 +50,23 @@ const EMPTY_CONTROLS: DeliveryControls = {
   pushAllowlistUserIds: [],
 };
 
-const LEASE_STOP_BUFFER_SECONDS = 5;
+/** Longest a single provider call can take before its AbortSignal fires. */
+export const SEND_TIMEOUT_SECONDS = Math.ceil(Math.max(RESEND_FETCH_TIMEOUT_MS, PUSH_FETCH_TIMEOUT_MS) / 1000);
+/** Slack for the fence RPC round trip, the ack after the send, and clock drift. */
+export const SEND_MARGIN_SECONDS = 10;
+/**
+ * Lease time that must remain when a send starts. The fence extends the
+ * lease to at least this before every provider call, and the loop stops
+ * starting new items once less than this is left of the claim lease.
+ */
+export const SEND_HOLD_SECONDS = SEND_TIMEOUT_SECONDS + SEND_MARGIN_SECONDS;
+const LEASE_STOP_BUFFER_SECONDS = SEND_HOLD_SECONDS;
+/** A lease shorter than this would leave no time to send anything. */
+export const MIN_LEASE_SECONDS = SEND_HOLD_SECONDS + 15;
+
+export function effectiveLeaseSeconds(leaseSeconds: number): number {
+  return Math.max(MIN_LEASE_SECONDS, Math.floor(leaseSeconds) || 0);
+}
 
 type SummaryCountKey = Exclude<
   keyof DispatchSummary,
@@ -49,7 +74,8 @@ type SummaryCountKey = Exclude<
 >;
 
 type ItemOutcome = {
-  key: SummaryCountKey;
+  /** null: nothing to count (the fence said another worker owns the row now). */
+  key: SummaryCountKey | null;
   abortError?: string;
 };
 
@@ -96,14 +122,15 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
   const gated = mergeControls(deps.config, controls);
   const emailTransport = deps.email ?? buildEmailTransport(deps.config, gated.emailMode);
   const pushTransport = deps.push ?? buildPushTransport(deps.config, gated.pushMode);
-  const stopAt = leaseStopAt(started, deps.config.leaseSeconds);
+  const leaseSeconds = effectiveLeaseSeconds(deps.config.leaseSeconds);
+  const stopAt = leaseStopAt(started, leaseSeconds);
 
   try {
     await deps.queue.recoverExpiredLeases();
     const batch = await deps.queue.claim(
       runWorkerId,
       deps.config.batchLimit,
-      deps.config.leaseSeconds,
+      leaseSeconds,
       deps.config.maxAttempts,
     );
     for (const item of batch) item.claimedBy = runWorkerId;
@@ -123,7 +150,7 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
         emailAllowlist: gated.emailAllowlist,
         pushAllowlistUserIds: gated.pushAllowlistUserIds,
       });
-      summary[outcome.key] += 1;
+      if (outcome.key) summary[outcome.key] += 1;
       if (outcome.abortError) {
         summary.error = sanitizeError(outcome.abortError);
         const remainingAt = new Date(clock.now() + EMAIL_AUTH_BACKOFF_SECONDS * 1000);
@@ -247,6 +274,13 @@ async function processOneInner(
   if (suppressed) {
     await ctx.queue.acknowledge(item, "suppressed", { providerId: null, error: suppressed, mode });
     return { key: "suppressed" };
+  }
+
+  // Fence: a stale-ack check alone cannot stop a second push send. Confirm
+  // this worker still owns the claim and extend the lease past the send
+  // timeout, so no other run can reclaim the row while the send is in flight.
+  if (!(await ctx.queue.fence(item, SEND_HOLD_SECONDS))) {
+    return { key: null };
   }
 
   let result: TransportResult;

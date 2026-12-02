@@ -29,7 +29,7 @@ Set these on the Supabase Edge Function secrets for the target project. Unset mo
 | `NOTIFICATION_PUSH_ALLOWLIST` | allowlist mode | Comma-separated Auth user UUIDs that may receive live push. |
 | `NOTIFICATION_PORTAL_ORIGIN` | https origin | Canonical portal origin for authenticated links. Staging: the stable staging HTTPS origin, not a PR preview URL. |
 | `NOTIFICATION_BATCH_LIMIT` | no | Claim batch size. Default `25`. |
-| `NOTIFICATION_LEASE_SECONDS` | no | Claim lease. Default `45`. |
+| `NOTIFICATION_LEASE_SECONDS` | no | Claim lease. Default `45`; raised to at least 40s. The worker stops starting sends once less than the send timeout (15s) + 10s margin is left. |
 | `NOTIFICATION_MAX_ATTEMPTS` | no | Then dead-letter. Default `8`. |
 | `NOTIFICATION_MESSAGE_EMAIL_DELAY_MS` | no | Read-watermark delay for message email. Default `2000`. |
 | `NOTIFICATION_IDEMPOTENCY_TTL_MS` | no | Quarantine ambiguous email retries before Resend's 24h window. Default 23h. |
@@ -69,6 +69,7 @@ The dispatcher calls these service-role-only RPCs. Until they exist, the worker 
 | `notification_recheck_delivery(p_delivery_id, p_target_id, p_recipient_user_id)` | Send-time auth, preference, account, read watermark, current subscription |
 | `notification_ack_delivery(...)` | accepted / captured / suppressed / permanent_failed / quarantined / dead_letter |
 | `notification_retry_delivery(...)` | Release lease, set `next_attempt_at`, store sanitized error |
+| `notification_fence_delivery(p_delivery_id, p_target_id, p_worker_id, p_attempts, p_hold_seconds)` | Called right before each provider send. True only while this worker still holds the claim; extends the lease over the send so no other run can reclaim it and send twice |
 | `notification_recover_expired_leases()` | Return expired leases to pending |
 | `notification_revoke_push_subscription(p_subscription_id, p_reason)` | 404/410 endpoint retirement |
 | `notification_record_provider_event(p_provider, p_provider_id, p_event_id, p_type, p_payload)` | Idempotent Resend webhook. `p_event_id` is the Svix `svix-id`. Missing RPC must surface to the worker so it can return **503** (not 2xx) and let Resend retry. |

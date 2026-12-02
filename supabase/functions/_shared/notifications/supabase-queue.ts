@@ -63,6 +63,17 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (error) throw new Error(error.message);
       return parseRecheck(data);
     },
+    async fence(item, holdSeconds) {
+      const { data, error } = await client.rpc("notification_fence_delivery", {
+        p_delivery_id: item.deliveryId,
+        p_target_id: item.targetId,
+        p_worker_id: item.claimedBy || activeWorkerId,
+        p_attempts: item.attemptCount,
+        p_hold_seconds: Math.ceil(holdSeconds),
+      });
+      if (error) throw new Error(error.message);
+      return data === true;
+    },
     async acknowledge(item, outcome, detail) {
       const { error } = await client.rpc("notification_ack_delivery", {
         p_delivery_id: item.deliveryId,

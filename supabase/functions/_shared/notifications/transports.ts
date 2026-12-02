@@ -2,7 +2,9 @@ import { isAllowedPushEndpoint } from "./endpoints.ts";
 import { classifyHttpStatus, parseRetryAfter, sanitizeError } from "./retry.ts";
 
 export const RESEND_FETCH_TIMEOUT_MS = 15_000;
-export const PUSH_FETCH_TIMEOUT_MS = 10_000;
+// The push fetch timeout lives next to the fetch in web-push.ts; re-exported so the
+// processor sizes its lease fence from the real value.
+export { PUSH_FETCH_TIMEOUT_MS } from "./web-push.ts";
 import type { EmailMessage, EmailTransport, PushMessage, PushTransport, TransportResult } from "./types.ts";
 import { sendWebPush } from "./web-push.ts";
 
