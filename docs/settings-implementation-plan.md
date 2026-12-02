@@ -4,7 +4,7 @@ Give tenants, landlords, maintenance staff, and admins one **Account settings** 
 
 ## Supabase verification
 
-Read-only catalog, policy, and delivery-configuration checks on December 2, 2026. The product source was GitHub `staging` at `bafa874`. [Source revision](https://github.com/CharmZoned/Maintenance-App-Portal/commit/bafa874ff7ff958f0172895caa9a21ccfb59c723)
+Read-only catalog, policy, and delivery-configuration checks on December 2, 2026. The product source was GitHub `staging` at `bafa874`. [Source revision](https://github.com/CharmZoned/Maintenance-App-Portal/commit/bafa874ff7ff958f0172895caa9a21ccfb59c723) Rechecked against `staging` at `984ba1a`: the only later change grants read on maintenance status history, so the findings below still hold.
 
 | **Capability** | **Staging** | **Production** | **Plan** |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Read-only catalog, policy, and delivery-configuration checks on December 2, 2026
 
 ## Shared account
 
-- **Profile** shows display name, read-only sign-in email, and the role’s contact number when its directory write is available. Once that write is available, send only `full_name` in the Auth metadata update and save the operational phone through the linked directory. Use `user_metadata.phone` as a one-time prefill for an empty directory phone and require the user to confirm the value before saving. Track completion of that prefill so a later deliberate clear stays blank.
+- **Profile** shows display name, read-only sign-in email, and the role’s contact number when its directory write is available. Once that write is available, send only `full_name` in the Auth metadata update and save the operational phone through the linked directory. Use `user_metadata.phone` as a one-time prefill for an empty directory phone and require the user to confirm the value before saving. Track completion with `user_metadata.phone_prefilled_at` (ISO timestamp). Offer the prefill only when the directory phone is empty, `user_metadata.phone` is non-empty, and the flag is absent. Set the flag in a follow-up `full_name`-preserving Auth update after the first successful directory save, or when the user dismisses the prefill, so a later deliberate clear stays blank. Leave `user_metadata.phone` in place.
 - **Notifications** use the account UUID and the existing role-to-event mapping. Provide Email and Phone preference switches, both off by default. The in-app bell has its own event sources. Phone delivery also requires browser permission, device registration, an enabled category, and an active delivery environment.
 - **Password & sign-in** uses the current Auth password and recovery flows. **Help & support** shows the configured office contacts. **Sign out** stays in the account menu and is available from Account settings.
 - Give each section a bookmarkable URL under `/account`, such as `?section=notifications`. Use a strict allowlist through sign-in redirects. Use a full-width form on mobile, with inline validation, a visible save failure and a retry. Load role-specific data independently so the whole screen remains usable if one section fails.
@@ -25,13 +25,13 @@ Read-only catalog, policy, and delivery-configuration checks on December 2, 2026
 
 **My home** displays the current property and unit from the tenant relationship. Link to the tenant ledger at `/payments/ledger`, Documents, and the office. A tenant with no linked unit sees a message to contact the office. Staff manage the unit and lease links.
 
-**Repair contact** edits `Tenants.mobile_phone`. The existing `update_tenant_profile` writes first and last name, phone, and emergency contact together. Add a phone-only operation against the approved tenant ID so a phone save preserves those other fields. Read the saved directory value back and check that the applicable repair workflow uses it.
+**Repair contact** edits `Tenants.mobile_phone`. The existing `update_tenant_profile` writes first and last name, phone, and emergency contact together. Add `public.update_tenant_phone(p_mobile_phone text)`, which updates only `private.tenants.mobile_phone` for `private.current_tenant_id()` so a phone save preserves those other fields. Read the saved directory value back and check that the applicable repair workflow uses it.
 
 **Alerts** cover request and visit updates plus messages. The notification sender uses its existing source and recipient permissions.
 
 ## Landlord
 
-**My properties** links to the owner’s scoped property list and rent roll at `/rent`. **Owner contact** edits `Landlords.mobile_phone`. Add an owner-scoped contact operation that resolves the approved landlord link server-side and updates only the phone.
+**My properties** links to the owner’s scoped property list and rent roll at `/rent`. **Owner contact** edits `Landlords.mobile_phone`. Add `public.update_landlord_phone(p_mobile_phone text)`, which resolves `private.current_landlord_id()` server-side and updates only `Landlords.mobile_phone`. `Landlords` has admin-only update policies today, so the procedure is the only owner write path.
 
 **Alerts** cover request updates, messages, and new High or Emergency requests on owned properties. For the last category, Email and Phone settings map to `request.urgent`. The UI displays stored `Urgent` as **Emergency**. The bell derives `urgent:<requestId>` directly from recent authorized maintenance requests. Capture sets `in_app_mode` to `none` for this landlord presentation, so it creates zero `NotificationActivity` rows for the owner’s urgent event. The preference applies across the owner’s portfolio. The office manages property details and rent policy.
 
@@ -45,15 +45,45 @@ Read-only catalog, policy, and delivery-configuration checks on December 2, 2026
 
 Personal Account settings cover display name, sign-in, and alerts for intake, request updates, and messages.
 
-**Office settings** at `/settings` contains Rent defaults and links to **People** for Vendors, Team, and Approvals. Limit the editable fields and the atomic, server-validated save payload to `default_rent_due_day` and `late_fee_amount`. Both provide defaults for new leases. Display currency read-only because the current ledger uses it to format existing balances. Preserve the stored `late_fee_grace_days` key for future billing support. The lease form copies due day and late fee, and the database check found zero routines that read the grace-days key.
+**Office settings** at `/settings` contains Rent defaults, Office contact, and links to **People** for Vendors, Team, and Approvals. Rename the admin nav label in `portal-nav.ts` and the page title from **Settings** to **Office settings**. The nav `id` and the `/settings` route stay the same.
 
-**Office contact** uses a dedicated singleton `OfficeContact` table for office phone, email, and after-hours phone. Enable row-level security with reads for approved accounts and writes for admins. Keep all four `settings_admin_*` policies on `public."Settings"` so access to rent defaults stays admin-only. Feed the shared support and urgent-repair components from `OfficeContact`. Fall back to the corresponding `VITE_SUPPORT_*` values when the row or a field is empty. This design assumes one office for the deployment.
+**Rent defaults** edits only `default_rent_due_day` (integer 1–31) and `late_fee_amount` (number ≥ 0, two decimals). Both provide defaults for new leases. Remove the **Grace days** and **Currency** inputs from `settings-page.tsx`. Preserve the stored `late_fee_grace_days` and `currency` keys, and show currency read-only because the ledger uses it to format existing balances. The lease form copies due day and late fee, and the database check found zero routines that read the grace-days key.
+
+**Vendors** move out of `settings-page.tsx`. The People › Vendors tab lists vendors but cannot create or edit them. Move the existing vendor list actions and `VendorDialog` there unchanged: an **Add vendor** header action and row-click edit for `canMutatePortfolio`, then reload the tab’s list after a save or delete. The `Vendors` table is deprecated in favor of `Staff` rows, so add no new vendor features.
+
+**Office contact** uses a dedicated singleton `public."OfficeContact"` table, assuming one office for the deployment:
+
+| **Column** | **Type** |
+| --- | --- |
+| `id` | `boolean` primary key, default `true`, `CHECK (id)` |
+| `office_phone`, `after_hours_phone` | `text` null, at most 40 characters |
+| `office_email` | `text` null, at most 254 characters, basic email check |
+| `updated_at`, `updated_by` | `timestamptz` not null default `now()`, `uuid` references `auth.users` |
+
+Enable and force row-level security. Add one SELECT policy for `authenticated` using `private.current_role() IS NOT NULL`, which returns a role only when `user_roles.account_status = 'approved'`. Grant no table DML to clients. Pending, rejected, and suspended users cannot read the table and see the `VITE_SUPPORT_*` values. Feed the shared support and urgent-repair components from `OfficeContact`, falling back field by field to the matching `VITE_SUPPORT_*` value when the row, a field, or the read is missing. Keep all four `settings_admin_*` policies on `public."Settings"` so rent defaults stay admin-only.
+
+**Office writes** go through two procedures, matching the `admin_*` naming in the migrations:
+
+- `public.admin_update_rent_defaults(p_default_rent_due_day integer, p_late_fee_amount numeric)` validates both values and upserts both `Settings` keys in one transaction. It replaces the key-by-key client upsert in `data.updateSettings` for this form.
+- `public.admin_update_office_contact(p_office_phone text, p_office_email text, p_after_hours_phone text)` trims, validates, and upserts the singleton row, setting `updated_by` from `auth.uid()`.
+
+Both are `SECURITY DEFINER` with `SET search_path TO ''`, raise `42501` unless `private.is_admin()`, and are executable by `authenticated` only. The tenant and landlord phone procedures follow the same pattern with IDs derived from the approved account. There is no general audit table today, so add `private.office_settings_audit` (`id bigint` identity, `changed_at timestamptz default now()`, `changed_by uuid`, `area text` checked to `rent_defaults` or `office_contact`, `old_values jsonb`, `new_values jsonb`). Only the two admin procedures insert rows, and no client role can read it.
 
 ## Implementation and acceptance
 
-1. **Build the layout and scoped reads.** Reuse the account page and role shells. Add role-aware sections, read-only relationship context, People links, and the signed-in and missing-link states. Confirm the tenant ledger opens at `/payments/ledger` and the landlord rent roll opens at `/rent`. Keep Office settings behind the approved admin gate.
-2. **Implement the contact and office writes.** Use server-side field allowlists and derive directory IDs from the approved account. Apply additive migrations, regenerate Supabase types, and test failed and concurrent saves. Verify a phone edit changes the linked directory only, preserves the tenant emergency contact, and leaves maintenance trades under office control. Verify approved non-admins can read `OfficeContact`, admins can write it, and existing `Settings` policies deny access outside the admin role. Test the contact fallback. Confirm a rent-default save updates the due day and late fee together and preserves the stored grace-days value. Record actor and timestamp for office-wide changes.
-3. **Verify a production-bound release on staging.** Test all four roles on phone and desktop, including direct links, missing links, reload, and failed saves. In a controlled fixture, create an eligible High or Emergency request as another user and verify the landlord sees a single derived bell item and zero `NotificationActivity` rows for that owner and creation event. Changing the Email or Phone preference should affect external delivery and leave the bell item visible. Verify preferences across devices, push permission states, and an allowlisted email and push test before enabling customer delivery. Check release migration parity with production.
+Build in this order.
+
+1. **Migrations.** Add `OfficeContact`, `private.office_settings_audit`, and the four procedures as additive migrations. Apply them to staging and leave existing `Settings` policies untouched.
+2. **Types and data layer.** Regenerate Supabase types. Add `data.ts` wrappers for the four procedures and an `OfficeContact` read. Update `docs/supabase-schema.md` with the new table, audit table, procedures, and policies.
+3. **UI.** Reuse the account page and role shells. Add role-aware sections, read-only relationship context, People links, and the signed-in and missing-link states. Confirm the tenant ledger opens at `/payments/ledger` and the landlord rent roll opens at `/rent`. Keep Office settings behind the approved admin gate, rename its label, remove the grace-days and currency inputs, and move vendor editing to People.
+4. **Verify a production-bound release on staging.** Test all four roles on phone and desktop, including direct links, missing links, reload, and failed and concurrent saves. Verify a phone edit changes the linked directory only, preserves the tenant emergency contact, and leaves maintenance trades under office control. Verify approved non-admins can read `OfficeContact`, pending users cannot and see the fallback, only admins can call the write procedures, and existing `Settings` policies deny access outside the admin role. Confirm a rent-default save updates the due day and late fee together, preserves the stored grace-days and currency values, and writes one audit row. In a controlled fixture, create an eligible High or Emergency request as another user and verify the landlord sees a single derived bell item and zero `NotificationActivity` rows for that owner and creation event. Changing the Email or Phone preference should affect external delivery and leave the bell item visible. Verify preferences across devices, push permission states, and an allowlisted email and push test before enabling customer delivery. Check release migration parity with production.
+
+## Out of scope and boundaries
+
+- Payment and billing screens stay under `/payments` and `/rent`. Settings adds no billing or payment screens and does not depend on payments work.
+- Currency handling, `late_fee_grace_days` consumption, and payment notification categories are deferred to the Payments cycle. See `docs/plans/stripe-payment-architecture-plan.md` in PR #149.
+- The `docs/deferred-work.md` item on staff money UI using the default USD currency stays open. This plan adds no currency read for staff.
+- This plan does not touch `/listings`, `Units` listing fields, or the website listing work in PR #147. Those can be built in parallel.
 
 ### Engineering references
 
