@@ -219,3 +219,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+COMMENT ON FUNCTION private.protect_maintenance_request() IS
+  'Non-admins cannot rewrite submission fields (incl. priority, vendor, property), schedule, pool or tenant-confirmation fields, nor touch a Closed request or move it to Open; started_at/closed_at are server-set; maintenance cannot reassign and needs a stored work photo to complete. accept/release/tenant_fix/tenant_reopen RPCs pass through shape-checked, and none of them may change property_id (staging #123).';
