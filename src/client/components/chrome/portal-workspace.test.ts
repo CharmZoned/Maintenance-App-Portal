@@ -7,6 +7,27 @@ import { ShellChromeProvider } from "./shell-chrome-context";
 import { PageShell } from "@/components/page-shell";
 import { navItemsForAudience } from "@/lib/portal-nav";
 
+const media = vi.hoisted(() => ({ wide: false, listeners: new Set<() => void>() }));
+vi.mock("@/hooks/use-media-query", async () => {
+  const { useEffect, useState } = await import("react");
+  return {
+    useMediaQuery: () => {
+      const [wide, setWide] = useState(media.wide);
+      useEffect(() => {
+        const sync = () => setWide(media.wide);
+        media.listeners.add(sync);
+        return () => void media.listeners.delete(sync);
+      }, []);
+      return wide;
+    },
+  };
+});
+const setWide = (wide: boolean) =>
+  act(async () => {
+    media.wide = wide;
+    media.listeners.forEach((sync) => sync());
+  });
+
 let host: HTMLDivElement;
 let root: Root;
 const chrome = { email: "tenant@example.com", role: "tenant", onSignOut: () => {} };
@@ -34,6 +55,7 @@ const openMenu = () =>
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  media.wide = false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -84,5 +106,18 @@ describe("portal phone navigation", () => {
     expect(menuButton()!.getAttribute("aria-label")).toBe("Open navigation menu, 3 unread conversations");
     await render(vi.fn(), 0);
     expect(menuButton()!.getAttribute("aria-label")).toBe("Open navigation menu");
+  });
+
+  it("closes once the desktop rail shows (phone rotated past md)", async () => {
+    await render();
+    await openMenu();
+    expect(menu()).not.toBeNull();
+    await setWide(true);
+    expect(menu()).toBeNull();
+    // Back on a phone, the menu stays closed until it is opened again.
+    await setWide(false);
+    expect(menu()).toBeNull();
+    await openMenu();
+    expect(menu()).not.toBeNull();
   });
 });

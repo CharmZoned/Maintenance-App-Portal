@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 import {
   DropdownMenu,
@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { PortalNavItem } from "@/lib/portal-nav";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,13 @@ import { cn } from "@/lib/utils";
  * button in the page header that drops down a menu sized to the role's pages
  * (3–5 items), not a full-height panel. Escape and tapping outside close it,
  * and focus goes back to the button (Radix dropdown menu).
+ *
+ * The menu is portaled and modal, so hiding the button at `md` is not enough:
+ * once the desktop rail shows (e.g. a phone rotated to landscape) the menu is
+ * closed, or it would keep trapping focus and blocking the page.
  */
+const RAIL_QUERY = "(min-width: 768px)";
+
 export function PortalNavMenu({
   items,
   active,
@@ -32,8 +39,12 @@ export function PortalNavMenu({
   // Controlled: the item links call preventDefault (client-side routing), which
   // makes Radix skip its own select-and-close, so close the menu ourselves.
   const [open, setOpen] = useState(false);
+  const railVisible = useMediaQuery(RAIL_QUERY);
+  useEffect(() => {
+    if (railVisible) setOpen(false);
+  }, [railVisible]);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open && !railVisible} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -56,6 +67,10 @@ export function PortalNavMenu({
       <DropdownMenuContent
         align="start"
         aria-label="Navigation"
+        // The button is hidden once the rail shows; don't send focus to it.
+        onCloseAutoFocus={(event) => {
+          if (railVisible) event.preventDefault();
+        }}
         className="min-w-[12rem] max-w-[calc(100vw-2rem)] p-1"
       >
         {items.map((item) => {
