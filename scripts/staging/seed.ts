@@ -22,6 +22,7 @@
  */
 import { pathToFileURL } from "node:url";
 import { demoStorageFiles } from "../../tests/emulator/demo-files";
+import { seedListingFixtures } from "../../tests/emulator/listing-fixtures";
 import { seedWorld } from "../../tests/emulator/seed";
 import { countRows, openDatabase, resetDatabase, seedDbOver, type Queryable } from "./database";
 import { checkStagingTarget, createRedactor, describeDbTarget, PRODUCTION_PROJECT_REF, STAGING_PROJECT_REF, type StagingEnv } from "./guard";
@@ -161,6 +162,10 @@ export async function main(env: StagingEnv): Promise<number> {
     const world = await seedWorld(seedDbOver(db), seedAuthOver(admin), { password: target.demoPassword, demo: true });
     state = "seeded";
     say(`  created ${Object.keys(world.users).length} logins`);
+    // Synthetic, clearly labeled homes for website listing publishing; not test
+    // data, so the feed's production filters apply (tests/emulator/listing-fixtures.ts).
+    await seedListingFixtures(seedDbOver(db), world);
+    say("  added the listing test homes (ready vacancy, turnover vacancy, occupied control)");
 
     // 5. The committed demo files behind every seeded storage row (photos and
     //    documents; tests/emulator/demo-files.ts), so the photo strips and

@@ -152,6 +152,15 @@ export interface Database {
           expected_move_out_date: string | null;
           sqft: number | null;
           market_rent: number;
+          /** Public listing fields (20261114002715_public_unit_listings). Written by publish_unit_listing. */
+          listing_headline: string | null;
+          listing_description: string | null;
+          neighborhood: string | null;
+          available_on: string | null;
+          /** Private inquiry routing; never shown on the public page. */
+          inquiry_email: string | null;
+          inquiry_phone: string | null;
+          listing_property_type: string | null;
         };
         Insert: {
           id?: number;
@@ -172,8 +181,96 @@ export interface Database {
           expected_move_out_date?: string | null;
           sqft?: number | null;
           market_rent?: number;
+          listing_headline?: string | null;
+          listing_description?: string | null;
+          neighborhood?: string | null;
+          available_on?: string | null;
+          inquiry_email?: string | null;
+          inquiry_phone?: string | null;
+          listing_property_type?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["Units"]["Insert"]>;
+        Relationships: [];
+      };
+      /** Public marketing photos (20261114002715_public_unit_listings). Admin writes; files in listing-photos. */
+      UnitListingPhotos: {
+        Row: {
+          id: number;
+          created_at: string;
+          unit_id: number;
+          storage_path: string;
+          alt_text: string;
+          width: number;
+          height: number;
+          sort_order: number;
+        };
+        Insert: {
+          id?: number;
+          created_at?: string;
+          unit_id: number;
+          storage_path: string;
+          alt_text: string;
+          width: number;
+          height: number;
+          sort_order?: number;
+        };
+        Update: Partial<Database["public"]["Tables"]["UnitListingPhotos"]["Insert"]>;
+        Relationships: [];
+      };
+      /** Website listing drafts (20261202200000). Immutable; each save inserts revision = latest + 1. Admin only. */
+      UnitListingDrafts: {
+        Row: {
+          id: number;
+          created_at: string;
+          created_by: string | null;
+          unit_id: number;
+          revision: number;
+          headline: string | null;
+          description: string | null;
+          market_rent: number | null;
+          neighborhood: string | null;
+          available_on: string | null;
+          listing_property_type: string | null;
+          inquiry_email: string | null;
+          inquiry_phone: string | null;
+          /** [{bucket, path, alt_text, width, height, cover}], max 3. */
+          photos: Json;
+        };
+        Insert: {
+          id?: number;
+          created_at?: string;
+          created_by?: string | null;
+          unit_id: number;
+          revision: number;
+          headline?: string | null;
+          description?: string | null;
+          market_rent?: number | null;
+          neighborhood?: string | null;
+          available_on?: string | null;
+          listing_property_type?: string | null;
+          inquiry_email?: string | null;
+          inquiry_phone?: string | null;
+          photos?: Json;
+        };
+        Update: never;
+        Relationships: [];
+      };
+      /** Website listing history (20261202200000). Admin read only; written by the listing RPCs and trigger. */
+      UnitListingEvents: {
+        Row: {
+          id: number;
+          created_at: string;
+          unit_id: number;
+          event_type: "published" | "taken_down" | "restored_to_draft";
+          draft_revision: number | null;
+          actor_user_id: string | null;
+          reason: string | null;
+          old_rent: number | null;
+          new_rent: number | null;
+          snapshot: Json;
+        };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       Tenants: {
@@ -1135,8 +1232,80 @@ export interface Database {
         Relationships: [];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      /** Public feed for the marketing site. service_role only: the portal never reads it. */
+      website_listings: {
+        Row: {
+          source_id: string;
+          listing_headline: string | null;
+          listing_description: string | null;
+          neighborhood: string | null;
+          available_on: string | null;
+          inquiry_email: string | null;
+          inquiry_phone: string | null;
+          market_rent: number;
+          bedrooms: number | null;
+          bathrooms: number | null;
+          sqft: number | null;
+          unit_label: string;
+          listing_property_type: string | null;
+          street_address: string;
+          city: string;
+          state: string;
+          zip: string;
+          property_type: string;
+          photos: Json;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
+      /** Admin only (others 42501). One row per unit; the portal's Live status and dashboard count. */
+      list_unit_listing_status: {
+        Args: Record<string, never>;
+        Returns: {
+          unit_id: number;
+          source_id: string;
+          marketed: boolean;
+          live: boolean;
+          blockers: string[];
+          draft_revision: number | null;
+          draft_created_at: string | null;
+          draft_blockers: string[];
+          published_revision: number | null;
+          last_event_type: string | null;
+          last_event_at: string | null;
+          last_event_reason: string | null;
+          published_cover_path: string | null;
+          draft_cover_bucket: string | null;
+          draft_cover_path: string | null;
+        }[];
+      };
+      /** Admin only. private.unit_listing_blockers evaluated on one saved draft. */
+      unit_listing_draft_blockers: {
+        Args: { p_unit_id: number; p_draft_revision: number };
+        Returns: string[];
+      };
+      /** Admin only. Publishes a saved draft; repeat for the live revision is a no-op. */
+      publish_unit_listing: {
+        Args: { p_unit_id: number; p_draft_revision: number };
+        Returns: Json;
+      };
+      /** Admin only. Reason required. */
+      take_down_unit_listing: {
+        Args: { p_unit_id: number; p_reason: string };
+        Returns: Json;
+      };
+      /** Admin only. Restores a published version as a new draft; returns its revision. */
+      restore_unit_listing_version: {
+        Args: { p_unit_id: number; p_event_id: number };
+        Returns: number;
+      };
+      /** Admin only. listing-photos objects under `<unitId>/` nothing references (older than an hour). */
+      list_orphan_listing_photos: {
+        Args: { p_unit_id: number };
+        Returns: string[];
+      };
       offer_maintenance_request: {
         Args: {
           p_request_id: number;

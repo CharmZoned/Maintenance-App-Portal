@@ -56,7 +56,26 @@ import type {
   PropertyDocument,
   DocumentVisibility,
 } from "../types";
-import type { AccountStatus, AppRole, Tables } from "../types.supabase";
+import type { AccountStatus, AppRole, Json, Tables } from "../types.supabase";
+import {
+  LISTING_PROPERTY_TYPES,
+  ListingConflictError,
+  isListingConflictMessage,
+  listingPhotoExtension,
+  listingPhotoFileProblem,
+  listingPhotoPublishPath,
+  normalizeListingFields,
+  withOneCover,
+  type ListingDraft,
+  type ListingDraftPhoto,
+  type ListingFields,
+  type ListingPhotoBucket,
+  type ListingPropertyType,
+  type PublishResult,
+  type PublishedListing,
+  type UnitListingEvent,
+  type UnitListingStatus,
+} from "./listing-publishing";
 import { friendlyAccountError } from "./account-errors";
 
 export interface UserAccountRow {
@@ -3430,21 +3449,375 @@ async function loadChargesByIds(chargeIds: number[]): Promise<Map<number, RentCh
   return out;
 }
 
-/** Whether a unit is published on the public website (`Units.currently_being_marketed`). */
-export interface UnitMarketingFlag {
-  unit_id: number;
-  marketed: boolean;
+// ── Website listings ──────────────────────────────────────────────
+//
+// Publishing flow and rules: docs/ux-ui-plans/Website Listing Publishing.md and
+// supabase/migrations/20261202200000_website_listing_publishing.sql. Every read
+// and write below is admin only (private.is_admin()) in the database.
+
+const LISTING_DRAFT_BUCKET = "listing-drafts";
+const LISTING_PHOTO_BUCKET = "listing-photos";
+
+/**
+ * Listing status of every unit: live, blockers, latest draft and last event
+ * (`list_unit_listing_status`). Replaces reading `currently_being_marketed`
+ * directly, so the portal and the public feed apply the same rule.
+ */
+export async function listUnitListingStatus(): Promise<UnitListingStatus[]> {
+  const { data, error } = await supabase.rpc("list_unit_listing_status");
+  if (error) throwSb(error);
+  return (data ?? []).map((r) => ({
+    unit_id: Number(r.unit_id),
+    source_id: r.source_id,
+    marketed: Boolean(r.marketed),
+    live: Boolean(r.live),
+    blockers: r.blockers ?? [],
+    draft_revision: r.draft_revision ?? null,
+    draft_created_at: r.draft_created_at ?? null,
+    draft_blockers: r.draft_blockers ?? [],
+    published_revision: r.published_revision ?? null,
+    last_event_type: (r.last_event_type as UnitListingStatus["last_event_type"]) ?? null,
+    last_event_at: r.last_event_at ?? null,
+    last_event_reason: r.last_event_reason ?? null,
+    published_cover_path: r.published_cover_path ?? null,
+    draft_cover_bucket: (r.draft_cover_bucket as ListingPhotoBucket | null) ?? null,
+    draft_cover_path: r.draft_cover_path ?? null,
+  }));
 }
 
-export async function listUnitMarketingFlags(): Promise<UnitMarketingFlag[]> {
-  const rows = await selectAllPages<{ id: number; currently_being_marketed: boolean }>((from, to) =>
+function toListingPropertyType(value: string | null | undefined): ListingPropertyType | null {
+  return value && (LISTING_PROPERTY_TYPES as string[]).includes(value) ? (value as ListingPropertyType) : null;
+}
+
+function mapListingDraft(row: Tables<"UnitListingDrafts">): ListingDraft {
+  const photos = Array.isArray(row.photos) ? (row.photos as unknown as ListingDraftPhoto[]) : [];
+  return {
+    unit_id: row.unit_id,
+    revision: row.revision,
+    created_at: row.created_at,
+    created_by: row.created_by,
+    headline: row.headline,
+    description: row.description,
+    market_rent: row.market_rent == null ? null : Number(row.market_rent),
+    neighborhood: row.neighborhood,
+    available_on: row.available_on,
+    listing_property_type: toListingPropertyType(row.listing_property_type),
+    inquiry_email: row.inquiry_email,
+    inquiry_phone: row.inquiry_phone,
+    photos: photos.map((p) => ({
+      bucket: p.bucket,
+      path: p.path,
+      alt_text: p.alt_text ?? "",
+      width: Number(p.width),
+      height: Number(p.height),
+      cover: Boolean(p.cover),
+    })),
+  };
+}
+
+/** What is public for a unit now: its listing columns and published photos. */
+export async function getPublishedListing(unitId: number): Promise<PublishedListing> {
+  const [{ data: unit, error }, { data: photos, error: photoError }] = await Promise.all([
     supabase
       .from("Units")
-      .select("id, currently_being_marketed")
-      .order("id", { ascending: true })
-      .range(from, to),
-  );
-  return rows.map((u) => ({ unit_id: u.id, marketed: Boolean(u.currently_being_marketed) }));
+      .select(
+        "id, property_id, source_id, currently_being_marketed, listing_headline, listing_description, neighborhood, available_on, inquiry_email, inquiry_phone, listing_property_type, market_rent",
+      )
+      .eq("id", unitId)
+      .single(),
+    supabase
+      .from("UnitListingPhotos")
+      .select("storage_path, alt_text, width, height, sort_order")
+      .eq("unit_id", unitId)
+      .order("sort_order", { ascending: true })
+      .order("id", { ascending: true }),
+  ]);
+  if (error) throwSb(error);
+  if (photoError) throwSb(photoError);
+  return {
+    unit_id: unit!.id,
+    property_id: unit!.property_id,
+    source_id: unit!.source_id,
+    marketed: Boolean(unit!.currently_being_marketed),
+    headline: unit!.listing_headline,
+    description: unit!.listing_description,
+    market_rent: unit!.market_rent == null ? null : Number(unit!.market_rent),
+    neighborhood: unit!.neighborhood,
+    available_on: unit!.available_on,
+    listing_property_type: toListingPropertyType(unit!.listing_property_type),
+    inquiry_email: unit!.inquiry_email,
+    inquiry_phone: unit!.inquiry_phone,
+    photos: (photos ?? []).map((p) => ({
+      storage_path: p.storage_path,
+      alt_text: p.alt_text,
+      width: p.width,
+      height: p.height,
+      sort_order: p.sort_order,
+    })),
+  };
+}
+
+/** The latest saved draft for a unit, or null when none was ever saved. */
+export async function getLatestListingDraft(unitId: number): Promise<ListingDraft | null> {
+  const { data, error } = await supabase
+    .from("UnitListingDrafts")
+    .select("*")
+    .eq("unit_id", unitId)
+    .order("revision", { ascending: false })
+    .limit(1);
+  if (error) throwSb(error);
+  const row = data?.[0];
+  return row ? mapListingDraft(row) : null;
+}
+
+/**
+ * Save a draft as the next revision after `baseRevision` (0 for the first).
+ * Throws ListingConflictError when someone saved since `baseRevision`.
+ */
+export async function saveListingDraft(input: {
+  unitId: number;
+  baseRevision: number;
+  fields: ListingFields;
+  photos: ListingDraftPhoto[];
+}): Promise<ListingDraft> {
+  const fields = normalizeListingFields(input.fields);
+  const { data, error } = await supabase
+    .from("UnitListingDrafts")
+    .insert({
+      unit_id: input.unitId,
+      revision: input.baseRevision + 1,
+      ...fields,
+      photos: withOneCover(input.photos).map((p) => ({
+        bucket: p.bucket,
+        path: p.path,
+        alt_text: p.alt_text.trim(),
+        width: Math.round(p.width),
+        height: Math.round(p.height),
+        cover: p.cover,
+      })) as unknown as Json,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    if (isListingConflictMessage(error.message)) throw new ListingConflictError();
+    throwSb(error);
+  }
+  return mapListingDraft(data!);
+}
+
+/** Blockers on one saved draft (empty: it can be published). */
+export async function listingDraftBlockers(unitId: number, revision: number): Promise<string[]> {
+  const { data, error } = await supabase.rpc("unit_listing_draft_blockers", {
+    p_unit_id: unitId,
+    p_draft_revision: revision,
+  });
+  if (error) throwSb(error);
+  return data ?? [];
+}
+
+/**
+ * Upload one photo to the private draft bucket as `<unitId>/<uuid>.<ext>`.
+ * Uses XHR so the editor can show upload progress; `signal` cancels it.
+ * Returns the storage path. Check the file with listingPhotoFileProblem first.
+ */
+export async function uploadListingDraftPhoto(
+  unitId: number,
+  file: File,
+  opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<string> {
+  const problem = listingPhotoFileProblem(file);
+  if (problem) throw new Error(problem);
+  const path = `${unitId}/${crypto.randomUUID()}.${listingPhotoExtension(file.type)}`;
+  const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, "");
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new Error("Not signed in.");
+
+  if (!base || typeof XMLHttpRequest === "undefined") {
+    // No XHR (tests outside a browser): a plain upload, without progress.
+    const { error } = await supabase.storage
+      .from(LISTING_DRAFT_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false, cacheControl: "3600" });
+    if (error) throw new Error(error.message);
+    opts.onProgress?.(1);
+    return path;
+  }
+
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${base}/storage/v1/object/${LISTING_DRAFT_BUCKET}/${encoded}`);
+    xhr.setRequestHeader("authorization", `Bearer ${session.access_token}`);
+    if (anonKey) xhr.setRequestHeader("apikey", anonKey);
+    xhr.setRequestHeader("content-type", file.type);
+    xhr.setRequestHeader("cache-control", "max-age=3600");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) opts.onProgress?.(Math.min(1, e.loaded / e.total));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        opts.onProgress?.(1);
+        resolve();
+        return;
+      }
+      let message = `Upload failed (${xhr.status}).`;
+      try {
+        const body = JSON.parse(xhr.responseText) as { message?: string };
+        if (body.message) message = body.message;
+      } catch {
+        /* keep the status message */
+      }
+      reject(new Error(message));
+    };
+    xhr.onerror = () => reject(new Error("The upload was interrupted. Check your connection and try again."));
+    xhr.onabort = () => reject(new DOMException("Upload cancelled.", "AbortError"));
+    if (opts.signal) {
+      if (opts.signal.aborted) {
+        reject(new DOMException("Upload cancelled.", "AbortError"));
+        return;
+      }
+      opts.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    xhr.send(file);
+  });
+  return path;
+}
+
+/** Delete draft uploads no saved revision uses (removed before saving). Best effort. */
+export async function removeListingDraftFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await supabase.storage.from(LISTING_DRAFT_BUCKET).remove(paths);
+}
+
+/** Viewable URLs for draft photos: signed for the private bucket, public for published files. */
+export async function listingPhotoUrls(
+  photos: ReadonlyArray<Pick<ListingDraftPhoto, "bucket" | "path">>,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const drafts = photos.filter((p) => p.bucket === LISTING_DRAFT_BUCKET).map((p) => p.path);
+  for (const p of photos) {
+    if (p.bucket === LISTING_PHOTO_BUCKET) out.set(`${p.bucket}:${p.path}`, publicListingPhotoUrl(p.path));
+  }
+  if (drafts.length > 0) {
+    const { data, error } = await supabase.storage.from(LISTING_DRAFT_BUCKET).createSignedUrls(drafts, 3600);
+    if (error) throwSb(error);
+    for (const row of data ?? []) {
+      if (row.path && row.signedUrl) out.set(`${LISTING_DRAFT_BUCKET}:${row.path}`, row.signedUrl);
+    }
+  }
+  return out;
+}
+
+/** Public URL of a published listing photo. */
+export function publicListingPhotoUrl(path: string): string {
+  return supabase.storage.from(LISTING_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Listing history for a unit, newest first. */
+export async function listListingEvents(unitId: number): Promise<UnitListingEvent[]> {
+  const { data, error } = await supabase
+    .from("UnitListingEvents")
+    .select("*")
+    .eq("unit_id", unitId)
+    .order("id", { ascending: false })
+    .limit(50);
+  if (error) throwSb(error);
+  return (data ?? []).map((e) => ({
+    id: e.id,
+    created_at: e.created_at,
+    unit_id: e.unit_id,
+    event_type: e.event_type,
+    draft_revision: e.draft_revision,
+    actor_user_id: e.actor_user_id,
+    reason: e.reason,
+    old_rent: e.old_rent == null ? null : Number(e.old_rent),
+    new_rent: e.new_rent == null ? null : Number(e.new_rent),
+    snapshot: (e.snapshot ?? {}) as UnitListingEvent["snapshot"],
+  }));
+}
+
+function isDuplicateObjectError(error: { message?: string; statusCode?: string | number; status?: number } | null): boolean {
+  if (!error) return false;
+  const code = String(error.statusCode ?? error.status ?? "");
+  return code === "409" || /already exists|duplicate/i.test(error.message ?? "");
+}
+
+/**
+ * Publish a saved draft (plan, "Publish order"):
+ *  1. delete files under `<unitId>/` in listing-photos that nothing references
+ *     (copies a closed tab left behind);
+ *  2. copy the draft's new files to `<unitId>/v<revision>-<file>` in listing-photos;
+ *  3. call publish_unit_listing; if it fails, delete the copies made in step 2.
+ * Repeating the publish of the live revision makes no new copies or events.
+ */
+export async function publishListingDraft(draft: Pick<ListingDraft, "unit_id" | "revision" | "photos">): Promise<PublishResult> {
+  const unitId = draft.unit_id;
+
+  const { data: orphans, error: orphanError } = await supabase.rpc("list_orphan_listing_photos", { p_unit_id: unitId });
+  if (orphanError) throwSb(orphanError);
+  if (orphans && orphans.length > 0) {
+    // Best effort: a leftover file is harmless, so it never blocks the publish.
+    await supabase.storage.from(LISTING_PHOTO_BUCKET).remove(orphans);
+  }
+
+  const created: string[] = [];
+  try {
+    for (const photo of draft.photos) {
+      if (photo.bucket !== LISTING_DRAFT_BUCKET) continue;
+      const target = listingPhotoPublishPath(unitId, draft.revision, photo);
+      const { error } = await supabase.storage
+        .from(LISTING_DRAFT_BUCKET)
+        .copy(photo.path, target, { destinationBucket: LISTING_PHOTO_BUCKET });
+      if (error) {
+        // The version path is unique to this draft revision, so a file already
+        // there is this same photo (a repeat or retried publish).
+        if (isDuplicateObjectError(error as never)) continue;
+        throw new Error(`A photo could not be prepared for the website: ${error.message}`);
+      }
+      created.push(target);
+    }
+
+    const { data, error } = await supabase.rpc("publish_unit_listing", {
+      p_unit_id: unitId,
+      p_draft_revision: draft.revision,
+    });
+    if (error) {
+      if (isListingConflictMessage(error.message)) throw new ListingConflictError();
+      throwSb(error);
+    }
+    const result = (data ?? {}) as Record<string, unknown>;
+    return {
+      source_id: String(result.source_id ?? ""),
+      event_id: Number(result.event_id),
+      already_published: Boolean(result.already_published),
+      old_rent: result.old_rent == null ? null : Number(result.old_rent),
+      new_rent: result.new_rent == null ? null : Number(result.new_rent),
+    };
+  } catch (err) {
+    if (created.length > 0) {
+      await supabase.storage.from(LISTING_PHOTO_BUCKET).remove(created).catch(() => undefined);
+    }
+    throw err;
+  }
+}
+
+/** Take a live listing off the website. `reason` is required. */
+export async function takeDownListing(unitId: number, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("take_down_unit_listing", { p_unit_id: unitId, p_reason: reason });
+  if (error) throwSb(error);
+}
+
+/** Restore a published version as a new draft revision; returns that revision. */
+export async function restoreListingVersion(unitId: number, eventId: number): Promise<number> {
+  const { data, error } = await supabase.rpc("restore_unit_listing_version", {
+    p_unit_id: unitId,
+    p_event_id: eventId,
+  });
+  if (error) throwSb(error);
+  return Number(data);
 }
 
 /**

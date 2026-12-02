@@ -223,7 +223,9 @@ export async function startEmulator(opts: { port?: number; quiet?: boolean } = {
     // ── REST + Storage need a valid key/JWT ────────────────────────
     const caller = identify(headers);
     const isSignedDownload = method === "GET" && u.pathname.startsWith("/storage/v1/object/sign/");
-    if (!caller.ok && !isSignedDownload) {
+    // Public-bucket files load from a plain <img src>, with no key.
+    const isPublicDownload = method === "GET" && u.pathname.startsWith("/storage/v1/object/public/");
+    if (!caller.ok && !isSignedDownload && !isPublicDownload) {
       return sendJson(res, 401, { code: "PGRST301", details: null, hint: null, message: caller.message });
     }
     const role: DbRole = caller.ok ? caller.role : "anon";

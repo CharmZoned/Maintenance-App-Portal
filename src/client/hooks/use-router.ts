@@ -27,6 +27,7 @@ export type Route =
   | { name: "users" }
   | { name: "settings" }
   | { name: "listings" }
+  | { name: "listing"; unitId: number }
   | { name: "not-found" };
 
 export function splitLocation(to: string): { pathname: string; search: string } {
@@ -76,6 +77,8 @@ export function parseRoute(path: string): Route {
   if (path === "/users") return { name: "users" };
   if (path === "/settings") return { name: "settings" };
   if (path === "/listings") return { name: "listings" };
+  m = path.match(/^\/listings\/(\d+)$/);
+  if (m) return { name: "listing", unitId: parseInt(m[1], 10) };
   return { name: "not-found" };
 }
 

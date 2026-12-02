@@ -15,6 +15,8 @@
     "PaymentIntents": "Tenant self-serve payment intents (amount), e.g. Zelle pending verification. Tenant own rows, admin all.",
     "Payments": "Rent payments (amount). Admin-only writes through record_payment; tenant reads own, landlord reads own units.",
     "RentCharges": "Rent ledger (amount, amount_paid). Admin writes via record_payment; tenant reads own lease, landlord reads own units.",
+    "UnitListingDrafts": "Website listing drafts (asking market_rent). ADMIN ONLY (private.is_admin()); immutable rows, insert + select only.",
+    "UnitListingEvents": "Website listing history (old_rent, new_rent, published snapshot). ADMIN read only; written by the listing SECURITY DEFINER RPCs and the occupied trigger.",
     "Units": "Unit market_rent (asking rent). Portfolio row readable by admin, the owning landlord, tenants and assigned workers.",
     "website_listings": "View: asking rent (market_rent) of units marked listed, intentionally public for the marketing site; security_invoker."
   }

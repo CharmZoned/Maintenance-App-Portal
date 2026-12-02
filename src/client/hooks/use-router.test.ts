@@ -36,7 +36,8 @@ describe("parseRoute", () => {
 
   it("maps the admin website listings route", () => {
     expect(parseRoute("/listings")).toEqual({ name: "listings" });
-    expect(parseRoute("/listings/3")).toEqual({ name: "not-found" });
+    expect(parseRoute("/listings/42")).toEqual({ name: "listing", unitId: 42 });
+    expect(parseRoute("/listings/abc")).toEqual({ name: "not-found" });
   });
 });
 
