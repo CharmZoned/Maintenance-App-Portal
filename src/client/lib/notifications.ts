@@ -438,6 +438,14 @@ export async function loadNotifications(
     for (const c of recent) if (!known.has(c.requestId)) wanted.add(c.requestId);
   }
   const ids = [...wanted].slice(0, STATUS_SCAN + MESSAGE_CAP);
+  // The lookup starts only after the first batch returns. A role switch can
+  // sign out in that gap; sending it then is a 401 with no session.
+  if (ids.length > 0) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.user.id !== viewer.userId) return { inbox: [], items: [] };
+  }
   const lookup = ids.length
     ? await supabase.from("MaintenanceRequests").select(REQUEST_COLUMNS).in("id", ids)
     : { data: [] as NotificationRequestRow[], error: null };
