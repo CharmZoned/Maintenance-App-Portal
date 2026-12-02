@@ -96,6 +96,17 @@ for (const role of roles) {
         await page.keyboard.press("Escape");
         await expect(menu).toHaveCount(0);
         await expect(menuButton).toBeFocused();
+        // Rotating past md while it's open closes it: the rail takes over and the
+        // page is usable (the menu is modal, so a stale one would block it).
+        await menuButton.click();
+        await expect(menu).toBeVisible();
+        await page.setViewportSize({ width: 1024, height: 667 });
+        await expect(menu).toHaveCount(0);
+        await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Messages/ }).click();
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");
+        await page.setViewportSize({ width: 375, height: 667 });
+        await page.goBack();
+        await expect(page.locator("[data-compact-kpis]")).toBeVisible();
       }
       if (role === "maintenance") {
         const tiles = page.locator("[data-compact-kpis] button");
