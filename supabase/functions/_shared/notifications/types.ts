@@ -142,9 +142,21 @@ export type PushTransport = {
   send(message: PushMessage): Promise<TransportResult>;
 };
 
+/** A claimed row that could not be parsed. It never reaches processOne. */
+export type ClaimRejection = {
+  deliveryId: string | null;
+  targetId: string | null;
+  error: string;
+  /** True only when the row was acked permanent_failed and left the queue. */
+  deadLettered: boolean;
+};
+
+/** Valid claimed rows, plus any malformed siblings isolated from the same lease. */
+export type ClaimedBatch = ClaimedDelivery[] & { rejected?: ClaimRejection[] };
+
 export type QueueClient = {
   recoverExpiredLeases(): Promise<number>;
-  claim(workerId: string, limit: number, leaseSeconds: number): Promise<ClaimedDelivery[]>;
+  claim(workerId: string, limit: number, leaseSeconds: number): Promise<ClaimedBatch>;
   recheck(item: ClaimedDelivery): Promise<RecheckResult>;
   acknowledge(item: ClaimedDelivery, outcome: Exclude<DeliveryOutcome, "retryable">, detail: {
     providerId: string | null;
@@ -175,6 +187,8 @@ export type DispatchRunRecord = {
 
 export type DispatchSummary = DispatchRunRecord & {
   queueUnavailable: boolean;
+  /** Malformed rows in the claimed batch. Non-zero means the run is not clean. */
+  invalidClaimRows: number;
 };
 
 export type Clock = {

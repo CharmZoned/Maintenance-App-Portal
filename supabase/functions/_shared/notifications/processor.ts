@@ -50,6 +50,7 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     elapsedMs: 0,
     error: null,
     queueUnavailable: false,
+    invalidClaimRows: 0,
   };
 
   let controls = deps.controls ?? EMPTY_CONTROLS;
@@ -67,7 +68,10 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
   try {
     await deps.queue.recoverExpiredLeases();
     const batch = await deps.queue.claim(deps.config.workerId, deps.config.batchLimit, deps.config.leaseSeconds);
-    summary.claimed = batch.length;
+    const rejected = batch.rejected ?? [];
+    summary.claimed = batch.length + rejected.length;
+    summary.invalidClaimRows = rejected.length;
+    summary.permanentFailed += rejected.filter((row) => row.deadLettered).length;
     await waitForMessageEmailDelay(batch, deps.config.messageEmailDelayMs, clock);
     for (const item of batch) {
       const outcome = await processOne(item, {
@@ -91,7 +95,14 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     }
   }
 
+  if (summary.invalidClaimRows > 0 && summary.error == null) {
+    summary.error = invalidClaimRowsError(summary.invalidClaimRows);
+  }
   return finish(summary, clock, started, deps);
+}
+
+function invalidClaimRowsError(count: number): string {
+  return `invalid_claim_rows:${count}`;
 }
 
 async function finish(

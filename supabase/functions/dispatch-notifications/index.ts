@@ -44,9 +44,10 @@ Deno.serve(async (req) => {
   );
 
   const summary = await processDispatch({ queue, config });
-  const status = summary.queueUnavailable ? 503 : 200;
+  // A malformed claimed row is a failed run even when its valid siblings were sent.
+  const status = summary.queueUnavailable ? 503 : summary.invalidClaimRows > 0 ? 500 : 200;
   return json({
-    ok: !summary.queueUnavailable,
+    ok: status === 200,
     claimed: summary.claimed,
     accepted: summary.accepted,
     captured: summary.captured,
@@ -55,6 +56,7 @@ Deno.serve(async (req) => {
     permanentFailed: summary.permanentFailed,
     quarantined: summary.quarantined,
     deadLettered: summary.deadLettered,
+    invalidClaimRows: summary.invalidClaimRows,
     elapsedMs: summary.elapsedMs,
     error: summary.error,
   }, status);

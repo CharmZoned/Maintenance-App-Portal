@@ -1,6 +1,8 @@
 import { sanitizeError } from "./retry.ts";
 import type {
+  ClaimedBatch,
   ClaimedDelivery,
+  ClaimRejection,
   DeliveryControls,
   DispatchRunRecord,
   NotificationEventType,
@@ -29,23 +31,13 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (data == null) return [];
       if (!Array.isArray(data)) throw new Error("invalid_claim_payload");
       const { valid, invalid } = partitionClaimedBatch(data);
+      const rejected: ClaimRejection[] = [];
       for (const bad of invalid) {
-        if (!bad.deliveryId) continue;
-        try {
-          await client.rpc("notification_ack_delivery", {
-            p_delivery_id: bad.deliveryId,
-            p_target_id: bad.targetId,
-            p_worker_id: workerId,
-            p_outcome: "permanent_failed",
-            p_provider_id: null,
-            p_error: sanitizeError(bad.error) ?? "invalid_claim_row",
-            p_mode: "capture",
-          });
-        } catch {
-          // One unackable row must not abandon the rest of the batch.
-        }
+        rejected.push({ ...bad, deadLettered: await deadLetterInvalidRow(client, workerId, bad) });
       }
-      return valid;
+      const batch: ClaimedBatch = valid;
+      if (rejected.length > 0) batch.rejected = rejected;
+      return batch;
     },
     async recheck(item) {
       const { data, error } = await client.rpc("notification_recheck_delivery", {
@@ -109,6 +101,28 @@ export function supabaseQueue(client: RpcClient, workerId: string): QueueClient 
       if (error) throw new Error(error.message);
     },
   };
+}
+
+/**
+ * Ack one malformed claimed row permanent_failed by its id. Never throws:
+ * a failed or impossible ack only reports false, so siblings still process.
+ */
+async function deadLetterInvalidRow(client: RpcClient, workerId: string, bad: InvalidClaimedRow): Promise<boolean> {
+  if (!bad.deliveryId) return false;
+  try {
+    const { error } = await client.rpc("notification_ack_delivery", {
+      p_delivery_id: bad.deliveryId,
+      p_target_id: bad.targetId,
+      p_worker_id: workerId,
+      p_outcome: "permanent_failed",
+      p_provider_id: null,
+      p_error: sanitizeError(bad.error) ?? "invalid_claim_row",
+      p_mode: "capture",
+    });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export type InvalidClaimedRow = {

@@ -657,6 +657,82 @@ describe("[C] fail-closed RPC payloads and webhook recorder", () => {
     });
   });
 
+  describe("mixed claimed batch through processDispatch", () => {
+    const goodRow = (id: string) => ({
+      delivery_id: id,
+      event_id: `e-${id}`,
+      event_type: "request.created",
+      channel: "email",
+      recipient_user_id: `u-${id}`,
+      idempotency_key: `k-${id}`,
+      destination_path: "/maintenance/1",
+      created_at: "2026-12-02T11:59:00Z",
+    });
+    const badRow = { ...goodRow("bad"), channel: "sms" };
+
+    function rpcHarness(badAck: "ok" | "error" | "throw") {
+      const calls: Array<{ fn: string; args?: Record<string, unknown> }> = [];
+      const client = {
+        async rpc(fn: string, args?: Record<string, unknown>) {
+          calls.push({ fn, args });
+          if (fn === "notification_get_delivery_controls") {
+            return { data: { email_live: false, push_live: false }, error: null };
+          }
+          if (fn === "notification_claim_deliveries") {
+            return { data: [goodRow("good1"), badRow, goodRow("good2"), { channel: "email" }], error: null };
+          }
+          if (fn === "notification_recheck_delivery") {
+            return {
+              data: {
+                authorized: true,
+                preference_enabled: true,
+                account_approved: true,
+                conversation_read: false,
+                recipient_email: "user@example.test",
+              },
+              error: null,
+            };
+          }
+          if (fn === "notification_ack_delivery" && args?.p_delivery_id === "bad") {
+            if (badAck === "throw") throw new Error("ack exploded");
+            if (badAck === "error") return { data: null, error: { message: "ack rejected" } };
+          }
+          return { data: null, error: null };
+        },
+      };
+      return { calls, queue: supabaseQueue(client, "test-worker") };
+    }
+
+    for (const badAck of ["ok", "error", "throw"] as const) {
+      it(`acks valid rows, isolates the bad row and reports the run (bad-row ack: ${badAck})`, async () => {
+        const { calls, queue } = rpcHarness(badAck);
+        const summary = await processDispatch({ queue, config: cfg(), clock: clock() });
+
+        const acks = calls.filter((call) => call.fn === "notification_ack_delivery");
+        const goodAcks = acks.filter((call) => call.args?.p_delivery_id !== "bad");
+        expect(goodAcks.map((call) => [call.args?.p_delivery_id, call.args?.p_outcome])).toEqual([
+          ["good1", "captured"],
+          ["good2", "captured"],
+        ]);
+        expect(acks.filter((call) => call.args?.p_delivery_id === "bad")).toHaveLength(1);
+        expect(acks.find((call) => call.args?.p_delivery_id === "bad")?.args).toMatchObject({
+          p_outcome: "permanent_failed",
+          p_error: "invalid_claim_channel",
+        });
+        expect(calls.some((call) => call.fn === "notification_recheck_delivery" && call.args?.p_delivery_id === "bad")).toBe(false);
+
+        expect(summary.captured).toBe(2);
+        expect(summary.claimed).toBe(4);
+        expect(summary.invalidClaimRows).toBe(2);
+        expect(summary.permanentFailed).toBe(badAck === "ok" ? 1 : 0);
+        expect(summary.error).toBe("invalid_claim_rows:2");
+        expect(summary.queueUnavailable).toBe(false);
+        const run = calls.find((call) => call.fn === "notification_record_dispatch_run");
+        expect(run?.args).toMatchObject({ p_claimed: 4, p_captured: 2, p_error: "invalid_claim_rows:2" });
+      });
+    }
+  });
+
   it("returns 503 when the provider-event recorder RPC is missing", () => {
     expect(providerWebhookStoreResponse(null)).toEqual({ status: 200, body: { ok: true } });
     expect(
