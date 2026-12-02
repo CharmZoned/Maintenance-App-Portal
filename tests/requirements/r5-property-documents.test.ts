@@ -533,4 +533,173 @@ describe("[R5] Property documents", () => {
       ).toHaveLength(1);
     });
   });
+
+  describe("LP-B2: landlord share stays inside the landlord's own rows and properties", () => {
+    const stored = (name: string) =>
+      sql(`select 1 from storage.objects where bucket_id = 'property-documents' and name = $1`, [name]);
+
+    /** A tenant self-upload (LD-30) on Unit 1A: row via the tenant RPC, then the file. */
+    async function tenantUpload(title: string, upload = true) {
+      const tenant = await clientFor("tenant");
+      const path = `${world.property.id}/${world.units.a.id}/${title.replace(/\W+/g, "-")}.pdf`;
+      const { data: row, error } = await tenant.rpc("submit_tenant_property_document", {
+        p_title: title,
+        p_file_name: `${title}.pdf`,
+        p_storage_path: path,
+      });
+      expect(error).toBeNull();
+      if (upload) {
+        const up = await tenant.storage.from("property-documents").upload(path, pdfFile(), {
+          contentType: "application/pdf",
+        });
+        expect(up.error).toBeNull();
+      }
+      return row as { id: number; storage_path: string };
+    }
+
+    test("a landlord cannot delete a tenant-uploaded document (row or file)", async () => {
+      const doc = await tenantUpload("Tenant renter insurance");
+      const landlord = await clientFor("landlord");
+
+      const rm = await landlord.storage.from("property-documents").remove([doc.storage_path]);
+      expect(rm.data ?? []).toHaveLength(0);
+      const del = await landlord.from("PropertyDocuments").delete().eq("id", doc.id).select("id");
+      expect(del.data ?? []).toHaveLength(0);
+
+      await signInApp("landlord");
+      await expect(data.deletePropertyDocument(doc.id)).rejects.toThrow();
+      expect(await sql(`select 1 from public."PropertyDocuments" where id = $1`, [doc.id])).toHaveLength(1);
+      expect(await stored(doc.storage_path)).toHaveLength(1);
+    });
+
+    test("a landlord cannot upload into the storage path of a tenant's metadata row", async () => {
+      const doc = await tenantUpload("Tenant pending upload", false);
+      const landlord = await clientFor("landlord");
+      const up = await landlord.storage.from("property-documents").upload(doc.storage_path, pdfFile(), {
+        contentType: "application/pdf",
+      });
+      expect(up.error).not.toBeNull();
+      expect(await stored(doc.storage_path)).toHaveLength(0);
+    });
+
+    test("a landlord cannot delete or overwrite another landlord's shared document", async () => {
+      // Shared by the other landlord on their own property (superuser fixture + file).
+      const path = `${world.otherProperty.id}/other-owner-share.pdf`;
+      const [row] = await sql<{ id: number }>(
+        `insert into public."PropertyDocuments"
+           (property_id, title, file_name, content_type, byte_size, storage_path, visibility, uploaded_by_user_id, uploaded_by_role)
+         values ($1, 'Other owner share', 'other.pdf', 'application/pdf', 4, $2, 'landlord', $3, 'landlord')
+         returning id`,
+        [world.otherProperty.id, path, world.users.admin.id],
+      );
+      const admin = await clientFor("admin");
+      expect(
+        (await admin.storage.from("property-documents").upload(path, pdfFile(), { contentType: "application/pdf" })).error,
+      ).toBeNull();
+
+      const landlord = await clientFor("landlord");
+      const rm = await landlord.storage.from("property-documents").remove([path]);
+      expect(rm.data ?? []).toHaveLength(0);
+      const up = await landlord.storage
+        .from("property-documents")
+        .upload(path, pdfFile(), { contentType: "application/pdf", upsert: true });
+      expect(up.error).not.toBeNull();
+      const del = await landlord.from("PropertyDocuments").delete().eq("id", row.id).select("id");
+      expect(del.data ?? []).toHaveLength(0);
+      expect(await stored(path)).toHaveLength(1);
+    });
+
+    test("a landlord cannot keep deleting their own upload after the property changes hands", async () => {
+      await signInApp("landlord");
+      const doc = await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        title: "Owner before sale",
+        file: pdfFile("Owner before sale.pdf"),
+        visibility: "landlord",
+      });
+      await sql(`update public."Properties" set landlord_id = $1 where id = $2`, [
+        world.otherLandlord.id,
+        world.property.id,
+      ]);
+      try {
+        const landlord = await clientFor("landlord");
+        const del = await landlord.from("PropertyDocuments").delete().eq("id", doc.id).select("id");
+        expect(del.data ?? []).toHaveLength(0);
+        const rm = await landlord.storage.from("property-documents").remove([doc.storage_path]);
+        expect(rm.data ?? []).toHaveLength(0);
+        expect(await stored(doc.storage_path)).toHaveLength(1);
+      } finally {
+        await sql(`update public."Properties" set landlord_id = $1 where id = $2`, [
+          world.landlord.id,
+          world.property.id,
+        ]);
+      }
+    });
+
+    test("the landlord RPC refuses storage paths outside the chosen property/unit", async () => {
+      const landlord = await clientFor("landlord");
+      const base = {
+        p_property_id: world.property.id,
+        p_title: "Path escape",
+        p_file_name: "escape.pdf",
+        p_visibility: "landlord",
+      };
+      for (const p_storage_path of [
+        `${world.otherProperty.id}/escape.pdf`,
+        `${world.property.id}/${world.units.b.id}/escape.pdf`, // unit path without that unit_id
+        `${world.property.id}/a/b/escape.pdf`,
+        `escape.pdf`,
+      ]) {
+        const { error } = await landlord.rpc("submit_landlord_property_document", { ...base, p_storage_path });
+        expect(error, p_storage_path).not.toBeNull();
+      }
+      const { error: staff } = await landlord.rpc("submit_landlord_property_document", {
+        ...base,
+        p_storage_path: `${world.property.id}/staff.pdf`,
+        p_visibility: "staff",
+      });
+      expect(staff).not.toBeNull();
+      expect(await sql(`select 1 from public."PropertyDocuments" where title = 'Path escape'`)).toHaveLength(0);
+    });
+
+    test("tenants and workers cannot call the landlord RPC", async () => {
+      for (const persona of ["tenant", "worker"] as const) {
+        const client = await clientFor(persona);
+        const { error } = await client.rpc("submit_landlord_property_document", {
+          p_property_id: world.property.id,
+          p_title: `RPC by ${persona}`,
+          p_file_name: "x.pdf",
+          p_storage_path: `${world.property.id}/rpc-${persona}.pdf`,
+          p_visibility: "tenant",
+        });
+        expect(error, persona).not.toBeNull();
+      }
+    });
+
+    test("the bucket MIME allowlist still applies to landlord uploads", async () => {
+      await signInApp("landlord");
+      const html = new File([Buffer.from("<html>x</html>")], "page.html", { type: "text/html" });
+      await expect(
+        data.uploadPropertyDocument({
+          property_id: world.property.id,
+          title: "Landlord HTML",
+          file: html,
+          visibility: "tenant",
+        }),
+      ).rejects.toThrow(/file type not allowed|mime type/i);
+      // The failed upload rolled its metadata row back.
+      expect(await sql(`select 1 from public."PropertyDocuments" where title = 'Landlord HTML'`)).toHaveLength(0);
+    });
+
+    test("a landlord tenant-visible share is hidden from maintenance workers", async () => {
+      await signInApp("landlord");
+      await data.uploadPropertyDocument({
+        property_id: world.property.id,
+        title: "Owner worker check",
+        file: pdfFile("Owner worker check.pdf"),
+        visibility: "tenant",
+      });
+      expect(await titlesVisibleTo("worker")).not.toContain("Owner worker check");
+    });
+  });
 });

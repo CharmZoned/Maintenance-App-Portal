@@ -87,8 +87,9 @@ export function documentFileKind(
 }
 
 /**
- * Prefer the stored `category` column (LD-29 / LP-B2). Fall back to title
- * heuristics when category is missing. Addenda are Other so "Lease addendum"
+ * Prefer the stored `category` column (LD-29 / LP-B2) when it is lease,
+ * addendum or notice. "other" is the column default, so it falls back to the
+ * title heuristics like a missing category. Addenda are Other so "Lease addendum"
  * is not a Lease. Notice is checked before lease so "Notice of lease
  * termination" stays a Notice. Only "house rules" is a Notice — bare "rules"
  * (community rules, parking rules) stays Other.
@@ -102,9 +103,11 @@ export function documentBadge(
     case "notice":
       return "Notice";
     case "addendum":
-    case "other":
       return "Other";
     default:
+      // "other" is the column default (every pre-LD-29 row and every admin
+      // upload that skipped the picker), so it is not a real choice: fall back
+      // to the title heuristics below.
       break;
   }
   const hay = `${doc.title} ${doc.file_name} ${doc.notes ?? ""}`.toLowerCase();

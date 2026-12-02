@@ -12,6 +12,7 @@ export type Route =
   | { name: "rent" }
   | { name: "rent-history"; tenantId: number }
   | { name: "maintenance" }
+  | { name: "report-issue" }
   | { name: "request"; id: number }
   | { name: "calendar" }
   | { name: "documents" }
@@ -57,6 +58,7 @@ export function parseRoute(path: string): Route {
   m = path.match(/^\/rent\/history\/(\d+)$/);
   if (m) return { name: "rent-history", tenantId: parseInt(m[1], 10) };
   if (path === "/maintenance") return { name: "maintenance" };
+  if (path === "/maintenance/new") return { name: "report-issue" };
   m = path.match(/^\/maintenance\/(\d+)$/);
   if (m) return { name: "request", id: parseInt(m[1], 10) };
   if (path === "/calendar") return { name: "calendar" };

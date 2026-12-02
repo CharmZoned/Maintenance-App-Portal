@@ -1,3 +1,4 @@
+import { UpdatedAgo } from "@/components/patterns/updated-ago";
 import type { DashboardIntroModel } from "./admin-dashboard-model";
 import { AdminButton } from "./dashboard-primitives";
 import { QuickAddMenu } from "./quick-add-menu";
@@ -11,12 +12,16 @@ import { QuickAddMenu } from "./quick-add-menu";
  */
 export function DashboardIntro({
   intro,
+  mobile = false,
+  updatedAt = null,
   canCreateRequest,
   onNewRequest,
   onQuickAdd,
   defaultQuickAddOpen,
 }: {
   intro: DashboardIntroModel;
+  mobile?: boolean;
+  updatedAt?: number | null;
   /** Hide "New request" when the signed-in user cannot create requests. */
   canCreateRequest: boolean;
   onNewRequest: () => void;
@@ -29,8 +34,8 @@ export function DashboardIntro({
     <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="sr-only">{intro.eyebrow}</p>
-        <h1 className="lg-heading break-words text-foreground">{intro.greeting}</h1>
-        <p className="lg-caption break-words text-muted-foreground">{intro.dateLine}</p>
+        <h1 className={mobile ? "text-xl font-semibold leading-7 break-words text-foreground" : "lg-heading break-words text-foreground"}>{intro.greeting}</h1>
+        {mobile ? <UpdatedAgo updatedAt={updatedAt} /> : <p className="lg-caption break-words text-muted-foreground">{intro.dateLine}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         {canCreateRequest ? (

@@ -16,8 +16,8 @@ import { formatVisit, hasScheduledVisit, parseWhenDate, toRequestStatus } from "
  * helper itself only adds a weekday for the past week.
  *
  * TODO(data-gap): list rows have `assigned_staff_id` but no staff name, so
- * the status line cannot say "Sam Fixit". There is no common-area flag;
- * "Common area" is used only when the unit is named that. The Billed figure
+ * the status line cannot say "Sam Fixit". There is no common-area flag: a
+ * request with no unit reads "Common area", matching the request page. The Billed figure
  * comes from `billedSpend` (lib/billed-spend), shared with Home and the
  * property page.
  */
@@ -277,7 +277,9 @@ function requestRef(order: Pick<WorkOrder, "id" | "request_number">): string {
 
 function locationLabel(order: WorkOrder): string {
   const unit = order.unit_name?.trim();
-  if (!unit) return "Whole property";
+  // No unit = common area / whole property (one choice on every create form),
+  // labelled like the request page's placeLabel.
+  if (!unit) return "Common area";
   if (/^common(\s+area)?$/i.test(unit)) return "Common area";
   return `Unit ${unit}`;
 }

@@ -12,6 +12,7 @@ import {
   markConversationRead,
   type InboxViewer,
 } from "@/lib/inbox";
+import * as data from "@/lib/data";
 import { currentNotificationViewer, loadNotifications, markAllNotificationsRead } from "@/lib/notifications";
 import { supabase } from "@/lib/supabase";
 import type { DemoWorld } from "../emulator/seed";
@@ -19,6 +20,7 @@ import { clientFor, resetWorld, signInApp, signOutApp, sql, type World } from ".
 import { EMULATOR_URL } from "../support/ports";
 
 let demo: DemoWorld;
+let world: World;
 
 async function resetDemoWorld(): Promise<World> {
   await signOutApp();
@@ -40,7 +42,7 @@ async function viewerFor(role: InboxViewer["role"]): Promise<InboxViewer> {
 }
 
 beforeAll(async () => {
-  const world = await resetDemoWorld();
+  world = await resetDemoWorld();
   if (!world.demo) throw new Error("the emulator did not load the demo extras");
   demo = world.demo;
 });
@@ -99,6 +101,38 @@ describe("[R6] Inbox read state for tenants, landlords and technicians", () => {
     // Owned Maple Court request with messages — not any arbitrary request row.
     expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.inProgress.id)).toBe(true);
     expect(inbox.some((c) => c.kind === "request" && c.requestId === demo.requests.otherProperty.id)).toBe(false);
+  });
+
+  test("a landlord cannot comment on or read another property's request thread", async () => {
+    const foreign = demo.requests.otherProperty.id;
+    // A real office message on Birch House, so an empty read proves the boundary.
+    await sql(
+      `insert into public."MaintenanceRequestComments"
+         (maintenance_request_id, body, visibility, author_user_id, author_role)
+       values ($1, 'Furnace service booked for Monday.', 'tenant_visible', $2, 'admin')`,
+      [foreign, world.users.admin.id],
+    );
+    await signInApp("landlord");
+    const lena = await viewerFor("landlord");
+    await expect(data.addMaintenanceComment(foreign, "Should not land.")).rejects.toThrow();
+    expect(await data.listMaintenanceComments(foreign)).toEqual([]);
+    expect((await loadInbox(lena)).some((c) => c.key === `wo:${foreign}`)).toBe(false);
+  });
+
+  test("internal notes on an owned request never reach the landlord", async () => {
+    await signInApp("landlord");
+    const lena = await viewerFor("landlord");
+    const onHold = demo.requests.onHold.id;
+    const bodies = (await data.listMaintenanceComments(onHold)).map((c) => c.body);
+    expect(bodies).toContain(
+      "The latch is cracked. I have ordered a replacement and will be back as soon as it arrives.",
+    );
+    expect(bodies).not.toContain("The part is on back-order. The supplier says Thursday.");
+    expect(bodies).not.toContain("Thanks. Keep the tenant posted, please.");
+    const thread = (await loadInbox(lena)).find((c) => c.key === `wo:${onHold}`);
+    expect(thread?.last.body).toBe(
+      "The latch is cracked. I have ordered a replacement and will be back as soon as it arrives.",
+    );
   });
 });
 

@@ -307,6 +307,23 @@ export function useAppState(
     [isTenant],
   );
 
+  /**
+   * Landlord report-an-issue (LP-B1). Separate from admin `createWorkOrder` and
+   * tenant submit. Photo upload for landlords is allowed only for this create
+   * path in the UI; request-detail still keeps addPhotos false. B2 document
+   * upload stays gated separately (`uploadPropertyDocument`).
+   */
+  const submitLandlordRequest = useCallback(
+    async (
+      input: Parameters<typeof data.submitLandlordMaintenanceRequest>[0],
+      opts?: { signal?: AbortSignal },
+    ) => {
+      if (!isLandlord) throw new Error("Only landlords can report an issue here.");
+      return data.submitLandlordMaintenanceRequest(input, opts);
+    },
+    [isLandlord],
+  );
+
   const updateWorkOrder = useCallback(
     async (
       id: number,
@@ -361,8 +378,12 @@ export function useAppState(
     isLandlord,
     /** Portfolio create/update/delete (landlords, properties, rent, vendors, settings, …). */
     canMutatePortfolio: isAdmin,
-    /** Admin: full MR CRUD. Maintenance staff: update assigned only (RLS). Landlord: read-only. */
-    canCreateWorkOrders: isAdmin,
+    /**
+     * Admin: staff "New request" dialogs. Landlord (D1/LP-B1): report-an-issue page.
+     * Landlord screens never mount AdminNewRequestDialog — they navigate to
+     * `/maintenance/new` instead. Do not broaden this for document upload (B2).
+     */
+    canCreateWorkOrders: isAdmin || isLandlord,
     canDeleteWorkOrders: isAdmin,
     /** Admin-only Accept & schedule (status Scheduled / scheduled_for). */
     canAcceptAndSchedule: isAdmin,
@@ -405,6 +426,7 @@ export function useAppState(
     getWorkOrder,
     createWorkOrder,
     submitTenantRequest,
+    submitLandlordRequest,
     updateWorkOrder,
     deleteWorkOrder,
     createLandlord,
@@ -423,7 +445,8 @@ export function useAppState(
       caption?: string,
       opts?: { signal?: AbortSignal },
     ) => {
-      if (isLandlord) throw new Error("Landlord portal is read-only.");
+      // Landlords may upload on create (LP-B1); request detail keeps addPhotos off.
+      // Document upload (B2) remains blocked via uploadPropertyDocument.
       return data.uploadMaintenancePhoto(requestId, file, caption, opts);
     },
     listMaintenanceComments: data.listMaintenanceComments,

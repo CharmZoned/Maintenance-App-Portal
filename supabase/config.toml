@@ -72,13 +72,18 @@ uri = "pg-functions://postgres/public/custom_access_token_hook"
 [remotes.staging]
 project_id = "gzwcegtwzzhtstgzphaw"
 
-# Filled in during Phase 3, once the staging site has an address:
-#
-# [remotes.staging.auth]
-# site_url = "https://<staging-site-host>"
-# additional_redirect_urls = [
-#   "https://<staging-site-host>/**",
-#   "https://*-<vercel-team-slug>.vercel.app/**", # PR preview sites (ADR-0008)
-#   "http://127.0.0.1:5173/**",
-#   "http://127.0.0.1:5198/**",
-# ]
+# The staging site (Vercel custom environment `staging`, team `chrmstone`, behind Vercel
+# Authentication). Sign-up confirmation and password-reset emails send people back to
+# <origin>/dashboard and <origin>/reset-password, so every origin the UI runs on must be here.
+# This list replaces the one above for staging (lists are not merged), so the local origins
+# are repeated.
+[remotes.staging.auth]
+site_url = "https://maintenance-app-portal-env-staging-chrmstone.vercel.app"
+additional_redirect_urls = [
+  "https://maintenance-app-portal-env-staging-chrmstone.vercel.app/**",
+  "https://*-chrmstone.vercel.app/**", # PR preview sites on the same team (ADR-0008)
+  "http://127.0.0.1:5173/**",
+  "http://127.0.0.1:5198/**",
+  "http://localhost:5173/**",
+  "http://localhost:5198/**",
+]

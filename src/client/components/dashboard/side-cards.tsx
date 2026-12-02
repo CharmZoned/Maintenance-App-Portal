@@ -42,6 +42,7 @@ export function SnapshotCard({
   onNavigate,
   fill,
   defaultTab = "rent",
+  mobile = false,
   className,
 }: {
   rent: RentModel;
@@ -52,6 +53,7 @@ export function SnapshotCard({
   /** Fill the grid cell from `xl`; the open panel scrolls inside. */
   fill?: boolean;
   defaultTab?: SnapshotTab;
+  mobile?: boolean;
   className?: string;
 }) {
   const headingId = React.useId();
@@ -59,7 +61,7 @@ export function SnapshotCard({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "@container flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card p-4",
+        mobile ? "min-w-0 [&_a]:min-h-11" : "@container flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card p-4",
         fill && "xl:h-full xl:min-h-0",
         className,
       )}
@@ -68,12 +70,12 @@ export function SnapshotCard({
         Snapshot
       </h2>
       <Tabs defaultValue={defaultTab} className="flex min-h-0 flex-1 flex-col gap-4">
-        <TabsList aria-label="Snapshot" className="flex h-auto w-full gap-0.5">
+        <TabsList aria-label="Snapshot" className={cn("h-auto w-full gap-0.5", mobile ? "grid grid-cols-2" : "flex")}>
           {TABS.map((tab) => (
             <TabsTrigger
               key={tab.value}
               value={tab.value}
-              className="min-h-9 min-w-0 flex-auto px-1.5 text-xs data-[state=active]:text-foreground"
+              className={cn("min-w-0 flex-auto px-1.5 text-xs data-[state=active]:text-foreground", mobile ? "min-h-11 whitespace-normal break-words" : "min-h-9")}
             >
               {tab.label}
             </TabsTrigger>
