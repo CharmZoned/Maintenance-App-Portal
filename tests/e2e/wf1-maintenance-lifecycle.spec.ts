@@ -80,8 +80,11 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await expect(page.getByText("Not assigned yet").first()).toBeVisible();
     await expect(page.getByText("Request #")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Assign and schedule" }).filter({ visible: true }).first().click();
+    const openAssignment = () =>
+      page.getByRole("button", { name: "Assign and schedule" }).filter({ visible: true }).first().click();
+    await openAssignment();
     const dialog = page.getByRole("dialog", { name: "Assign and schedule" });
+    await expect(dialog.getByText("Add a worker price before assigning this request.")).toBeVisible();
     await expect
       .poll(
         async () => {
@@ -93,8 +96,19 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
         { timeout: 15_000 },
       )
       .toBeGreaterThan(0);
-    await choose(page, dialog.locator("#assign-staff"), /Sam Fixit/);
-    await dialog.locator("#assign-date").fill(tomorrow());
+    const chooseWorkerAndVisit = async () => {
+      await choose(page, dialog.locator("#assign-staff"), /Sam Fixit/);
+      await dialog.locator("#assign-date").fill(tomorrow());
+    };
+    await chooseWorkerAndVisit();
+    await expect(dialog.getByRole("button", { name: "Assign", exact: true })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Add cost", exact: true }).click();
+    const cost = page.getByRole("dialog", { name: "Cost" });
+    await cost.getByLabel("Worker price").fill("140");
+    await cost.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Cost saved.", { exact: true })).toBeVisible();
+    await openAssignment();
+    await chooseWorkerAndVisit();
     await shot(page, testInfo, "Admin assigns Sam and picks a date");
     await dialog.getByRole("button", { name: "Assign", exact: true }).click();
 

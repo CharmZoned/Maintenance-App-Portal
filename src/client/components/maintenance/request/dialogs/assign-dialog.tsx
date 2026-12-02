@@ -1,10 +1,12 @@
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { StaffMember } from "@/lib/data";
 import type { VisitChoice } from "@/lib/request-status";
 import { VisitWindowFields, visitPatchFor } from "../../visit-window-fields";
 import { personName } from "../request-helpers";
-import { ShortDialog } from "./short-dialog";
+import { WORKER_PRICE_REQUIRED } from "../../work-order-status";
+import { FieldHint, ShortDialog } from "./short-dialog";
 
 /** Admin "Assign and schedule": who (approved workers, assignableStaff) and the visit window. */
 export function AssignDialog({
@@ -16,6 +18,8 @@ export function AssignDialog({
   onStaffIdChange,
   visit,
   onVisitChange,
+  requiresWorkerPrice,
+  onAddCost,
   busy,
   onAssign,
 }: {
@@ -30,6 +34,8 @@ export function AssignDialog({
   onStaffIdChange: (staffId: string) => void;
   visit: VisitChoice;
   onVisitChange: (visit: VisitChoice) => void;
+  requiresWorkerPrice: boolean;
+  onAddCost: () => void;
   busy: boolean;
   onAssign: () => void;
 }) {
@@ -40,7 +46,7 @@ export function AssignDialog({
       title="Assign and schedule"
       description={context}
       primaryLabel="Assign"
-      primaryDisabled={!staffId || !visitPatchFor(visit)}
+      primaryDisabled={requiresWorkerPrice || !staffId || !visitPatchFor(visit)}
       busy={busy}
       onPrimary={onAssign}
     >
@@ -60,6 +66,14 @@ export function AssignDialog({
         </Select>
       </div>
       <VisitWindowFields value={visit} onChange={onVisitChange} idPrefix="assign" />
+      {requiresWorkerPrice ? (
+        <div>
+          <FieldHint>{WORKER_PRICE_REQUIRED}</FieldHint>
+          <Button type="button" variant="link" size="touch" className="px-0 md:h-7" disabled={busy} onClick={onAddCost}>
+            Add cost
+          </Button>
+        </div>
+      ) : null}
     </ShortDialog>
   );
 }

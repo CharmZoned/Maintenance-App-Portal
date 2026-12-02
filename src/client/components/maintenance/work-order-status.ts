@@ -17,6 +17,8 @@ export const ADMIN_STATUSES: { value: WorkOrderStatus; label: string }[] = statu
 /** Cap shared by create / edit / media upload file pickers (matches DB trigger). */
 export const MAX_MAINTENANCE_PHOTOS = 5;
 
+export const WORKER_PRICE_REQUIRED = "Add a worker price before assigning this request.";
+
 /**
  * The DB keeps two caps of MAX_MAINTENANCE_PHOTOS per request: photos uploaded by
  * the worker, and photos from everyone else. A tenant's photos must not use up

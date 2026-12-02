@@ -772,21 +772,34 @@ describe("[R4] Maintenance requests", () => {
       expect(wo).toMatchObject({ status: "open", priority: "high", unit_name: "1A", property_name: "Maple Court" });
     });
 
-    test("an admin accepts a request: assigns a worker and schedules a date", async () => {
+    test("an admin must record a worker price before assigning or reassigning a request", async () => {
       const id = await seedRequest();
       await signInApp("admin");
-      const wo = await data.updateWorkOrder(
+      await data.updateWorkOrder(id, { landlord_price: 190 });
+
+      const assign = (staffId: number) => data.updateWorkOrder(
         id,
-        { status: "scheduled", assigned_staff_id: world.staff.worker.id, scheduled_at: tomorrow() },
+        { status: "scheduled", assigned_staff_id: staffId, scheduled_at: tomorrow() },
         { previousStatus: "open" },
       );
-      expect(wo).toMatchObject({ status: "scheduled", assigned_staff_id: world.staff.worker.id });
+      await expect(assign(world.staff.worker.id)).rejects.toThrow("Add a worker price before assigning this request.");
+      expect(await data.getWorkOrder(id)).toMatchObject({ status: "open", assigned_staff_id: null, scheduled_at: null });
+
+      await data.updateWorkOrder(id, { worker_price: 0 });
+      const wo = await assign(world.staff.worker.id);
+      expect(wo).toMatchObject({ status: "scheduled", assigned_staff_id: world.staff.worker.id, worker_price: 0 });
       expect(wo.scheduled_at?.slice(0, 10)).toBe(tomorrow());
+
+      // Older assigned requests can have no worker price.
+      await sql('delete from public."MaintenanceRequestWorkerPrices" where maintenance_request_id = $1', [id]);
+      await expect(assign(world.staff.worker2.id)).rejects.toThrow("Add a worker price before assigning this request.");
+      expect(await data.getWorkOrder(id)).toMatchObject({ assigned_staff_id: world.staff.worker.id });
     });
 
     test("an admin schedules a visit as a date plus an arrival window", async () => {
       const id = await seedRequest();
       await signInApp("admin");
+      await data.updateWorkOrder(id, { worker_price: 140 });
       const day = tomorrow();
       const start = new Date(`${day}T08:00:00`).toISOString();
       const end = new Date(`${day}T12:00:00`).toISOString();
@@ -893,6 +906,7 @@ describe("[R4] Maintenance requests", () => {
         permission_to_enter: false,
       });
       await signInApp("admin");
+      await data.updateWorkOrder(wo.id, { worker_price: 140 });
       await data.updateWorkOrder(
         wo.id,
         { status: "scheduled", assigned_staff_id: world.staff.worker.id, scheduled_at: tomorrow() },

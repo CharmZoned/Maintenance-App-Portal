@@ -44,6 +44,7 @@ async function newRequest(title: string): Promise<number> {
 async function startedBySam(title: string): Promise<number> {
   const id = await newRequest(title);
   await signInApp("admin");
+  await data.updateWorkOrder(id, { worker_price: 140 });
   await data.updateWorkOrder(
     id,
     { status: "scheduled", assigned_staff_id: world.staff.worker.id, scheduled_at: inDays(1) },
