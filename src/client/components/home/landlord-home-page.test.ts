@@ -692,7 +692,7 @@ describe("landlord mobile home", () => {
     const html = renderMobile(model, 2);
     expect(html).toContain("Show all 8");
     expect(html).toContain("8 urgent");
-    const attention = html.slice(html.indexOf('id="owner-attention"'), html.indexOf('id="owner-rent"'));
+    const attention = html.slice(html.indexOf('id="owner-attention"'), html.indexOf('id="owner-activity"'));
     expect(attention).toContain("Urgent repair 8");
     expect(attention).toContain("Urgent repair 6");
     expect(attention).not.toContain("Urgent repair 5");
@@ -718,7 +718,7 @@ describe("landlord mobile home", () => {
   it("keeps unavailable and partial data visible in closed headers rather than showing all clear", () => {
     const html = visibleText(renderMobile(mobileModel({ orders: null, charges: null, leases: null, documents: null, inbox: null })));
     expect(html).toContain("Partial data");
-    expect(html).toContain("Rent totals unavailable");
+    expect(html).toContain("Unavailable");
     expect(html).toContain("Unread count unavailable");
     expect(html).not.toContain("Nothing needs you right now");
     expect(html).not.toContain("No unread conversations");
@@ -738,14 +738,16 @@ describe("landlord mobile home", () => {
     expect(html).not.toContain("3 urgent");
   });
 
-  it("caps the mobile property preview at three while retaining its true total", () => {
+  it("keeps activity before collapsed messages and moves secondary cards off mobile Home", () => {
     const model = mobileModel({ properties: Array.from({ length: 5 }, (_, i) => property({ id: i + 1, name: `Property ${i + 1}` })) });
     const html = renderMobile(model, 0);
-    const properties = html.slice(html.indexOf('id="owner-properties"'), html.indexOf('id="owner-activity"'));
-    expect(properties).toContain("Property 3");
-    expect(properties).not.toContain("Property 4");
-    expect(properties).toContain("View all 5");
-    expect(properties).toContain('aria-expanded="false"');
-    expect(properties).toContain('hidden=""');
+    expect(html).not.toContain('id="owner-properties"');
+    expect(html).not.toContain('id="owner-rent"');
+    expect(html).not.toContain('id="owner-maintenance"');
+    expect(html.indexOf('id="owner-attention"')).toBeLessThan(html.indexOf('id="owner-activity"'));
+    expect(html.indexOf('id="owner-activity"')).toBeLessThan(html.indexOf('id="owner-messages"'));
+    const messages = html.slice(html.indexOf('id="owner-messages"'), html.indexOf('id="owner-support"'));
+    expect(messages).toContain('aria-expanded="false"');
+    expect(messages).toContain('hidden=""');
   });
 });

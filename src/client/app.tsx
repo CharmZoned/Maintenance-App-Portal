@@ -481,7 +481,7 @@ export function App() {
           </>
         ) : isLandlord ? (
           <>
-            {route.name === "home" && <LandlordHomePage navigate={navigate} />}
+            {route.name === "home" && <LandlordHomePage navigate={navigate} search={search} />}
             {route.name === "properties" && <LandlordPropertiesPage navigate={navigate} />}
             {route.name === "property" && <LandlordPropertyPage id={route.id} navigate={navigate} />}
             {route.name === "rent" && <LandlordRentRollPage search={search} navigate={navigate} />}

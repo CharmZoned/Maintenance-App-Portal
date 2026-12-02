@@ -30,11 +30,11 @@ for (const role of roles) {
       await page.screenshot({ path: path.join(folder, `${role}-${width}.png`) });
       if (before || width === 1440) continue;
       const kpis = page.locator("[data-compact-kpis]");
-      // One compact KPI grid immediately below the intro.
+      // One compact KPI grid; tenant property details precede it.
       await expect(kpis).toBeVisible();
       await expect(kpis.locator(":scope > li")).toHaveCount(role === "tenant" ? 2 : role === "maintenance" ? 3 : 4);
       await expect(page.getByText(/^Updated (just now|\d+ (min|h) ago|yesterday|[A-Z][a-z]{2,} \d{1,2})$/).first()).toBeVisible();
-      const firstAction = page.getByRole("heading", { name: role === "tenant" ? "Rent & payments" : role === "maintenance" ? /^To handle/ : /^Needs your attention/ }).first();
+      const firstAction = role === "tenant" ? page.getByText("Your home", { exact: true }).first() : page.getByRole("heading", { name: role === "maintenance" ? /^To handle/ : /^Needs your attention/ }).first();
       const box = await firstAction.boundingBox();
       if (width === 375) {
         expect(box, "first action header exists").not.toBeNull();
@@ -45,12 +45,41 @@ for (const role of roles) {
         await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (role === "admin") {
+        const actions = page.getByRole("button", { name: "New request", exact: true }).locator("..");
+        const group = (await actions.boundingBox())!;
+        const buttons = await actions.locator(":scope > button").evaluateAll(nodes => nodes.map(node => {
+          const box = node.getBoundingClientRect();
+          return { left: box.left, right: box.right, top: box.top };
+        }));
+        expect(buttons).toHaveLength(2);
+        expect(buttons[0].top).toBe(buttons[1].top);
+        expect(Math.abs((buttons[0].left + buttons[1].right) / 2 - (group.x + group.width / 2))).toBeLessThan(2);
+        const rows = await page.locator("#admin-attention ol > li").evaluateAll(nodes => nodes.map(node => {
+          const [text, action] = [...node.children].map(child => child.getBoundingClientRect());
+          return { sameRow: action.left >= text.right && action.top < text.bottom && action.bottom > text.top };
+        }));
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.every(row => row.sameRow), "attention buttons stay beside their text").toBe(true);
+      }
+      if (role === "landlord") {
+        await expect(page.locator("#owner-rent, #owner-maintenance, #owner-properties")).toHaveCount(0);
+        await expect(page.locator("#owner-messages button[aria-expanded]").first()).toHaveAttribute("aria-expanded", "false");
+        const sections = await page.locator('section[id^="owner-"]').evaluateAll(nodes => nodes.map(node => node.id));
+        expect(sections.slice(0, 3)).toEqual(["owner-attention", "owner-activity", "owner-messages"]);
+      }
+      if (role === "tenant") {
+        await expect(page.getByRole("button", { name: /^Your home/ })).toHaveCount(0);
+        await expect(page.locator("#tenant-messages")).toBeVisible();
+        await expect(page.locator("#tenant-documents")).toBeVisible();
+        await expect(page.locator("#tenant-documents")).not.toContainText("Messages");
+      }
     }
     if (!before) {
       await page.setViewportSize({ width: 375, height: 667 });
       await page.goto(`/login?as=${role}`);
       await expect(page.getByText(/^Updated (just now|\d+ (min|h) ago|yesterday|[A-Z][a-z]{2,} \d{1,2})$/).first()).toBeVisible();
-      const sectionName = role === "tenant" ? /^Your home/ : role === "maintenance" ? /^Upcoming/ : /^Needs your attention/;
+      const sectionName = role === "tenant" ? /^Documents/ : role === "maintenance" ? /^Upcoming/ : /^Needs your attention/;
       const toggle = page.getByRole("button", { name: sectionName }).and(page.locator("[aria-expanded]")).first();
       await toggle.scrollIntoViewIfNeeded();
       const wasOpen = await toggle.getAttribute("aria-expanded");
@@ -86,6 +115,26 @@ for (const role of roles) {
         expect(box.width).toBeLessThan(300);
         await page.waitForTimeout(300); // let the open animation finish for the capture
         await page.screenshot({ path: path.join(folder, `${role}-menu.png`) });
+        if (role === "landlord") {
+          for (const name of ["Rent", "Recent activity", "Maintenance", "Properties"]) {
+            await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+          }
+          await menu.getByRole("menuitem", { name: "Recent activity", exact: true }).click();
+          await expect(page.getByRole("heading", { level: 1, name: "Recent activity", exact: true })).toBeVisible();
+          await expect(page.locator("#owner-activity [hidden]")).toHaveCount(0);
+          await expect(page.locator("#owner-attention")).toHaveCount(0);
+          await page.reload();
+          await expect(page.getByRole("heading", { level: 1, name: "Recent activity", exact: true })).toBeVisible();
+          await page.getByRole("link", { name: "Back to Home", exact: true }).click();
+          await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+          await menuButton.click();
+          await menu.getByRole("menuitem", { name: "Rent", exact: true }).click();
+          await expect.poll(() => new URL(page.url()).pathname).toBe("/rent");
+          await expect(page.getByRole("heading", { name: /Rent/i }).first()).toBeVisible();
+          await page.goBack();
+          await expect(page.locator("[data-compact-kpis]")).toBeVisible();
+          await menuButton.click();
+        }
         await menu.getByRole("menuitem", { name: /^Messages/ }).click();
         await expect(menu).toHaveCount(0);
         await expect.poll(() => new URL(page.url()).pathname).toBe("/messages");

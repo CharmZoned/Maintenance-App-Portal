@@ -9,11 +9,12 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { PortalNavItem } from "@/lib/portal-nav";
 import { cn } from "@/lib/utils";
+import { useShellChrome } from "./shell-chrome-context";
 
 /**
  * Phone navigation for the tenant, landlord and technician portals: a menu
  * button in the page header that drops down a menu sized to the role's pages
- * (3–5 items), not a full-height panel. Escape and tapping outside close it,
+ * rather than a full-height panel. Escape and tapping outside close it,
  * and focus goes back to the button (Radix dropdown menu).
  *
  * The menu is portaled and modal, so hiding the button at `md` is not enough:
@@ -39,6 +40,16 @@ export function PortalNavMenu({
   // Controlled: the item links call preventDefault (client-side routing), which
   // makes Radix skip its own select-and-close, so close the menu ourselves.
   const [open, setOpen] = useState(false);
+  const chrome = useShellChrome();
+  // These destinations belong to the phone menu; the desktop rail is unchanged.
+  const menuItems = chrome?.role === "landlord" ? items.flatMap(item => item.id === "home"
+    ? [item, { id: "rent", label: "Rent", href: "/rent" }, { id: "activity", label: "Recent activity", href: "/home?section=activity" }]
+    : [item]) : items;
+  let menuActive = active;
+  if (chrome?.role === "landlord" && typeof window !== "undefined") {
+    if (/^\/rent(?:\/|$)/.test(window.location.pathname)) menuActive = "rent";
+    else if (active === "home" && new URLSearchParams(window.location.search).get("section") === "activity") menuActive = "activity";
+  }
   const railVisible = useMediaQuery(RAIL_QUERY);
   useEffect(() => {
     if (railVisible) setOpen(false);
@@ -73,8 +84,8 @@ export function PortalNavMenu({
         }}
         className="min-w-[12rem] max-w-[calc(100vw-2rem)] p-1"
       >
-        {items.map((item) => {
-          const isActive = item.id === active;
+        {menuItems.map((item) => {
+          const isActive = item.id === menuActive;
           const showCount = typeof item.count === "number" && item.count > 0;
           return (
             <DropdownMenuItem key={item.id} asChild>

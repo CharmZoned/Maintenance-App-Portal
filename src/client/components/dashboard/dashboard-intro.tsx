@@ -2,6 +2,7 @@ import { UpdatedAgo } from "@/components/patterns/updated-ago";
 import type { DashboardIntroModel } from "./admin-dashboard-model";
 import { AdminButton } from "./dashboard-primitives";
 import { QuickAddMenu } from "./quick-add-menu";
+import { cn } from "@/lib/utils";
 
 /**
  * Page introduction (Figma "Page introduction" + "Page actions"): the greeting
@@ -31,13 +32,13 @@ export function DashboardIntro({
   defaultQuickAddOpen?: boolean;
 }) {
   return (
-    <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+    <header className={cn("flex min-w-0 flex-col gap-3", !mobile && "sm:flex-row sm:items-center sm:gap-4")}>
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="sr-only">{intro.eyebrow}</p>
         <h1 className="lg-title break-words text-foreground">{intro.greeting}</h1>
         {mobile ? <UpdatedAgo updatedAt={updatedAt} /> : <p className="lg-caption break-words text-muted-foreground">{intro.dateLine}</p>}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
+      <div className={cn("flex shrink-0 items-center gap-3", mobile ? "w-full justify-center [&>button]:min-w-0" : "flex-wrap")}>
         {canCreateRequest ? (
           <AdminButton variant="default" className="min-w-36" onClick={onNewRequest}>
             New request
