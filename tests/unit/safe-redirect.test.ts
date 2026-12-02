@@ -6,6 +6,7 @@ import {
   resolvePostLoginPath,
   resolveReadyLanding,
   ROLE_HOME,
+  safeInternalDestination,
   safeInternalPath,
   stripLoginRedirectParams,
 } from "@/lib/safe-redirect";
@@ -43,6 +44,17 @@ describe("safeInternalPath", () => {
     expect(safeInternalPath("/\\evil.com", ORIGIN)).toBeNull();
     expect(safeInternalPath(null, ORIGIN)).toBeNull();
     expect(safeInternalPath("   ", ORIGIN)).toBeNull();
+  });
+
+  test("keeps allowlisted message thread queries on notification destinations", () => {
+    expect(safeInternalPath("/messages?thread=wo:12", ORIGIN)).toBe("/messages");
+    expect(safeInternalDestination("/messages?thread=wo:12", ORIGIN)).toBe("/messages?thread=wo%3A12");
+    expect(safeInternalDestination("/messages?thread=office:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ORIGIN)).toBe(
+      "/messages?thread=office%3Aaaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    );
+    expect(safeInternalDestination("/maintenance/9?thread=wo:12", ORIGIN)).toBe("/maintenance/9");
+    expect(safeInternalDestination("/messages?thread=javascript:alert(1)", ORIGIN)).toBe("/messages");
+    expect(safeInternalDestination("/messages?evil=1", ORIGIN)).toBe("/messages");
   });
 
   test("rejects paths the SPA router does not recognize", () => {
@@ -263,5 +275,23 @@ describe("clampPathForAudience / resolveReadyLanding", () => {
         audience: "tenant",
       }),
     ).toEqual({ path: ROLE_HOME.tenant, search: "", shouldNavigate: true });
+
+    expect(
+      resolveReadyLanding({
+        search: "?redirect=%2Fmessages%3Fthread%3Dwo%3A12",
+        origin: ORIGIN,
+        pathname: "/",
+        audience: "tenant",
+      }),
+    ).toEqual({ path: "/messages", search: "?thread=wo%3A12", shouldNavigate: true });
+
+    expect(
+      resolveReadyLanding({
+        search: "?redirect=/messages&thread=wo:12",
+        origin: ORIGIN,
+        pathname: "/",
+        audience: "tenant",
+      }),
+    ).toEqual({ path: "/messages", search: "?thread=wo%3A12", shouldNavigate: true });
   });
 });
