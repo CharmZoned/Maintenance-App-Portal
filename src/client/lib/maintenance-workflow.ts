@@ -416,6 +416,8 @@ export const priceVersionSchema = z.object({
   is_override: z.boolean(),
   override_reason: z.string().nullable().optional(),
   markup_flag: markupFlagSchema.nullable(),
+  /** False only on backfilled legacy versions whose worker cost was never recorded (W1); exclude from profit figures. */
+  cost_known: z.boolean().optional(),
   band_min_bps: bpsSchema.optional(),
   band_max_bps: bpsSchema.optional(),
   gross_profit_cents: centsSchema.nullable(),

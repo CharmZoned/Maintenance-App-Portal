@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FEATURES } from "@/lib/feature-flags";
 import { Inbox, Plus, SearchX } from "lucide-react";
 import { useApp } from "@/context";
 import {
@@ -49,8 +50,7 @@ import {
 
 type StaffTab = StaffQueueTab;
 
-// TODO(WS-4b): switch to FEATURES.maintenanceV2 once lib/feature-flags.ts has it.
-const V2_UI = import.meta.env.VITE_FEATURE_MAINTENANCE_V2 === "true";
+const V2_UI = FEATURES.maintenanceV2;
 
 /** `?view=v2`: the "Needs action (v2)" queue is showing (kept in the URL for Back). */
 const V2_VIEW_PARAM = "view";
