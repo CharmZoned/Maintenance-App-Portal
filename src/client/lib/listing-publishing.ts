@@ -1,6 +1,6 @@
 /**
  * Website listing publishing: shared types and the pure rules the portal needs
- * around the database's own (supabase/migrations/20261202200000_website_listing_publishing.sql).
+ * around the database's own (supabase/migrations/20261202210000_website_listing_publishing.sql).
  *
  * The eligibility rule itself lives only in `private.unit_listing_blockers`.
  * The portal reads its result (blocker messages) through

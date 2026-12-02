@@ -3452,7 +3452,7 @@ async function loadChargesByIds(chargeIds: number[]): Promise<Map<number, RentCh
 // ── Website listings ──────────────────────────────────────────────
 //
 // Publishing flow and rules: docs/ux-ui-plans/Website Listing Publishing.md and
-// supabase/migrations/20261202200000_website_listing_publishing.sql. Every read
+// supabase/migrations/20261202210000_website_listing_publishing.sql. Every read
 // and write below is admin only (private.is_admin()) in the database.
 
 const LISTING_DRAFT_BUCKET = "listing-drafts";

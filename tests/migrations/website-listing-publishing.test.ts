@@ -3,7 +3,7 @@ import { AuthApi } from "../emulator/auth";
 import { EmulatorDb } from "../emulator/db";
 import { seedWorld } from "../emulator/seed";
 
-const MIGRATION = "20261202200000";
+const MIGRATION = "20261202210000";
 
 /** Give a unit everything the old listing trigger wanted, then mark it marketed. */
 async function market(db: EmulatorDb, unitId: number): Promise<void> {

@@ -217,7 +217,7 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["UnitListingPhotos"]["Insert"]>;
         Relationships: [];
       };
-      /** Website listing drafts (20261202200000). Immutable; each save inserts revision = latest + 1. Admin only. */
+      /** Website listing drafts (20261202210000). Immutable; each save inserts revision = latest + 1. Admin only. */
       UnitListingDrafts: {
         Row: {
           id: number;
@@ -255,7 +255,7 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
-      /** Website listing history (20261202200000). Admin read only; written by the listing RPCs and trigger. */
+      /** Website listing history (20261202210000). Admin read only; written by the listing RPCs and trigger. */
       UnitListingEvents: {
         Row: {
           id: number;

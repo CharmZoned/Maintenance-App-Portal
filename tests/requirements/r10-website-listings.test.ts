@@ -1,7 +1,7 @@
 /**
  * [R10] Website listings: drafts, publish, take-down and the public feed
  * (docs/ux-ui-plans/Website Listing Publishing.md,
- * supabase/migrations/20261202200000_website_listing_publishing.sql).
+ * supabase/migrations/20261202210000_website_listing_publishing.sql).
  *
  * The admin acts through the app's own data layer (src/client/lib/data.ts), as
  * the editor does; the feed is read with the service key, as the marketing

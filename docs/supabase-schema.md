@@ -67,7 +67,7 @@ Key columns: `property_name`, `street_address` NOT NULL, `city`/`state`/`zip` NO
 
 Key columns: `property_id` NOT NULL, `unit_label` NOT NULL, `bedrooms`, `bathrooms`, `status`, `management_status`, `occupancy_status`, `readiness_status`, `currently_being_marketed`, `sqft`, `market_rent`, dates, `notes`, `source_id`.
 
-**Website listing columns** (`20261114002715_public_unit_listings.sql`): `listing_headline` (1–140), `listing_description` (1–5000), `neighborhood` (1–80), `available_on`, `inquiry_email` (≤254), `inquiry_phone` (≤40), `listing_property_type` (`apartment|townhome|single-family`, required when the property type is Other). These hold the **published** listing; the portal edits them only through `publish_unit_listing` (see Website listings below). Trigger `units_enforce_marketed_listing` refuses `currently_being_marketed = true` without rent, headline, description, a listable property type and a photo. Trigger `units_take_down_listing_on_occupied` (`20261202200000`) takes a marketed unit off the website when its `status` becomes `Occupied`.
+**Website listing columns** (`20261114002715_public_unit_listings.sql`): `listing_headline` (1–140), `listing_description` (1–5000), `neighborhood` (1–80), `available_on`, `inquiry_email` (≤254), `inquiry_phone` (≤40), `listing_property_type` (`apartment|townhome|single-family`, required when the property type is Other). These hold the **published** listing; the portal edits them only through `publish_unit_listing` (see Website listings below). Trigger `units_enforce_marketed_listing` refuses `currently_being_marketed = true` without rent, headline, description, a listable property type and a photo. Trigger `units_take_down_listing_on_occupied` (`20261202210000`) takes a marketed unit off the website when its `status` becomes `Occupied`.
 
 **Privileges:** WS-A `authenticated` INSERT/UPDATE/DELETE (+ sequence) — see Landlords note.
 
@@ -216,7 +216,7 @@ Property (and optional unit) file metadata. Visibility CHECK: `tenant | staff | 
 
 Tenant pay flow + webhook audit + Zelle copy + receipt metadata (LD-27/30). See payment RPC notes under RentCharges/Payments.
 
-### Website listings (`20261114002715_public_unit_listings.sql`, `20261202200000_website_listing_publishing.sql`)
+### Website listings (`20261114002715_public_unit_listings.sql`, `20261202210000_website_listing_publishing.sql`)
 
 Admins publish vacant units to the marketing site's Current Listings from **Website listings** (`/listings`, editor at `/listings/:unitId`). Plan: `docs/ux-ui-plans/Website Listing Publishing.md`. "Admin" everywhere below means `private.is_admin()` (role `admin` and `account_status = 'approved'`).
 
@@ -225,7 +225,7 @@ Admins publish vacant units to the marketing site's Current Listings from **Webs
 | `UnitListingPhotos` | Published photos (`storage_path` in bucket `listing-photos`, `alt_text` 1–300, `width`/`height`, `sort_order`; unique `(unit_id, storage_path)`). FORCE RLS: select for admin, owning landlord, the unit's tenant and assigned staff; write admin only. Trigger `unit_listing_photos_keep_last` keeps at least one photo on a marketed unit. |
 | `UnitListingDrafts` | One row per save: `(unit_id, revision)` unique, `revision` must be the latest + 1 (trigger `unit_listing_drafts_check_revision`, error "Listing draft is out of date…"). Editor fields (same limits as the `Units` columns, plus `market_rent`) and `photos` jsonb: up to 3 `{bucket, path, alt_text, width, height, cover}` in display order, at most one cover; `bucket` is `listing-drafts` (path `<unitId>/<file>`) or `listing-photos` (an already-published file). Rows are never updated: a save inserts the next revision. FORCE RLS; admin select/insert only. |
 | `UnitListingEvents` | History: `event_type` `published`/`taken_down`/`restored_to_draft`, `draft_revision`, `actor_user_id`, `reason` (1–500), `old_rent`/`new_rent`, `snapshot` jsonb (published fields + photos). FORCE RLS; admin select only; written only by the RPCs and triggers. |
-| `website_listings` (view) | The marketing site's feed: marketed units with no blockers, with property address/type and `photos` (ordered jsonb). `service_role` only; the website reads it with the service key. Since `20261202200000` it filters on `private.unit_listing_blockers(u.id)` being empty, so a unit the rule refuses never reaches the site. |
+| `website_listings` (view) | The marketing site's feed: marketed units with no blockers, with property address/type and `photos` (ordered jsonb). `service_role` only; the website reads it with the service key. Since `20261202210000` it filters on `private.unit_listing_blockers(u.id)` being empty, so a unit the rule refuses never reaches the site. |
 
 **Eligibility — `private.unit_listing_blockers(p_unit_id, p_draft_revision default null) → text[]`.** The only copy of the rule; empty means listable. Without a revision it checks the unit's published columns and photos; with one it checks that draft's content. Blockers (exact text the portal shows): test records; status not `Vacant` ("Mark the home vacant to list it" — occupancy decides, a lease on file does not); `management_status` not `Active`; readiness `Rehab Needed`; Commercial / unlistable / Other-without-listing-type; incomplete address; rent ≤ 0; no headline; no description; `Turnover Needed` without `available_on`; no photo; a draft photo without alt text.
 
@@ -240,7 +240,7 @@ Admins publish vacant units to the marketing site's Current Listings from **Webs
 | `restore_unit_listing_version(p_unit_id, p_event_id) → integer` | New draft revision from a published snapshot (photos reused from `listing-photos`); logs `restored_to_draft`. |
 | `list_orphan_listing_photos(p_unit_id) → text[]` | `listing-photos` objects under the unit, older than an hour, referenced by no photo row, event snapshot or latest draft. The portal removes them before a publish; there is no scheduled clean-up. |
 
-**One-time cleanup in `20261202200000`:** every unit marked marketed while `Occupied` was taken down with a `taken_down` event, reason "Occupied at migration".
+**One-time cleanup in `20261202210000`:** every unit marked marketed while `Occupied` was taken down with a `taken_down` event, reason "Occupied at migration".
 
 ### `inquiries`
 
@@ -290,7 +290,7 @@ Website contact form (`uuid` id). RLS on, **no policies** — intentional so onl
 | `property-documents` | private | 20 MB | Path prefix = property id; SELECT via document row + visibility ACL; INSERT/UPDATE/DELETE require existing `PropertyDocuments.storage_path` (WS-E; upload inserts metadata first); tenant uploader allowed for own tenant-visible rows; landlord uploader allowed for own landlord\|tenant rows (LP-B2) |
 | `payment-receipts` | private | 10 MB | Path `receipts/{payment_id}/…`; SELECT via payment lease ACL; staff/admin insert after metadata row |
 | `listing-photos` | **public** | 10 MB | JPEG/PNG/WebP. Published website photos, path `<unitId>/<file>`; anyone can read; admin insert/update/delete |
-| `listing-drafts` | private | 10 MB | JPEG/PNG/WebP. Unpublished listing photos, path `<unitId>/<file>`; select/insert/update/delete admin only (`20261202200000`) |
+| `listing-drafts` | private | 10 MB | JPEG/PNG/WebP. Unpublished listing photos, path `<unitId>/<file>`; select/insert/update/delete admin only (`20261202210000`) |
 
 ---
 
