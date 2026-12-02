@@ -752,6 +752,7 @@ export interface Database {
           request_id: number;
           current_price_version_id: number | null;
           approved_price_version_id: number | null;
+          landlord_approved_version_id: number | null;
           info_requested_from: "tenant" | "worker" | "landlord" | null;
           emergency_version_id: number | null;
           emergency_until: string | null;
@@ -761,6 +762,9 @@ export interface Database {
           offered_staff_id: number | null;
           cancel_note: string | null;
           hold_note: string | null;
+          admin_my_action: WorkflowAction | null;
+          admin_waiting_on: WorkflowWaitingOn | null;
+          admin_action_expires_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -1176,7 +1180,11 @@ export interface Database {
         }[];
       };
       admin_workflow_queue: {
-        Args: { p_filter?: "needs_office" | "waiting_worker" | "waiting_landlord" | "all_open" };
+        Args: {
+          p_filter?: "needs_office" | "waiting_worker" | "waiting_landlord" | "all_open";
+          p_limit?: number;
+          p_offset?: number;
+        };
         Returns: {
           request_id: number;
           request_number: string;

@@ -65,7 +65,7 @@ export function PanelCard({
       className={cn("flex w-full flex-col gap-3 rounded-md border border-border bg-card p-4 md:p-5", className)}
     >
       <div className="flex items-center gap-2">
-        <h2 id={headingId} className="min-w-0 flex-1 text-[17px] font-semibold leading-[22px] text-foreground">
+        <h2 id={headingId} className="min-w-0 flex-1 lg-section text-foreground">
           {title}
         </h2>
         {chip ? <StateChip label={chip.label} tone={chip.tone} /> : null}
@@ -102,8 +102,8 @@ export function StateChip({
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">{label}</p>
-      <div className="break-words text-[15px] leading-[22px] text-foreground">{children}</div>
+      <p className="lg-label text-muted-foreground">{label}</p>
+      <div className="break-words lg-body text-foreground">{children}</div>
     </div>
   );
 }

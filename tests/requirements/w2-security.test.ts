@@ -313,6 +313,8 @@ describe("[W2] leaks: tenants, workers and owners see only their slice", () => {
     await ok("admin", "mr_decide_change_order", full, {
       p_change_order_id: co, p_action: "accept", p_lines: LABOR(40000), p_markup_bps: null, p_markup_flat_cents: null, p_override_cents: null, p_reason: null,
     });
+    const coOffer = (await rpc("worker", "get_request_workflow", { p_request_id: full })).data.my_offer.offer_id;
+    await ok("worker", "mr_worker_respond", full, { p_offer_id: coOffer, p_action: "accept", p_counter_cents: null, p_reason: null });
     await ok("landlord", "mr_landlord_decide", full, { p_approval_id: await latestApproval(full), p_decision: "approve", p_note: null, p_target_cents: null });
     await completeAndClose(full);
     await clients.tenant.rpc("reopen_maintenance_request_not_fixed", { p_request_id: full, p_note: "Dripping" });
@@ -395,7 +397,8 @@ describe("[W2] leaks: tenants, workers and owners see only their slice", () => {
     expect(approvals.every((a) => a.landlord_id === world.landlord.id && a.status !== "not_requested")).toBe(true);
     const v = (await rpc("landlord", "get_request_workflow", { p_request_id: full })).data;
     expect(JSON.stringify(v)).not.toMatch(/worker_comp|markup|margin|profit|cost|\b23000\b|\b40000\b/);
-    expect(v.approved_price_cents).toBeGreaterThan(0);
+    expect(v.approved_price_cents).toBe(0);
+    expect((await rpc("landlord", "get_request_workflow", { p_request_id: reassigned })).data.approved_price_cents).toBeGreaterThan(0);
     expect((await rpc("landlord2", "list_my_pending_approvals")).data).toEqual([]);
   });
 
@@ -508,5 +511,62 @@ describe("[W2] the approval backstop holds on every path", () => {
     );
     expect(asWorkerDirect?.code).toBe("42501");
     expect(asWorkerDirect?.message ?? "").toMatch(/not offered to you/);
+  });
+
+  test("[W2] expired offers revoke worker preview access (request, photos, locations) and OfficeMessages linking", async () => {
+    const id = await newRequest("Expired offer RLS preview");
+    const photoPath = `${id}/tenant-exp-preview.png`;
+    await sql(
+      `insert into storage.objects (bucket_id, name) values ('maintenance-photos', $1) on conflict do nothing`,
+      [photoPath],
+    );
+    await sql(
+      `insert into public."MaintenanceRequestPhotos" (maintenance_request_id, storage_path, uploaded_by_user_id, uploaded_by_role)
+       values ($1, $2, $3, 'tenant')`,
+      [id, photoPath, world.users.tenant.id],
+    );
+
+    const o = await offer(id, world.staff.worker.id);
+    // Live unexpired offer: worker previews request, photos, location, and can link an office message.
+    expect(((await clients.worker.from("MaintenanceRequests").select("id").eq("id", id)).data ?? []).length).toBe(1);
+    expect(((await clients.worker.from("MaintenanceRequestPhotos").select("id").eq("maintenance_request_id", id)).data ?? []).length).toBe(1);
+    const liveLocs = (await rpc("worker", "list_available_job_locations")).data as Array<{ maintenance_request_id: number }>;
+    expect(liveLocs.some((l) => Number(l.maintenance_request_id) === id)).toBe(true);
+    const liveMsg = await clients.worker.from("OfficeMessages").insert({
+      thread_user_id: world.users.worker.id,
+      author_user_id: world.users.worker.id,
+      author_role: "maintenance",
+      body: "Question while offer is live",
+      maintenance_request_id: id,
+    });
+    expect(liveMsg.error).toBeNull();
+
+    // Once expires_at is in the past, preview and office-message linking are revoked immediately.
+    await sql(`update public."MaintenanceJobOffers" set expires_at = now() - interval '1 minute' where id = $1`, [o.offer_id]);
+    expect(((await clients.worker.from("MaintenanceRequests").select("id").eq("id", id)).data ?? []).length).toBe(0);
+    expect(((await clients.worker.from("MaintenanceRequestPhotos").select("id").eq("maintenance_request_id", id)).data ?? []).length).toBe(0);
+    const expiredLocs = (await rpc("worker", "list_available_job_locations")).data as Array<{ maintenance_request_id: number }>;
+    expect(expiredLocs.some((l) => Number(l.maintenance_request_id) === id)).toBe(false);
+    const expiredMsg = await clients.worker.from("OfficeMessages").insert({
+      thread_user_id: world.users.worker.id,
+      author_user_id: world.users.worker.id,
+      author_role: "maintenance",
+      body: "Should be blocked after expiry",
+      maintenance_request_id: id,
+    });
+    expect(expiredMsg.error).not.toBeNull();
+
+    // Declined offer also cannot link an office message.
+    const id2 = await newRequest("Declined offer OfficeMessages");
+    const o2 = await offer(id2, world.staff.worker.id);
+    await ok("worker", "mr_worker_respond", id2, { p_offer_id: o2.offer_id, p_action: "decline", p_counter_cents: null, p_reason: "Booked" });
+    const declinedMsg = await clients.worker.from("OfficeMessages").insert({
+      thread_user_id: world.users.worker.id,
+      author_user_id: world.users.worker.id,
+      author_role: "maintenance",
+      body: "Should be blocked after decline",
+      maintenance_request_id: id2,
+    });
+    expect(declinedMsg.error).not.toBeNull();
   });
 });

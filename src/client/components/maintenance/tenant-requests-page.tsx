@@ -220,16 +220,21 @@ export function TenantRequestsPage({
     [filtered, assigneeNameOf],
   );
 
-  // Maintenance workflow v2: stage + who-acts-next for open v2 requests. Flag off: no calls.
+  // Maintenance workflow v2: stage + who-acts-next for open and work_completed
+  // (confirm-the-fix) v2 requests. Flag off: no calls.
   const v2Flag = FEATURES.maintenanceV2;
   const workflows = useTenantWorkflows(orders, v2Flag);
   const progressItems = useMemo(
     () =>
       orders.flatMap((order) => {
         const view = workflows.get(order.id);
-        return view ? [{ order, view }] : [];
+        if (!view) return [];
+        if (tab === "completed") {
+          return order.status === "closed" ? [{ order, view }] : [];
+        }
+        return order.status !== "closed" || view.my_action === "confirm_fix" ? [{ order, view }] : [];
       }),
-    [orders, workflows],
+    [orders, workflows, tab],
   );
 
   const noUnit = home != null && home.unit_id == null;
@@ -314,7 +319,7 @@ export function TenantRequestsPage({
         <RequestSortMenu sort={sort} onSortChange={setSort} className="h-11 w-full md:h-8 md:w-auto" />
       </div>
 
-      {v2Flag && tab === "open" && !loading && !listError ? (
+      {v2Flag && !loading && !listError ? (
         <TenantRequestProgress items={progressItems} onOpen={openRequest} hrefFor={requestHref} />
       ) : null}
 

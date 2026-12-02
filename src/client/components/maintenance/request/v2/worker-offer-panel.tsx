@@ -195,10 +195,10 @@ function OfferCard({
     <PanelCard title="Job offer" chip={OFFER_CHIP[state]}>
       <OfferStateLine state={state} counterCents={counter} />
       <div className="flex flex-col gap-0.5">
-        <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">
+        <p className="lg-label text-muted-foreground">
           {state === "accepted" ? "You'll earn" : "You'd earn"}
         </p>
-        <p className="text-[22px] font-semibold leading-7 text-foreground" data-testid="worker-earn">
+        <p className="lg-stat text-foreground" data-testid="worker-earn">
           {money(offer.worker_amount_cents)}
         </p>
       </div>
@@ -304,7 +304,7 @@ function OfferEvents({ offer, now }: { offer: WorkflowMyOffer; now: Date }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
-      <h3 id={headingId} className="text-[13px] font-medium leading-[18px] text-muted-foreground">
+      <h3 id={headingId} className="lg-label text-muted-foreground">
         History
       </h3>
       <ol className="flex flex-col gap-1.5">
@@ -507,8 +507,8 @@ function JobCard({
     <PanelCard title="Your job" chip={chip}>
       {agreed != null ? (
         <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">You'll earn</p>
-          <p className="text-[22px] font-semibold leading-7 text-foreground" data-testid="worker-earn">
+          <p className="lg-label text-muted-foreground">You'll earn</p>
+          <p className="lg-stat text-foreground" data-testid="worker-earn">
             {money(agreed)}
           </p>
         </div>
@@ -621,7 +621,7 @@ function ChangeOrderList({ items }: { items: WorkflowMyChangeOrder[] }) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <Divider />
-      <h3 id={headingId} className="text-[13px] font-medium leading-[18px] text-muted-foreground">
+      <h3 id={headingId} className="lg-label text-muted-foreground">
         Change requests
       </h3>
       <ul className="flex flex-col gap-2">
@@ -712,7 +712,7 @@ function HoldDialogV2({
         <input
           id={dateId}
           type="date"
-          className="flex h-11 w-full rounded-sm bg-card px-3 text-[0.9375rem] text-foreground shadow-edge outline-none md:h-8"
+          className="flex h-11 w-full rounded-sm bg-card px-3 text-sm text-foreground shadow-edge outline-none md:h-8"
           value={followUp}
           onChange={(e) => setFollowUp(e.target.value)}
         />
@@ -910,7 +910,7 @@ function CompleteSheet({
             <textarea
               id={notesId}
               rows={3}
-              className="flex min-h-[5rem] w-full rounded-sm bg-card px-3 py-2 text-[0.9375rem] leading-relaxed text-foreground shadow-edge outline-none"
+              className="flex min-h-[5rem] w-full rounded-sm bg-card px-3 py-2 text-sm leading-relaxed text-foreground shadow-edge outline-none"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />

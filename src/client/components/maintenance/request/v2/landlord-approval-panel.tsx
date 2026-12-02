@@ -161,8 +161,8 @@ export function LandlordApprovalPanel({ requestId, view, onChanged, now: fixedNo
       ) : null}
 
       <div className="flex flex-col gap-0.5">
-        <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">Price</p>
-        <p className="text-[22px] font-semibold leading-7 text-foreground" data-testid="landlord-price">
+        <p className="lg-label text-muted-foreground">Price</p>
+        <p className="lg-stat text-foreground" data-testid="landlord-price">
           {money(approval.landlord_price_cents)}
         </p>
         {changed ? (

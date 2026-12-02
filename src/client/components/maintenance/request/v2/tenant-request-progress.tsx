@@ -16,12 +16,23 @@ import type { WorkOrder } from "@/types";
 
 export const MAX_TRACKED = 25;
 
-/** v2 tenant views by request id, for the open requests (FEATURES.maintenanceV2 only). */
-export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolean): ReadonlyMap<number, TenantWorkflowView> {
-  const ids = orders
-    .filter((o) => o.status !== "closed")
+/**
+ * Candidate ids to inspect for v2 workflow state: open requests plus completed
+ * (legacy `closed`) requests that have not yet been confirmed, capped at MAX_TRACKED.
+ */
+export function trackedOrderIds(orders: readonly WorkOrder[]): number[] {
+  return orders
+    .filter((o) => o.status !== "closed" || o.tenant_fix_response == null)
     .map((o) => o.id)
     .slice(0, MAX_TRACKED);
+}
+
+/**
+ * v2 tenant views by request id, for open requests and `work_completed`
+ * requests awaiting tenant confirmation (FEATURES.maintenanceV2 only).
+ */
+export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolean): ReadonlyMap<number, TenantWorkflowView> {
+  const ids = trackedOrderIds(orders);
   const key = ids.join(",");
   const [views, setViews] = useState<ReadonlyMap<number, TenantWorkflowView>>(new Map());
   useEffect(() => {
@@ -33,7 +44,13 @@ export function useTenantWorkflows(orders: readonly WorkOrder[], enabled: boolea
     void Promise.all(
       ids.map((id) =>
         workflowApi.getRequestWorkflow(id).then(
-          (view) => (isV2Workflow(view) && view.viewer_role === "tenant" ? ([id, view] as const) : null),
+          (view) =>
+            isV2Workflow(view) &&
+            view.viewer_role === "tenant" &&
+            view.work_stage !== "closed" &&
+            view.work_stage !== "cancelled"
+              ? ([id, view] as const)
+              : null,
           () => null,
         ),
       ),
@@ -77,7 +94,7 @@ export function TenantRequestProgress({
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-[15px] font-semibold leading-[22px] text-foreground">
+      <h2 id={headingId} className="lg-subsection text-foreground">
         What's happening
       </h2>
       <ul aria-label="What's happening" className="overflow-hidden rounded-md border border-border bg-card">
