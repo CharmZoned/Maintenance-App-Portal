@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isReportedByOther, tenantReporterLabel } from "./request-reporters";
+import { isLandlordFiledRequest, tenantReporterLabel } from "./request-reporters";
 
 describe("request-reporters", () => {
   it("keys landlord-filed detection off submitted_by_landlord_id, not tenant_id", () => {
-    expect(isReportedByOther({ submitted_by_landlord_id: 7 })).toBe(true);
-    expect(isReportedByOther({ submitted_by_landlord_id: null })).toBe(false);
-    expect(isReportedByOther({ submitted_by_landlord_id: undefined })).toBe(false);
+    expect(isLandlordFiledRequest({ submitted_by_landlord_id: 7 })).toBe(true);
+    expect(isLandlordFiledRequest({ submitted_by_landlord_id: null })).toBe(false);
+    expect(isLandlordFiledRequest({ submitted_by_landlord_id: undefined })).toBe(false);
   });
 
   it("formats tenant reporter labels for landlord-filed and tenant-filed requests", () => {

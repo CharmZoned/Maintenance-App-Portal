@@ -10,6 +10,7 @@ import {
   officeHrefForRequest,
   placeLabel,
   requestNumberLabel,
+  requestPermissions,
   workerHoldsJob,
   type RequestDetailViewProps,
 } from "@/components/maintenance/request-detail-page";
@@ -400,6 +401,67 @@ describe("request page: completion, offers and links", () => {
     const about = new URLSearchParams(href.split("?")[1]).get("about");
     expect(href.startsWith("/messages?office=me")).toBe(true);
     expect(about).toBe("Maple Court · Unit 1A · MR-001000 · Kitchen faucet leaking");
+  });
+
+  it("requestPermissions is the one source for what a viewer may do", () => {
+    const held = { assigned_staff_id: 4, submitted_by_landlord_id: null };
+    const landlordFiled = { assigned_staff_id: 4, submitted_by_landlord_id: 2 };
+
+    const tenantLandlord = requestPermissions("tenant", landlordFiled, null);
+    expect(tenantLandlord).toMatchObject({
+      canSend: false,
+      canAddPhotos: false,
+      canAnswerFix: false,
+      composer: false,
+      addPhotos: false,
+      internalNotes: false,
+      actionsPanel: false,
+    });
+
+    const tenantOwn = requestPermissions("tenant", held, null);
+    expect(tenantOwn).toMatchObject({
+      canSend: true,
+      canAddPhotos: true,
+      canAnswerFix: true,
+      composer: true,
+      addPhotos: true,
+      internalNotes: false,
+    });
+    expect(
+      requestPermissions("tenant", { assigned_staff_id: 4, submitted_by_landlord_id: undefined }, null).canAnswerFix,
+    ).toBe(true);
+
+    const outsiderPool = requestPermissions("maintenance", { assigned_staff_id: null, submitted_by_landlord_id: null }, 4);
+    const outsiderOther = requestPermissions("maintenance", { assigned_staff_id: 5, submitted_by_landlord_id: 2 }, 4);
+    for (const outsider of [outsiderPool, outsiderOther]) {
+      expect(outsider).toMatchObject({
+        canSend: false,
+        canAddPhotos: false,
+        canAnswerFix: false,
+        composer: false,
+        addPhotos: false,
+        internalNotes: false,
+        actionsPanel: true,
+        workerStatusActions: true,
+      });
+    }
+    expect(requestPermissions("maintenance", held, 4)).toMatchObject({
+      canSend: true,
+      canAddPhotos: true,
+      canAnswerFix: false,
+      internalNotes: true,
+    });
+
+    expect(requestPermissions("admin", landlordFiled, null)).toMatchObject({
+      canSend: true,
+      canAddPhotos: true,
+      canAnswerFix: false,
+      composer: true,
+      addPhotos: true,
+      internalNotes: true,
+      actionsPanel: true,
+      changeStatus: true,
+    });
   });
 
   it("a worker holds a job only when it is assigned to them", () => {

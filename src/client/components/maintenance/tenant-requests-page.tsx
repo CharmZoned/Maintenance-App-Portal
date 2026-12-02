@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/page-shell";
 import { EmptyState, ErrorRetry } from "@/components/patterns";
 import {
-  isReportedByOther,
+  isLandlordFiledRequest,
   tenantReporterLabel,
   useRequestReporterNames,
 } from "@/lib/request-reporters";
@@ -42,7 +42,7 @@ const SORT_KEY = "maintenance-list-sort:tenant";
 function tenantContext(o: WorkOrder, reporterName?: string | null): string {
   const raw = o.request_number?.trim();
   const number = raw ? (raw.startsWith("#") ? raw : `#${raw}`) : null;
-  const reportedBy = isReportedByOther(o)
+  const reportedBy = isLandlordFiledRequest(o)
     ? `Reported by ${tenantReporterLabel(o, reporterName)}`
     : null;
   return [number, o.category || null, reportedBy].filter(Boolean).join(" · ") || "—";
