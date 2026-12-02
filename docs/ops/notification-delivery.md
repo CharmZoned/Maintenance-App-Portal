@@ -71,7 +71,7 @@ The dispatcher calls these service-role-only RPCs. Until they exist, the worker 
 | `notification_retry_delivery(...)` | Release lease, set `next_attempt_at`, store sanitized error |
 | `notification_recover_expired_leases()` | Return expired leases to pending |
 | `notification_revoke_push_subscription(p_subscription_id, p_reason)` | 404/410 endpoint retirement |
-| `notification_record_provider_event(...)` | Idempotent Resend webhook |
+| `notification_record_provider_event(p_provider, p_provider_id, p_event_id, p_type, p_payload)` | Idempotent Resend webhook. `p_event_id` is the Svix `svix-id`. Missing RPC must surface to the worker so it can return **503** (not 2xx) and let Resend retry. |
 | `notification_get_delivery_controls()` | **Shipped here** |
 | `notification_record_dispatch_run(...)` | **Shipped here** |
 

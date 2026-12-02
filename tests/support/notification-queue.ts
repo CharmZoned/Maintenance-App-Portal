@@ -1,3 +1,4 @@
+import { parseRecheck } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
 import type {
   ClaimedDelivery,
   DeliveryControls,
@@ -28,6 +29,8 @@ export class FakeNotificationQueue implements QueueClient {
     pushAllowlistUserIds: [],
   };
   rechecks = new Map<string, RecheckResult>();
+  rawRechecks = new Map<string, unknown>();
+  loadControlsError: Error | null = null;
   now = Date.now();
 
   keyOf(item: Pick<ClaimedDelivery, "eventId" | "recipientUserId" | "channel" | "targetId">): string {
@@ -83,6 +86,9 @@ export class FakeNotificationQueue implements QueueClient {
   }
 
   async recheck(item: ClaimedDelivery): Promise<RecheckResult> {
+    if (this.rawRechecks.has(item.deliveryId)) {
+      return parseRecheck(this.rawRechecks.get(item.deliveryId));
+    }
     return (
       this.rechecks.get(item.deliveryId) ?? {
         authorized: true,
@@ -126,6 +132,7 @@ export class FakeNotificationQueue implements QueueClient {
   }
 
   async loadControls(): Promise<DeliveryControls> {
+    if (this.loadControlsError) throw this.loadControlsError;
     return { ...this.controls, emailAllowlist: [...this.controls.emailAllowlist], pushAllowlistUserIds: [...this.controls.pushAllowlistUserIds] };
   }
 

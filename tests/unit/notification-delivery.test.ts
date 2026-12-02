@@ -4,7 +4,10 @@ import { envOf, gateLiveMode, mergeControls, parseChannelMode } from "../../supa
 import { isAllowedPushEndpoint } from "../../supabase/functions/_shared/notifications/endpoints.ts";
 import { processDispatch } from "../../supabase/functions/_shared/notifications/processor.ts";
 import { classifyHttpStatus, idempotencyWindowExpired, nextBackoffMs } from "../../supabase/functions/_shared/notifications/retry.ts";
+import { parseClaimedRow, parseRecheck } from "../../supabase/functions/_shared/notifications/supabase-queue.ts";
 import { eventCopy, isMessageEvent, renderEmail, renderPushPayload } from "../../supabase/functions/_shared/notifications/templates.ts";
+import { resendEmailTransport, sanitizeResendTag } from "../../supabase/functions/_shared/notifications/transports.ts";
+import { providerWebhookStoreResponse } from "../../supabase/functions/_shared/notifications/webhook.ts";
 import type { Clock, ProcessorConfig, TransportResult } from "../../supabase/functions/_shared/notifications/types.ts";
 import { delivery, FakeNotificationQueue } from "../support/notification-queue.ts";
 
@@ -308,6 +311,180 @@ describe("[C] notification processing, retries, and dedupe", () => {
     expect([...queue.rows.values()][0]?.outcome).toBe("permanent_failed");
     expect(classifyHttpStatus(410, "push")).toEqual({ outcome: "permanent_failed", revokeSubscription: true });
   });
+
+  it("does not send email using a claimed snapshot address when recheck omits recipientEmail", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(
+      delivery({
+        deliveryId: "d1",
+        eventId: "e1",
+        channel: "email",
+        recipientUserId: "u1",
+        recipientEmail: "stale@example.test",
+        eventType: "work.completed",
+        destinationPath: "/maintenance/3",
+      }),
+      {
+        recheck: {
+          authorized: true,
+          preferenceEnabled: true,
+          accountApproved: true,
+          conversationRead: false,
+          recipientEmail: null,
+          subscription: null,
+          suppressionReason: null,
+        },
+      },
+    );
+    const sent: string[] = [];
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: {
+        async send(message) {
+          sent.push(message.to);
+          return liveOk();
+        },
+      },
+    });
+    expect(sent).toEqual([]);
+    expect(summary.permanentFailed).toBe(1);
+    expect([...queue.rows.values()][0]?.lastError).toBe("missing_recipient_email");
+  });
+
+  it("does not send push using a claimed snapshot subscription when recheck omits it", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(
+      delivery({
+        deliveryId: "d1",
+        eventId: "e1",
+        channel: "push",
+        recipientUserId: "u1",
+        targetId: "phone",
+        eventType: "work.completed",
+        destinationPath: "/maintenance/3",
+        subscription: {
+          subscriptionId: "phone",
+          endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+          p256dh: "p",
+          auth: "a",
+          vapidKeyVersion: "1",
+          revoked: false,
+        },
+      }),
+      {
+        recheck: {
+          authorized: true,
+          preferenceEnabled: true,
+          accountApproved: true,
+          conversationRead: false,
+          recipientEmail: null,
+          subscription: null,
+          suppressionReason: null,
+        },
+      },
+    );
+    let sent = false;
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ pushMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: false, pushLive: true, emailAllowlist: [], pushAllowlistUserIds: [] },
+      push: {
+        async send() {
+          sent = true;
+          return liveOk();
+        },
+      },
+    });
+    expect(sent).toBe(false);
+    expect(summary.permanentFailed).toBe(1);
+    expect([...queue.rows.values()][0]?.lastError).toBe("subscription_missing");
+  });
+
+  it("retries instead of sending when recheck omits required booleans", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({
+      deliveryId: "d1",
+      eventId: "e1",
+      channel: "email",
+      recipientUserId: "u1",
+      eventType: "work.completed",
+      destinationPath: "/maintenance/3",
+    }));
+    queue.rawRechecks.set("d1", { recipient_email: "user@example.test" });
+    const sent: string[] = [];
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: {
+        async send(message) {
+          sent.push(message.to);
+          return liveOk();
+        },
+      },
+    });
+    expect(sent).toEqual([]);
+    expect(summary.retryable).toBe(1);
+    expect([...queue.rows.values()][0]?.status).toBe("pending");
+    expect([...queue.rows.values()][0]?.lastError).toMatch(/invalid_authorized/);
+  });
+
+  it("does not claim rows when delivery controls cannot be loaded", async () => {
+    const queue = new FakeNotificationQueue();
+    queue.loadControlsError = new Error("controls down");
+    queue.enqueue(delivery({ deliveryId: "d1", eventId: "e1", channel: "email", recipientUserId: "u1" }));
+    const summary = await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: clock(),
+      email: { async send() { throw new Error("should not send"); } },
+    });
+    expect(summary.queueUnavailable).toBe(true);
+    expect(summary.claimed).toBe(0);
+    expect([...queue.rows.values()][0]?.status).toBe("pending");
+    expect(queue.runs).toHaveLength(1);
+  });
+
+  it("sanitizes Resend tags and posts only [A-Za-z0-9_-] values", async () => {
+    expect(sanitizeResendTag("request.created")).toBe("request_created");
+    expect(sanitizeResendTag("d.1")).toBe("d_1");
+    expect(sanitizeResendTag("!!!")).toBe("___");
+    expect(sanitizeResendTag("")).toBe("unknown");
+    const bodies: Array<{ tags: Array<{ name: string; value: string }> }> = [];
+    const transport = resendEmailTransport({
+      apiKey: "re_test",
+      from: "noreply@example.test",
+      fetchImpl: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as { tags: Array<{ name: string; value: string }> });
+        return new Response(JSON.stringify({ id: "re_1" }), { status: 200 });
+      },
+    });
+    const queue = new FakeNotificationQueue();
+    queue.enqueue(delivery({
+      deliveryId: "deliv.1",
+      eventId: "e1",
+      channel: "email",
+      recipientUserId: "u1",
+      eventType: "request.created",
+      destinationPath: "/maintenance/3",
+    }));
+    await processDispatch({
+      queue,
+      config: cfg({ emailMode: "live" }),
+      clock: clock(),
+      controls: { emailLive: true, pushLive: false, emailAllowlist: [], pushAllowlistUserIds: [] },
+      email: transport,
+    });
+    expect(bodies[0]?.tags).toEqual([
+      { name: "event", value: "request_created" },
+      { name: "delivery", value: "deliv_1" },
+    ]);
+  });
 });
 
 describe("[C] templates, endpoints, and worker auth", () => {
@@ -375,6 +552,48 @@ describe("[C] templates, endpoints, and worker auth", () => {
       signatureHeader: `v1,${signature}`,
       nowMs: Date.parse("2026-12-02T13:00:00Z"),
     })).toBe(false);
+  });
+});
+
+describe("[C] fail-closed RPC payloads and webhook recorder", () => {
+  it("rejects a recheck that is not exactly one object with required booleans", () => {
+    expect(() => parseRecheck(undefined)).toThrow(/invalid_recheck_payload/);
+    expect(() => parseRecheck([])).toThrow(/invalid_recheck_payload/);
+    expect(() => parseRecheck([{}, {}])).toThrow(/invalid_recheck_payload/);
+    expect(() => parseRecheck({ authorized: true, preference_enabled: true, account_approved: true })).toThrow(
+      /invalid_conversation_read/,
+    );
+    expect(() => parseRecheck({ channel: "sms" })).toThrow(/invalid_/);
+    expect(
+      parseRecheck({
+        authorized: true,
+        preference_enabled: true,
+        account_approved: true,
+        conversation_read: false,
+        recipient_email: "user@example.test",
+      }),
+    ).toMatchObject({ authorized: true, recipientEmail: "user@example.test" });
+  });
+
+  it("rejects claimed rows whose channel is not email or push", () => {
+    expect(() => parseClaimedRow({
+      delivery_id: "d1",
+      event_id: "e1",
+      event_type: "request.created",
+      channel: "sms",
+      recipient_user_id: "u1",
+      idempotency_key: "k1",
+    })).toThrow(/invalid_claim_channel/);
+  });
+
+  it("returns 503 when the provider-event recorder RPC is missing", () => {
+    expect(providerWebhookStoreResponse(null)).toEqual({ status: 200, body: { ok: true } });
+    expect(
+      providerWebhookStoreResponse({
+        message: "Could not find the function public.notification_record_provider_event in the schema cache",
+      }),
+    ).toEqual({ status: 503, body: { error: "recorder_unavailable" } });
+    expect(providerWebhookStoreResponse({ message: "duplicate key" }).status).toBe(500);
   });
 });
 

@@ -1,7 +1,7 @@
 import { emailIsAllowlisted, mergeControls, userIsAllowlisted } from "./config.ts";
 import { idempotencyWindowExpired, nextAttemptAt, sanitizeError, shouldDeadLetter } from "./retry.ts";
 import { isMessageEvent, pushTtlSeconds, pushUrgency, renderEmail, renderPushPayload } from "./templates.ts";
-import { captureEmailTransport, capturePushTransport, emptyResult, livePushTransport, resendEmailTransport } from "./transports.ts";
+import { captureEmailTransport, capturePushTransport, emptyResult, livePushTransport, resendEmailTransport, sanitizeResendTag } from "./transports.ts";
 import type {
   ChannelMode,
   ClaimedDelivery,
@@ -57,6 +57,8 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     controls = deps.controls ?? (await deps.queue.loadControls());
   } catch (err) {
     summary.error = sanitizeError(err instanceof Error ? err.message : String(err));
+    summary.queueUnavailable = true;
+    return finish(summary, clock, started, deps);
   }
   const gated = mergeControls(deps.config, controls);
   const emailTransport = deps.email ?? buildEmailTransport(deps.config, gated.emailMode);
@@ -89,6 +91,15 @@ export async function processDispatch(deps: ProcessorDeps): Promise<DispatchSumm
     }
   }
 
+  return finish(summary, clock, started, deps);
+}
+
+async function finish(
+  summary: DispatchSummary,
+  clock: Clock,
+  started: number,
+  deps: ProcessorDeps,
+): Promise<DispatchSummary> {
   const finished = clock.now();
   summary.finishedAt = new Date(finished).toISOString();
   summary.elapsedMs = Math.max(0, finished - started);
@@ -152,11 +163,11 @@ async function processOne(
   }
 
   const result = item.channel === "email"
-    ? await sendEmail(item, ctx)
+    ? await sendEmail(item, recheck, ctx)
     : await sendPush(item, recheck, ctx);
 
-  if (result.revokeSubscription && item.subscription) {
-    await ctx.queue.revokeSubscription(item.subscription.subscriptionId, result.error ?? "gone");
+  if (result.revokeSubscription && recheck.subscription) {
+    await ctx.queue.revokeSubscription(recheck.subscription.subscriptionId, result.error ?? "gone");
   }
 
   if (result.outcome === "accepted") {
@@ -198,9 +209,10 @@ function suppressionReason(item: ClaimedDelivery, recheck: RecheckResult): strin
 
 async function sendEmail(
   item: ClaimedDelivery,
+  recheck: RecheckResult,
   ctx: { config: ProcessorConfig; email: EmailTransport; emailMode: ChannelMode; emailAllowlist: string[] },
 ) {
-  const to = item.recipientEmail;
+  const to = recheck.recipientEmail;
   if (!to) return emptyResult("missing_recipient_email");
   const rendered = renderEmail(item, ctx.config.portalOrigin);
   const live = ctx.emailMode === "live" || (ctx.emailMode === "allowlist" && emailIsAllowlisted(to, ctx.emailAllowlist));
@@ -209,7 +221,7 @@ async function sendEmail(
     to,
     ...rendered,
     idempotencyKey: item.idempotencyKey,
-    tags: { event: item.eventType, delivery: item.deliveryId },
+    tags: { event: sanitizeResendTag(item.eventType), delivery: sanitizeResendTag(item.deliveryId) },
   });
 }
 
@@ -218,7 +230,7 @@ async function sendPush(
   recheck: RecheckResult,
   ctx: { config: ProcessorConfig; push: PushTransport; pushMode: ChannelMode; pushAllowlistUserIds: string[] },
 ) {
-  const sub = recheck.subscription ?? item.subscription;
+  const sub = recheck.subscription;
   if (!sub || sub.revoked) return emptyResult("subscription_missing", "permanent_failed");
   const payload = renderPushPayload(item);
   const body = new TextEncoder().encode(JSON.stringify(payload));

@@ -56,7 +56,10 @@ export function resendEmailTransport(opts: {
           subject: message.subject,
           text: message.text,
           html: message.html,
-          tags: Object.entries(message.tags).map(([name, value]) => ({ name, value })),
+          tags: Object.entries(message.tags).map(([name, value]) => ({
+            name: sanitizeResendTag(name),
+            value: sanitizeResendTag(value),
+          })),
         }),
       });
       const retryAfter = parseRetryAfter(response.headers.get("retry-after"));
@@ -112,6 +115,11 @@ export function livePushTransport(opts: {
       return result;
     },
   };
+}
+
+export function sanitizeResendTag(value: string): string {
+  const cleaned = value.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 256);
+  return cleaned.length > 0 ? cleaned : "unknown";
 }
 
 export function emptyResult(error: string, outcome: TransportResult["outcome"] = "permanent_failed"): TransportResult {
