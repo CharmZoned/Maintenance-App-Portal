@@ -14,6 +14,8 @@
  *   D5  20261201120400_w0_landlord_owns_property_level
  *   D6  20261201120500_w0_internal_comment_audience_staff
  *   D9  20261201120600_w0_payments_idempotency
+ *   #128 20261201235950_w0_photo_delete_closed_freeze; photo-row DELETE, can_select_maintenance_request
+ *       and the request select policy after staging #127: 20261202120100_w0_reconcile_staging_127
  *
  * The last describe checks that PR #111 (landlord report-an-issue, LP-B1,
  * 20261130140000) still works on top of the W0 policies.
@@ -1167,5 +1169,69 @@ describe("[W0] landlord report-an-issue (#111, LP-B1) survives the W0 policies",
     // And Lena cannot add photos on Oscar's property-level request.
     const theirs = await propertyRequest("Birch House porch", world.otherProperty.id);
     await expect(data.uploadMaintenancePhoto(theirs, pngFile())).rejects.toThrow();
+  });
+});
+
+// ── Reconcile with staging #127 (20261202120100_w0_reconcile_staging_127) ──
+describe("[W0] staging #127 (landlord follow-ups) and W0 hold together", () => {
+  const fileAsLena = async (title: string, unitId: number | null): Promise<number> => {
+    await signInApp("landlord");
+    const wo = await data.submitLandlordMaintenanceRequest({
+      title,
+      description: "Reported by the owner.",
+      category: "General repair",
+      property_id: world.property.id,
+      unit_id: unitId,
+      permission_to_enter: true,
+    });
+    return wo.id;
+  };
+
+  test("[W0] #127 photo-row delete keeps the Closed freeze: the landlord removes their row while Open, nobody but admin once Closed", async () => {
+    // #127: the reporting landlord deletes their own photo row on their Open, unassigned request.
+    const open = await fileAsLena("Owner: loose step", null);
+    const first = await data.uploadMaintenancePhoto(open, pngFile("step.png"));
+    expectOk(await landlord.from("MaintenanceRequestPhotos").delete().eq("id", first.id).select("id"));
+
+    // W0 #128: once Closed, the landlord (and the tenant, tested above) cannot remove it; admin can.
+    const kept = await data.uploadMaintenancePhoto(open, pngFile("step-2.png"));
+    await sql(
+      `update public."MaintenanceRequests" set status = 'Closed', closed_at = now(), resolution_notes = 'Done.' where id = $1`,
+      [open],
+    );
+    expectDenied(await landlord.from("MaintenanceRequestPhotos").delete().eq("id", kept.id).select("id"));
+    expect((await landlord.storage.from(BUCKET).remove([kept.storage_path])).data ?? []).toEqual([]);
+    expect(await objectExists(kept.storage_path)).toBe(true);
+    expectOk(await admin.from("MaintenanceRequestPhotos").delete().eq("id", kept.id).select("id"));
+  });
+
+  test("[W0] D5 + #127 read rule: unit tenant sees landlord-filed unit requests, never internal notes; owners keep property-level requests", async () => {
+    const tom = await clientFor("tenant2");
+    const onUnit = await fileAsLena("Owner: 1A smoke alarm", world.units.a.id);
+    const commonArea = await fileAsLena("Owner: Maple Court gate", null);
+    const birch = await propertyRequest("Birch House gutter", world.otherProperty.id);
+    await sql(
+      `insert into public."MaintenanceRequestComments" (maintenance_request_id, body, visibility, author_role)
+       values ($1, 'Office only: owner pays', 'internal', 'admin'), ($1, 'We will come Tuesday', 'tenant_visible', 'admin')`,
+      [onUnit],
+    );
+
+    const idsOf = async (client: SupabaseClient) =>
+      ((await client.from("MaintenanceRequests").select("id")).data ?? []).map((x) => Number(x.id));
+    // #127: Tina (unit 1A) reads Lena's 1A request, not the common-area one; Tom (2B) reads neither.
+    const tina = await idsOf(tenant);
+    expect(tina).toContain(onUnit);
+    expect(tina).not.toContain(commonArea);
+    expect(await idsOf(tom)).not.toContain(onUnit);
+    // W0 D6: the unit tenant sees the tenant-visible reply only.
+    const bodies = ((await tenant.from("MaintenanceRequestComments").select("body").eq("maintenance_request_id", onUnit)).data ?? []).map(
+      (c) => c.body,
+    );
+    expect(bodies).toEqual(["We will come Tuesday"]);
+    // W0 D5: property-level requests stay with their owner, through the policy and can_select_maintenance_request.
+    expect(await idsOf(landlord)).toEqual(expect.arrayContaining([onUnit, commonArea]));
+    expect(await idsOf(landlord)).not.toContain(birch);
+    expect(await idsOf(landlord2)).toContain(birch);
+    expect((await landlord2.rpc("list_request_reporter_names", { p_request_ids: [onUnit] })).data).toEqual([]);
   });
 });

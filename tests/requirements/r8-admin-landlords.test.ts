@@ -13,6 +13,10 @@ let world: World;
 
 beforeAll(async () => {
   world = await resetWorld();
+  // The shared seed gives the other landlord (Oscar) the `landlord2` login, which
+  // the W0+ security tests sign in as. This screen's "no portal login yet" case
+  // needs a landlord without one, so drop that login for this file only.
+  await sql(`delete from auth.users where id = $1`, [world.users.landlord2.id]);
   await sql(
     `insert into public."MaintenanceRequests"
        (title, description, category, status, unit_id, property_id, submitted_by_tenant_id,
