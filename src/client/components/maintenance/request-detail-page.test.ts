@@ -363,6 +363,34 @@ describe("one request page for every role", () => {
     expect(html).not.toContain('aria-label="Message"');
   });
 
+  it("in progress, no staff id: Mark completed and Put on hold are disabled everywhere", () => {
+    for (const viewerStaffId of [null, undefined]) {
+      const html = render({ role: "maintenance", order: order({ status: "in_progress", assigned_staff_id: 4 }), viewerStaffId });
+      const complete = buttonsLabeled(html, "Mark completed");
+      const hold = buttonsLabeled(html, "Put on hold");
+      // Actions panel and the phone bar both render Mark completed.
+      expect(complete.length).toBeGreaterThan(1);
+      expect(hold.length).toBeGreaterThan(0);
+      expect(enabledButtons(html, "Mark completed")).toEqual([]);
+      expect(enabledButtons(html, "Put on hold")).toEqual([]);
+    }
+  });
+
+  it("in progress, matching staff id: Mark completed and Put on hold are enabled", () => {
+    const html = render({ role: "maintenance", order: order({ status: "in_progress", assigned_staff_id: 4 }), viewerStaffId: 4 });
+    const complete = buttonsLabeled(html, "Mark completed");
+    expect(complete.length).toBeGreaterThan(1);
+    expect(enabledButtons(html, "Mark completed")).toEqual(complete);
+    expect(enabledButtons(html, "Put on hold").length).toBeGreaterThan(0);
+  });
+
+  it("scheduled, matching staff id: every Start work button is enabled", () => {
+    const html = render({ role: "maintenance", order: order({ status: "scheduled", assigned_staff_id: 4 }), viewerStaffId: 4 });
+    const start = buttonsLabeled(html, "Start work");
+    expect(start.length).toBeGreaterThan(1);
+    expect(enabledButtons(html, "Start work")).toEqual(start);
+  });
+
   it("completed: shows what fixed it and closes messages", () => {
     const html = render({
       order: order({ status: "closed", resolution_notes: "Replaced the faucet cartridge.", completed_at: "2026-11-24T10:00:00.000Z" }),
@@ -480,12 +508,15 @@ describe("request page: completion, offers and links", () => {
     it("worker who does not hold the job: outsider, no messages or photos", () => {
       const p = requestPermissions("maintenance", { assigned_staff_id: 5, submitted_by_landlord_id: null }, 4);
       expect(p).toMatchObject({ outsider: true, canSend: false, canAddPhotos: false, canAnswerFix: false });
-      expect(p.visibility).toMatchObject({
-        composer: false,
-        addPhotos: false,
-        actionsPanel: true,
-        workerStatusActions: true,
-      });
+      // Pool Accept lives in the worker status block, so it stays on.
+      expect(p.visibility).toMatchObject({ composer: false, addPhotos: false, actionsPanel: true, workerStatusActions: true });
+      const holder = requestPermissions("maintenance", { assigned_staff_id: 4, submitted_by_landlord_id: 2 }, 4);
+      expect(holder).toMatchObject({ outsider: false, canSend: true, canAddPhotos: true });
+    });
+
+    it("worker on a pool job (unassigned): outsider", () => {
+      const p = requestPermissions("maintenance", { assigned_staff_id: null, submitted_by_landlord_id: null }, 4);
+      expect(p).toMatchObject({ outsider: true, canSend: false, canAddPhotos: false });
     });
 
     it("worker whose staff id is not known yet: no messages or photos", () => {
@@ -493,9 +524,20 @@ describe("request page: completion, offers and links", () => {
       expect(p).toMatchObject({ outsider: true, canSend: false, canAddPhotos: false });
     });
 
+    it("landlord on a request they filed: keeps the message box, no photos or fix answers", () => {
+      const p = requestPermissions("landlord", { assigned_staff_id: 4, submitted_by_landlord_id: 2 }, null);
+      expect(p).toMatchObject({ outsider: false, canSend: true, canAddPhotos: false, canAnswerFix: false });
+      expect(p.visibility).toEqual(sectionsForRole("landlord"));
+    });
+
     it("returns a copy, never the shared role table", () => {
       const p = requestPermissions("admin", { assigned_staff_id: null, submitted_by_landlord_id: null }, 1);
       expect(p.visibility).not.toBe(sectionsForRole("admin"));
+    });
+
+    it("admin: full rights on any request, never the tenant fix answers", () => {
+      const p = requestPermissions("admin", { assigned_staff_id: null, submitted_by_landlord_id: 2 }, 1);
+      expect(p).toMatchObject({ outsider: false, canSend: true, canAddPhotos: true, canAnswerFix: false });
       expect(p.visibility).toEqual(sectionsForRole("admin"));
     });
   });
