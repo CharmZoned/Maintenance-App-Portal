@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 /**
  * Phone navigation for the tenant, landlord and technician portals: a menu
  * button in the page header that drops down a menu sized to the role's pages
- * (3–5 items), not a full-height panel. Escape and tapping outside close it,
+ * rather than a full-height panel. Escape and tapping outside close it,
  * and focus goes back to the button (Radix dropdown menu).
  *
  * The menu is portaled and modal, so hiding the button at `md` is not enough:

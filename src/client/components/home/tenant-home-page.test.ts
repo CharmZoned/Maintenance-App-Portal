@@ -33,11 +33,16 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.clearAllMocks(); });
 
 describe("tenant mobile home data and disclosure", () => {
-  it("shows real rent and live unread count, keeps short task cards open and property details closed", async () => {
+  it("shows real rent and live unread count, keeps home details first and open, and separates messages from documents", async () => {
     const navigate = await render();
     expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("$700");
-    expect(host.querySelector("#tenant-updates")?.textContent).toContain("7 unread conversations");
-    expect(host.querySelector("#tenant-home [hidden]")).not.toBeNull();
+    expect(host.querySelector("#tenant-messages")?.textContent).toContain("7 unread conversations");
+    const home = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("Property manager"))!;
+    expect(home.closest("[hidden]")).toBeNull();
+    expect(home.querySelector("button[aria-expanded]")).toBeNull();
+    expect(home.compareDocumentPosition(host.querySelector("[data-compact-kpis]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelector("#tenant-documents")?.textContent).not.toContain("Messages");
+    expect(host.querySelector("#tenant-documents")?.textContent).toContain("2 shared documents");
     expect(host.querySelector("#tenant-maintenance-heading")?.closest("[hidden]")).toBeNull();
     const requestLink = host.querySelector('a[href="/maintenance/1?from=%2Fhome"]');
     expect(requestLink?.textContent).toContain("Not assigned yet");
@@ -68,7 +73,7 @@ describe("tenant mobile home data and disclosure", () => {
       createElement(TenantHomePage, { navigate: vi.fn() }))));
     expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("Unavailable");
     expect(host.querySelector("[data-compact-kpis]")?.textContent).not.toContain("$0");
-    expect(host.querySelector("#tenant-updates")?.textContent).toContain("Message count unavailable");
+    expect(host.querySelector("#tenant-messages")?.textContent).toContain("Message count unavailable");
     expect(host.textContent).toContain("no live payments");
   });
 

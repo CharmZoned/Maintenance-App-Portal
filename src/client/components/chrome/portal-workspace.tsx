@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import type { PortalNavItem } from "@/lib/portal-nav";
+import { landlordMobileActiveItem, navItemsForAudience, type PortalNavItem } from "@/lib/portal-nav";
 import { PortalNav } from "./portal-nav";
 import { ShellChromeProvider, useShellChrome, type ShellChromeValue } from "./shell-chrome-context";
 
@@ -11,6 +11,8 @@ import { ShellChromeProvider, useShellChrome, type ShellChromeValue } from "./sh
 export function PortalWorkspace({
   items,
   active,
+  path = "",
+  search = "",
   homeHref,
   onNavigate,
   menuCount,
@@ -18,6 +20,8 @@ export function PortalWorkspace({
 }: {
   items: PortalNavItem[];
   active: string;
+  path?: string;
+  search?: string;
   homeHref: string;
   onNavigate: (href: string) => void;
   /** Unread conversations, for the dot on the menu button. */
@@ -26,8 +30,16 @@ export function PortalWorkspace({
 }) {
   const chrome = useShellChrome();
   const pageChrome = useMemo<ShellChromeValue | null>(
-    () => (chrome ? { ...chrome, portalMenu: { items, active, onNavigate, count: menuCount } } : null),
-    [chrome, items, active, onNavigate, menuCount],
+    () => {
+      if (!chrome) return null;
+      const isLandlord = chrome.role === "landlord";
+      // Preserve live counts, and keep the desktop rail's items unchanged.
+      const menuItems = isLandlord ? navItemsForAudience("landlord", { mobile: true })
+        .map(item => items.find(existing => existing.id === item.id) ?? item) : items;
+      const menuActive = isLandlord ? landlordMobileActiveItem(active, path, search) : active;
+      return { ...chrome, portalMenu: { items: menuItems, active: menuActive, onNavigate, count: menuCount } };
+    },
+    [chrome, items, active, path, search, onNavigate, menuCount],
   );
 
   return (

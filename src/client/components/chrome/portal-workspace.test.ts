@@ -32,17 +32,19 @@ let host: HTMLDivElement;
 let root: Root;
 const chrome = { email: "tenant@example.com", role: "tenant", onSignOut: () => {} };
 
-async function render(onNavigate = vi.fn(), menuCount?: number) {
+async function render(onNavigate = vi.fn(), menuCount?: number, location: { role: "tenant" | "landlord"; path: string; search: string } = { role: "tenant", path: "/home", search: "" }) {
   const page = createElement(PageShell, { title: "Home", children: createElement("p", null, "Body") });
   const workspace = createElement(PortalWorkspace, {
-    items: navItemsForAudience("tenant"),
+    items: navItemsForAudience(location.role),
+    path: location.path,
+    search: location.search,
     active: "home",
     homeHref: "/home",
     onNavigate,
     menuCount,
     children: page,
   });
-  await act(async () => root.render(createElement(ShellChromeProvider, { value: chrome, children: workspace })));
+  await act(async () => root.render(createElement(ShellChromeProvider, { value: { ...chrome, role: location.role }, children: workspace })));
   return onNavigate;
 }
 const menuButton = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Open navigation menu"]');
@@ -66,6 +68,17 @@ afterEach(() => {
 });
 
 describe("portal phone navigation", () => {
+  it("highlights landlord destinations from router props without changing window.location", async () => {
+    const originalLocation = window.location.href;
+    await render(vi.fn(), undefined, { role: "landlord", path: "/home", search: "?section=activity" });
+    await openMenu();
+    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Recent activity");
+    await render(vi.fn(), undefined, { role: "landlord", path: "/rent", search: "" });
+    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Rent");
+    expect(window.location.href).toBe(originalLocation);
+    expect(host.querySelector('nav a[href="/rent"]')).toBeNull();
+  });
+
   it("puts a menu button in the page header instead of a bottom bar", async () => {
     await render();
     const button = menuButton();
