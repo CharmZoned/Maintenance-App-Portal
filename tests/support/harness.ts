@@ -12,11 +12,22 @@ import { expect } from "vitest";
 import { supabase as appClient } from "@/lib/supabase";
 import { ANON_KEY, SERVICE_ROLE_KEY } from "../emulator/jwt";
 import type { Mail } from "../emulator/auth";
-import { PASSWORD, PERSONAS, type PersonaKey, type World } from "../emulator/seed";
+import { PASSWORD, PERSONAS, WORKER_TRADES, type PersonaKey, type World } from "../emulator/seed";
 import { EMULATOR_URL } from "./ports";
 
-export { PASSWORD, PERSONAS };
+export { PASSWORD, PERSONAS, WORKER_TRADES };
 export type { PersonaKey, World };
+
+/** A refusal from the emulator's control plane; `code` is the Postgres SQLSTATE when the database refused. */
+export class EmulatorError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | null,
+  ) {
+    super(message);
+    this.name = "EmulatorError";
+  }
+}
 
 async function control<T>(route: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch(`${EMULATOR_URL}/__emulator${route}`, {
@@ -24,21 +35,69 @@ async function control<T>(route: string, init?: { method?: string; body?: unknow
     headers: { "content-type": "application/json" },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
-  const json = (await res.json()) as T & { message?: string };
-  if (!res.ok) throw new Error(`emulator ${route}: ${json.message ?? res.status}`);
+  const json = (await res.json()) as T & { message?: string; code?: string | null };
+  if (!res.ok) throw new EmulatorError(`emulator ${route}: ${json.message ?? res.status}`, json.code ?? null);
   return json;
 }
 
+export interface ResetWorldOptions {
+  /** Approve the `admin2` login as a second admin (it is seeded suspended otherwise). */
+  secondAdmin?: boolean;
+  /** Give worker / worker2 / worker3 their trades (WORKER_TRADES); otherwise every Staff.services is empty. */
+  trades?: boolean;
+}
+
 /** Wipe the database and load the standard test world (see tests/emulator/seed.ts). */
-export async function resetWorld(): Promise<World> {
+export async function resetWorld(opts: ResetWorldOptions = {}): Promise<World> {
   await appClient.auth.signOut({ scope: "local" });
-  const { world } = await control<{ world: World }>("/reset", { method: "POST", body: { seed: true } });
+  const { world } = await control<{ world: World }>("/reset", {
+    method: "POST",
+    body: { seed: true, secondAdmin: opts.secondAdmin === true, trades: opts.trades === true },
+  });
   return world;
+}
+
+/**
+ * Turn the seeded `admin2` login into a second approved admin, in the current
+ * world. (The standard world keeps exactly one approved admin.)
+ */
+export async function approveSecondAdmin(): Promise<void> {
+  await sql(
+    `update public.user_roles set account_status = 'approved'
+      where user_id = (select id from auth.users where email = $1) and role = 'admin'`,
+    [PERSONAS.admin2.email],
+  );
 }
 
 /** Superuser SQL — the equivalent of the Supabase SQL editor. For fixtures and assertions only. */
 export async function sql<T = Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T[]> {
   const { rows } = await control<{ rows: T[] }>("/sql", { method: "POST", body: { query, params } });
+  return rows;
+}
+
+/**
+ * Raw SQL as a signed-in persona (or `"anon"`): one statement, in a transaction
+ * with `role = authenticated` (or `anon`) and the persona's JWT claims, exactly
+ * as PostgREST runs a request, so RLS, column grants and security_invoker views
+ * apply. Use it to probe joins and views the REST emulator cannot express
+ * (EMU001). Throws `EmulatorError` (with the SQLSTATE in `code`) when refused.
+ *
+ * `rollback: true` undoes any write after reading the result.
+ */
+export async function sqlAs<T = Record<string, unknown>>(
+  persona: PersonaKey | "anon" | { email: string },
+  query: string,
+  params: unknown[] = [],
+  opts: { rollback?: boolean } = {},
+): Promise<T[]> {
+  const who =
+    persona === "anon"
+      ? { anon: true }
+      : { email: typeof persona === "string" ? PERSONAS[persona].email : persona.email };
+  const { rows } = await control<{ rows: T[] }>("/sql-as", {
+    method: "POST",
+    body: { ...who, query, params, rollback: opts.rollback === true },
+  });
   return rows;
 }
 

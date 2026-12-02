@@ -14,6 +14,9 @@ and triggers in an in-process Postgres — no Docker, no accounts, no network.
 | `pnpm test:ui` | Open the dashboard at http://localhost:4600 — run suites with a button, watch the log, browse results |
 | `pnpm test` | Unit + requirement + workflow tests (vitest, ~25s) |
 | `pnpm test:browser` | Browser tests: the real UI in Chromium (Playwright, ~2 min) |
+| `pnpm test:browser:phone` | The same browser tests at 390×844 with touch (Playwright project `phone`); not part of `test:browser` yet |
+| `pnpm test:catalogue` / `test:migrations` | Just the `[CAT]` catalogue guards / the `[MIG]` migration-on-existing-data suite (both also run in `pnpm test`) |
+| `pnpm test:concurrency` | `[CON]` races on a real Postgres: needs `DATABASE_URL` (skipped otherwise; CI job `concurrency (postgres 17)`) |
 | `pnpm test:smoke` | Quick sign-in landing + read-only screen smoke for every role (`tests/smoke/`, ~1 min). `SMOKE_BASE_URL=<site>` points it at a deployed staging site instead of the emulator |
 | `pnpm test:all` | Everything, then writes `tests/.results/report.html` (a single file you can share) |
 | `pnpm dev:local` | Run the portal at http://localhost:5198 against the emulator with demo data and one login per role |
@@ -42,6 +45,10 @@ tests/
   workflows/            multi-person workflows, step by step, data layer
   e2e/                  the same workflows and key screens in a real browser
   unit/                 pure functions (mappers, helpers)
+  harness/              [HAR] checks on the harness itself (personas, sqlAs)
+  catalogue/            [CAT] catalog-driven guards + reviewed allow-lists (money-tables.json, …)
+  migrations/           [MIG] createUpTo + a pre-migration world + the rest of the migrations
+  concurrency/          [CON] parallel transactions on a real Postgres (DATABASE_URL)
   support/              helpers: sign in as a persona, reset data, ports
   emulator/             local Supabase: REST, Auth, Storage over in-process Postgres
     baseline/           emulator-only platform shim (pre-portal SQL is in supabase/migrations/)
@@ -88,8 +95,16 @@ const worker = await clientFor("worker");  // a separate client, to ask the data
 expectDenied(await worker.from("MaintenanceRequests").select().eq("id", wo.id));
 ```
 
-Logins (password `Password123!`): `admin@`, `worker@`, `worker2@`, `tenant@`,
-`tenant2@`, `landlord@`, `pending@` — all `@test.local`. See `emulator/seed.ts`.
+Logins (password `Password123!`): `admin@`, `admin2@`, `worker@`, `worker2@`, `worker3@`,
+`tenant@`, `tenant2@`, `landlord@`, `landlord2@`, `pending@` — all `@test.local`. See
+`emulator/seed.ts`. `admin2` is seeded suspended (one approved admin by default):
+`resetWorld({ secondAdmin: true })` or `approveSecondAdmin()` turns it on. Every
+`Staff.services` is empty unless `resetWorld({ trades: true })` (then worker, worker2
+and worker3 get disjoint `WORKER_TRADES`).
+
+To ask the database something REST cannot express (joins, views; the emulator answers
+`EMU001`), run raw SQL as a persona under RLS: `await sqlAs("tenant", "select … join …", [params])`
+(or `sqlAs("anon", …)`; `{ rollback: true }` undoes writes).
 
 ## AuthZ / ledger regression coverage (WS-J)
 
