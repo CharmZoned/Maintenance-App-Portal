@@ -70,7 +70,7 @@ export function TenantFixCheck({
       >
         <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold leading-[22px]">You confirmed it’s fixed</p>
+          <p className="lg-subsection">You confirmed it’s fixed</p>
           <p className="text-sm leading-5">
             {respondedWhen ? `Thanks for letting us know ${respondedWhen}.` : "Thanks for letting us know."} If it
             happens again, report a new request.
@@ -87,7 +87,7 @@ export function TenantFixCheck({
       >
         <CircleX className="mt-0.5 size-5 shrink-0" aria-hidden />
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold leading-[22px]">You said it’s still a problem</p>
+          <p className="lg-subsection">You said it’s still a problem</p>
           <p className="text-sm leading-5">The office will follow up with you.</p>
         </div>
       </section>
@@ -103,7 +103,7 @@ export function TenantFixCheck({
     >
       <CircleHelp className="hidden size-5 shrink-0 text-muted-foreground md:block" aria-hidden />
       <div className="min-w-0 flex-1">
-        <h2 id="tenant-fix-heading" className="text-[17px] font-semibold leading-[22px] text-foreground">
+        <h2 id="tenant-fix-heading" className="lg-section text-foreground">
           Is it fixed?
         </h2>
         <p className="text-sm leading-5 text-muted-foreground">{lead}. Let us know if the problem is gone.</p>

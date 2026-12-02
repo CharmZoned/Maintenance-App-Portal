@@ -132,7 +132,7 @@ export function LoginPage({
       <AuthShell>
         <AuthCard wide>
           <AuthNotice tone="muted">
-            <h1 className="text-[15px] font-semibold text-foreground">Check your email</h1>
+            <h1 className="lg-title text-foreground">Check your email</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               We sent a link to{" "}
               <span className="font-medium text-foreground">{confirmSentTo}</span> to verify your
@@ -267,7 +267,7 @@ export function LoginPage({
           {mode === "login" && (
             <button
               type="button"
-              className="text-left text-[13px] font-medium text-brand-text hover:underline"
+              className="text-sm text-left font-medium text-brand-text hover:underline"
               onClick={() => {
                 rememberResetEmail(email);
                 onForgot();
@@ -280,7 +280,7 @@ export function LoginPage({
           <Button
             type="submit"
             variant="brand"
-            className="h-12 w-full rounded-md text-[15px]"
+            className="text-sm h-12 w-full rounded-md"
             disabled={busy || !configured}
           >
             {busy
@@ -309,7 +309,7 @@ export function LoginPage({
 
           <button
             type="button"
-            className="text-left text-[13px] text-muted-foreground hover:text-foreground hover:underline"
+            className="text-xs text-left text-muted-foreground hover:text-foreground hover:underline"
             onClick={() => switchMode(mode === "login" ? "signup" : "login")}
           >
             {mode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}

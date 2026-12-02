@@ -52,7 +52,7 @@ export function PaymentLedgerView({
       <section className="rounded-lg border border-border bg-card p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h2 className="text-lg font-semibold leading-7 text-foreground">All transactions</h2>
+            <h2 className="lg-section text-foreground">All transactions</h2>
             <p className="mt-1 text-sm text-muted-foreground">Newest first · {rangeLabel}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -270,7 +270,7 @@ function LedgerMobileCard({
         </Button>
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
-        <p className="text-lg font-semibold tabular-nums text-foreground">{amountLabel(entry)}</p>
+        <p className="lg-section tabular-nums text-foreground">{amountLabel(entry)}</p>
         <p className="text-sm text-muted-foreground">Balance {formatUsd(entry.balanceAfter)}</p>
       </div>
       {expanded ? (

@@ -77,7 +77,7 @@ export function DashboardEmpty({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <section aria-labelledby="dashboard-empty-title" className={STATE_CARD}>
-        <h2 id="dashboard-empty-title" className="lg-heading break-words text-foreground">
+        <h2 id="dashboard-empty-title" className="lg-section break-words text-foreground">
           Your command center starts here
         </h2>
         <p className="lg-body break-words text-foreground">
@@ -136,7 +136,7 @@ export function DashboardError({
   const sentence = /^error\b/i.test(message) ? message : `Error · ${message}`;
   return (
     <section role="alert" aria-labelledby="dashboard-error-title" className={STATE_CARD}>
-      <h2 id="dashboard-error-title" className="lg-heading break-words text-destructive">
+      <h2 id="dashboard-error-title" className="lg-section break-words text-destructive">
         Dashboard unavailable
       </h2>
       <p className="lg-body break-words text-foreground">{sentence}</p>

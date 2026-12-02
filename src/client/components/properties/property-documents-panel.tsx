@@ -105,7 +105,7 @@ export function PropertyDocumentsPanel({
   return (
     <section>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-[1.0625rem] font-semibold leading-tight">Documents</h2>
+        <h2 className="lg-section">Documents</h2>
         {canManageDocuments && (
           <Button size="sm" onClick={() => setUploadOpen(true)}>
             <Plus className="mr-1 h-4 w-4" /> Upload

@@ -34,7 +34,7 @@ export function AuthCard({
       )}
     >
       <div className="flex flex-col items-center">
-        <p className="text-2xl font-semibold tracking-tight text-foreground">{PORTAL_BRAND}</p>
+        <p className="lg-title text-foreground">{PORTAL_BRAND}</p>
       </div>
       {title ? (
         <h1 className="text-sm font-normal text-muted-foreground">{title}</h1>

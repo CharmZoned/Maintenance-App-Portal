@@ -81,7 +81,7 @@ export function ChoiceGroup<T extends string>({
                 {checked ? <span className="size-1.5 rounded-full bg-brand" /> : null}
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span id={`${optionId}-label`} className="text-[13px] font-medium leading-tight">
+                <span id={`${optionId}-label`} className="text-sm font-medium leading-tight">
                   {option.label}
                 </span>
                 {option.description ? (

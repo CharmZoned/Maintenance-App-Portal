@@ -130,7 +130,7 @@ export function StagingRibbon({ viewingRole = null, onSwitchRole }: StagingRibbo
       role="status"
       className="fixed inset-x-0 top-0 z-[200] border-b border-pink-400 bg-pink-400 text-pink-950 shadow-sm"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[12px] font-medium leading-tight sm:px-4">
+      <div className="text-xs mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 font-medium leading-tight sm:px-4">
         <p className="min-w-0 truncate font-semibold tracking-wide">{buildLabel()}</p>
 
         {onSwitchRole && password ? (
@@ -143,7 +143,7 @@ export function StagingRibbon({ viewingRole = null, onSwitchRole }: StagingRibbo
               disabled={switching}
               onClick={() => setOpen((v) => !v)}
               className={cn(
-                "rounded border border-pink-700/30 bg-pink-300/80 px-2 py-0.5 text-[12px] font-semibold",
+                "text-xs rounded border border-pink-700/30 bg-pink-300/80 px-2 py-0.5 font-semibold",
                 "hover:bg-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-700/40",
                 "disabled:opacity-60",
               )}
@@ -167,7 +167,7 @@ export function StagingRibbon({ viewingRole = null, onSwitchRole }: StagingRibbo
                       role="menuitem"
                       disabled={key === currentKey}
                       className={cn(
-                        "block w-full px-3 py-1.5 text-left text-[12px] hover:bg-pink-50",
+                        "text-xs block w-full px-3 py-1.5 text-left hover:bg-pink-50",
                         key === currentKey && "bg-pink-100 font-semibold",
                       )}
                       onClick={() => void switchTo(key)}
@@ -183,7 +183,7 @@ export function StagingRibbon({ viewingRole = null, onSwitchRole }: StagingRibbo
         ) : null}
       </div>
       {switchError ? (
-        <p className="border-t border-pink-500/40 bg-pink-500 px-3 py-1 text-[11px] text-white sm:px-4">
+        <p className="lg-micro border-t border-pink-500/40 bg-pink-500 px-3 py-1 text-white sm:px-4">
           {switchError}
         </p>
       ) : null}

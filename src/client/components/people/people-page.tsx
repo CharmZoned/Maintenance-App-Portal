@@ -217,7 +217,7 @@ export function PeoplePage({
         <PeopleTabBar active={tab} approvalsCount={pending.length} />
 
         <TabsContent value="approvals" className="mt-4 space-y-3 focus-visible:ring-offset-0">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             New sign-ups wait here. Approve… lets you pick their role and link or create their record in one step.
           </p>
           {!isAdmin ? (
@@ -247,7 +247,7 @@ export function PeoplePage({
         </TabsContent>
 
         <TabsContent value="tenants" className="mt-4 space-y-3 focus-visible:ring-offset-0">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Name, unit, phone, and portal status. Open a row for full tenant detail.
           </p>
           <ResourceGate resource={tenants} what="tenants">
@@ -281,7 +281,7 @@ export function PeoplePage({
         </TabsContent>
 
         <TabsContent value="landlords" className="mt-4 space-y-3 focus-visible:ring-offset-0">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Name, contact, and portal status for each landlord.
           </p>
           <ResourceGate resource={landlordList} what="landlords">
@@ -326,7 +326,7 @@ export function PeoplePage({
         </TabsContent>
 
         <TabsContent value="team" className="mt-4 space-y-3 focus-visible:ring-offset-0">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Name, trades, contact, open jobs and portal status. Open a row to edit.
           </p>
           {!isAdmin ? (
@@ -365,7 +365,7 @@ export function PeoplePage({
                 </div>
               )}
               {openJobs.state === "error" ? (
-                <p className="text-[13px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Open job counts didn’t load.{" "}
                   <button
                     type="button"
@@ -381,7 +381,7 @@ export function PeoplePage({
         </TabsContent>
 
         <TabsContent value="vendors" className="mt-4 space-y-3 focus-visible:ring-offset-0">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Vendors directory with category and contact details.
           </p>
           <ResourceGate resource={vendorList} what="vendors">

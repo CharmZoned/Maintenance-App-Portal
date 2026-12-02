@@ -174,7 +174,7 @@ Owner decisions 2026-11-18/19. **Not applied to live yet.** Ships through a PR i
 
 ### Workers are outside contractors (`20261119090000_worker_contractor_access.sql`)
 
-**Not applied to live yet.** Before this file an approved `maintenance` login was treated as in-house staff. Now admin-only (landlord/tenant access unchanged):
+**Not applied to live yet.** Before this file an approved `maintenance` login was treated as in-house staff. Now admin-only (landlord/tenant access was left unchanged in this migration; tenant access to `Landlords` was later removed in `20261201230500` below):
 
 | Area | Before | After |
 |---|---|---|
@@ -185,6 +185,12 @@ Owner decisions 2026-11-18/19. **Not applied to live yet.** Ships through a PR i
 | `Tenants` view: `email`, `mobile_phone`, `emergency_contact` | Worker kept reading them forever after any job in the unit | Shown only while the worker is assigned a job in that tenant's unit that is not `Closed` (`private.worker_has_open_job_for_tenant`); NULL once it is completed, released or reassigned. The tenant's name stays visible on jobs the worker holds or held |
 
 `private.is_staff_or_admin()` and `private.staff_can_see_landlord()` still exist but no access rule depends on them. A worker keeps what a job needs: the request, photos, address, tenant name, job chat, and the tenant's contact details until the job is completed. Still open (not changed here): an assigned worker reads the whole `Units` / `Properties` rows for jobs they hold, and a tenant can read the phone and company of the worker on their job.
+
+### Common-area request access & landlord contact privacy (`20261201230500_rls_common_area_and_landlord_privacy.sql`)
+
+- **`MaintenanceRequests.property_id` lock:** `private.protect_maintenance_request()` (based on `20261124120000_request_completion_fixes.sql`) blocks non-admin updates to `property_id` in both the field lock and the four RPC flows (`accept`, `release`, `tenant_fix`, `tenant_reopen`) so an assigned worker cannot re-point a common-area job (`unit_id IS NULL`) onto another landlord's property.
+- **Common-area visibility helpers:** `private.landlord_can_see_staff()` and `private.staff_assigned_to_property()` (based on `20261114233000_visibility_helpers_require_approved.sql`) split into unit-scoped and common-area (`unit_id IS NULL`) branches, backed by `maintenance_requests_common_area_staff_idx` on `(assigned_staff_id, property_id) WHERE unit_id IS NULL`.
+- **`Landlords` closed to tenants:** `landlords_select` is narrowed to admin or own landlord row (`private.current_landlord_id()`). `private.tenant_can_see_landlord(bigint)` is no longer called and its `EXECUTE` privilege is revoked from `authenticated`.
 
 ### `MaintenanceRequestStaffNotes`
 
@@ -222,11 +228,11 @@ Website contact form (`uuid` id). RLS on, **no policies** — intentional so onl
 | `current_landlord_id()` / `current_tenant_id()` / `current_staff_id()` | Link ids from `user_roles` |
 | `current_tenant_unit_id()` / `current_tenant_property_id()` | Tenant scope |
 | `landlord_owns_unit(unit)` | Landlord ownership via `current_landlord_id()` (WS-E) |
-| `landlord_can_see_tenant` / `landlord_can_see_staff` | Cross visibility via `current_landlord_id()` (WS-E) |
+| `landlord_can_see_tenant` / `landlord_can_see_staff` | Cross visibility via `current_landlord_id()` (WS-E; `landlord_can_see_staff` includes common-area requests since `20261201230500`) |
 | `is_staff_or_admin()` | Approved **admin**, or approved **maintenance** with non-null `staff_id` (Phase 2 AuthZ harden) |
-| `staff_assigned_to_unit` / `staff_assigned_to_property` | Via open maintenance assignment |
-| `staff_can_see_tenant` / `staff_can_see_landlord` | |
-| `tenant_can_see_landlord` / `tenant_can_see_staff` | |
+| `staff_assigned_to_unit` / `staff_assigned_to_property` | Via maintenance assignment (`staff_assigned_to_property` includes common-area requests since `20261201230500`) |
+| `staff_can_see_tenant` / `staff_can_see_landlord` | `staff_can_see_landlord` unused since `20261119090000` |
+| `tenant_can_see_landlord` / `tenant_can_see_staff` | `tenant_can_see_landlord` unused since `20261201230500` (removed from `landlords_select`; `EXECUTE` revoked from `authenticated`) |
 | `can_select_maintenance_request` / `can_update_maintenance_request` / `can_upload_maintenance_photo` | Maintenance ACL |
 | `can_select_property_document` / `can_manage_property_documents` | Phase 5 document visibility + staff/admin manage |
 | `protect_property_document_visibility` / `enforce_property_document_unit` | Phase 5 triggers |

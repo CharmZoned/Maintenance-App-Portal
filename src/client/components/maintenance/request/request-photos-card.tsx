@@ -133,7 +133,7 @@ export function RequestPhotosCard({
       aria-busy={loading || uploading || undefined}
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="request-photos-heading" className="text-[17px] leading-[22px] font-semibold text-foreground">
+        <h2 id="request-photos-heading" className="lg-section text-foreground">
           Photos
         </h2>
         {!loading && !loadError ? (

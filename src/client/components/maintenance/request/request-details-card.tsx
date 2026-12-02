@@ -6,8 +6,8 @@ import type { WorkOrder } from "@/types";
 function ReadOnlyField({ label, value, className }: { label: string; value: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">{label}</p>
-      <div className="text-[15px] leading-[22px] text-foreground">{value}</div>
+      <p className="text-xs font-medium leading-[18px] text-muted-foreground">{label}</p>
+      <div className="text-sm leading-[22px] text-foreground">{value}</div>
     </div>
   );
 }
@@ -36,7 +36,7 @@ export function RequestDetailsCard({
       aria-labelledby="request-details-heading"
       className="flex flex-col gap-4 rounded-md border border-border bg-card p-4 md:p-5"
     >
-      <h2 id="request-details-heading" className="text-[17px] font-semibold leading-[22px] text-foreground">
+      <h2 id="request-details-heading" className="lg-section text-foreground">
         Details
       </h2>
       <ReadOnlyField label="Category" value={order.category || "Not set"} />

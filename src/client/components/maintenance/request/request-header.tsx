@@ -127,13 +127,13 @@ export function RequestHeader({
       </div>
       {titleIsPageHeading ? (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.01em] text-foreground">{title}</h1>
+          <h1 className="lg-title text-foreground">{title}</h1>
           <span className="text-sm leading-5 text-muted-foreground">{number}</span>
         </div>
       ) : hidePhoneTitle ? null : (
         // Phone: the header bar holds the back button (with the chrome), so the title and number live here.
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 md:hidden">
-          <h2 className="text-[22px] font-semibold leading-7 tracking-[-0.01em] text-foreground">{title}</h2>
+          <h2 className="lg-title text-foreground">{title}</h2>
           <span className="text-sm leading-5 text-muted-foreground">{number}</span>
         </div>
       )}
