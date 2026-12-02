@@ -55,7 +55,7 @@ async function ok(p: Persona, fn: string, requestId: number, args: Record<string
 }
 
 /** A finance call that takes only an idempotency key (no row_version). */
-async function fin(p: Persona, fn: string, args: Record<string, unknown>, key = randomUUID()): Promise<RpcResult> {
+async function fin(p: Persona, fn: string, args: Record<string, unknown>, key: string = randomUUID()): Promise<RpcResult> {
   return rpc(p, fn, { ...args, p_idempotency_key: key });
 }
 

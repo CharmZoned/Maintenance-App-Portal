@@ -154,3 +154,14 @@ describe("billedSpend with v2 invoices (decision #24: billed = invoiced)", () =>
     expect(invoicedCentsByRequest(null).size).toBe(0);
   });
 });
+
+describe("admin dashboard requestCost (decision #24)", () => {
+  it("uses the invoice total for an invoiced v2 request, the legacy price otherwise", async () => {
+    const { requestCost } = await import("./admin-dashboard");
+    const invoiced = new Map([[10, 24050]]);
+    expect(requestCost({ id: 10, landlord_price: null }, invoiced)).toBe(240.5);
+    expect(requestCost({ id: 11, landlord_price: 99 }, invoiced)).toBe(99);
+    expect(requestCost({ landlord_price: 12 })).toBe(12);
+    expect(requestCost({ id: 12, landlord_price: null }, invoiced)).toBeNull();
+  });
+});
