@@ -70,7 +70,7 @@ describe("buildNotifications — the bell, from real events", () => {
     expect(items.map((i) => i.sentence)).toEqual([
       "Your request “Kitchen tap” was completed",
       "Work started on your request “Kitchen tap”",
-      "Your request “Kitchen tap” is booked",
+      "Your request “Kitchen tap” is scheduled",
     ]);
     expect(items.every((i) => i.unread && i.href === "/maintenance/5")).toBe(true);
   });
@@ -190,7 +190,7 @@ describe("buildNotifications — the bell, from real events", () => {
       statusEvents: [event(1, 8, "Scheduled", 2), event(2, 9, "Scheduled", 1)],
     });
     expect(items).toHaveLength(1);
-    expect(items[0]!.sentence).toMatch(/^You’re booked for “Radiator” on /);
+    expect(items[0]!.sentence).toMatch(/^You’re scheduled for “Radiator” on /);
   });
 
   it("gives owners completions and High or Emergency requests on their properties", () => {
@@ -311,7 +311,7 @@ describe("buildNotifications — PR #136 classification", () => {
     expect(items).toHaveLength(1);
     expect(items[0]!.id).toBe("status:10");
     expect(items[0]!.sentence).toMatch(/reopened/i);
-    expect(items[0]!.sentence).not.toMatch(/is booked/);
+    expect(items[0]!.sentence).not.toMatch(/is scheduled/);
   });
 
   it("drops Open→Open offer/withdraw history rows from the status feed", () => {
@@ -337,7 +337,7 @@ describe("buildNotifications — PR #136 classification", () => {
     expect(items.every((i) => !i.id.startsWith("event:"))).toBe(true);
   });
 
-  it("does not duplicate a booked visit when activity also records visit.scheduled", () => {
+  it("does not duplicate a scheduled visit when activity also records visit.scheduled", () => {
     const items = build(tina, {
       statusEvents: [event(1, 5, "Scheduled", 2)],
       activity: [
