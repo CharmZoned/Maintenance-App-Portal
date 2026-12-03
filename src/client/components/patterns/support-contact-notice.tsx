@@ -10,8 +10,8 @@ type Audience = "tenant" | "owner";
 
 function urgentSentence(audience: Audience): string {
   return audience === "owner"
-    ? "for an urgent issue at one of your properties, contact the office:"
-    : "for an urgent repair, don't wait for a portal reply. Contact the office:";
+    ? "for an urgent issue at one of your properties, contact the Landlord Gopher Team:"
+    : "for an urgent repair, don't wait for a portal reply. Contact the Landlord Gopher Team:";
 }
 
 function capitalize(text: string): string {
@@ -62,7 +62,7 @@ export function SupportContactNotice({
     return (
       <aside
         role="note"
-        aria-label="Urgent help"
+        aria-label="Urgent Maintenance Help"
         className={cn(
           "rounded-sm border border-border bg-warning-tint px-3 py-2 text-xs leading-[1.125rem] text-warning",
           className,
@@ -70,7 +70,7 @@ export function SupportContactNotice({
       >
         <p className="font-medium">{EMERGENCY_LINE}</p>
         <p className="mt-0.5 text-foreground">
-          Urgent repair? Call the office: <ContactValue line={contact.officePhone} /> · After hours:{" "}
+          Urgent Maintenance Help: call the Landlord Gopher Team at <ContactValue line={contact.officePhone} /> · After hours:{" "}
           <ContactValue line={contact.afterHoursPhone} />
         </p>
       </aside>
@@ -81,7 +81,7 @@ export function SupportContactNotice({
   return (
     <aside
       role="note"
-      aria-label="Urgent help"
+      aria-label="Urgent Maintenance Help"
       className={cn(
         "rounded-sm border border-border bg-warning-tint px-4 py-3 text-sm leading-[1.375rem] text-warning",
         className,

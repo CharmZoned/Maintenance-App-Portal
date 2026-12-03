@@ -85,7 +85,7 @@ export function TenantPage({ id, navigate }: { id: number; navigate: (to: string
 
         {activeLease && (
           <Card className="p-5">
-            <div className="lg-section">Active lease</div>
+            <div className="lg-section">Active Lease</div>
             <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-4">
               <Field label="Property">{activeLease.property_name ?? "—"}</Field>
               <Field label="Unit">{activeLease.unit_name ?? "—"}</Field>

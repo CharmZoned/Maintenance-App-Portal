@@ -36,8 +36,8 @@ export function LandlordTableHeader() {
       <span>Name</span>
       <span>Properties</span>
       <span>Units</span>
-      <span>Open requests</span>
-      <span>Portal status</span>
+      <span>Open Requests</span>
+      <span>Portal Status</span>
       <span className="sr-only">Actions</span>
     </div>
   );

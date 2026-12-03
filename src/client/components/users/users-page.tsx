@@ -35,7 +35,7 @@ import type { AccountStatus, AppRole } from "@/types.supabase";
 type StatusFilter = AccountStatus | "all";
 
 const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: "pending", label: "Pending" },
+  { id: "pending", label: "Pending Approval" },
   { id: "approved", label: "Approved" },
   { id: "rejected", label: "Rejected" },
   { id: "suspended", label: "Suspended" },
@@ -47,6 +47,14 @@ const ROLES: AppRole[] = ["tenant", "landlord", "maintenance", "admin"];
 const EMPTY_ACCOUNTS: UserAccountRow[] = [];
 const EMPTY_STAFF: StaffMember[] = [];
 const EMPTY_LANDLORDS: Landlord[] = [];
+
+/** D05 display labels for stored account_status tokens (tokens unchanged). */
+const STATUS_LABEL: Record<AccountStatus, string> = {
+  pending: "Pending Approval",
+  approved: "Approved",
+  rejected: "Rejected",
+  suspended: "Suspended",
+};
 
 function statusVariant(status: AccountStatus): "default" | "secondary" | "destructive" | "outline" {
   if (status === "approved") return "default";
@@ -66,8 +74,8 @@ function parseSearch(search: string) {
 }
 
 /**
- * Users — every portal login, its role, linked record and approval status.
- * Role changes and approvals go through the same dialog as People → Approvals,
+ * Portal Accounts — every portal account, its role, linked record and approval status.
+ * Role changes and approvals go through the same dialog as People → Account Approvals,
  * so a role that needs a Tenant / Landlord / Team member record asks for it in
  * the same step. `?user=<id>` opens on that account (scrolled to, highlighted,
  * focused); `&from=approvals` adds a way back.
@@ -139,7 +147,7 @@ export function UsersPage({
       return l ? l.company_name?.trim() || `${l.first_name} ${l.last_name}` : `Landlord #${id}`;
     }
     const s = staff.data.find((x) => x.id === id);
-    return s ? `${s.first_name} ${s.last_name}` : `Team member #${id}`;
+    return s ? `${s.first_name} ${s.last_name}` : `Team Member #${id}`;
   }
 
   async function applyStatus(user: UserAccountRow, status: "rejected" | "suspended") {
@@ -160,7 +168,7 @@ export function UsersPage({
     setBusyId(user.user_id);
     try {
       await data.assignAccountRole(user.user_id, "admin", { approve: false });
-      setNotice(`${displayName(user)} is now an admin.`);
+      setNotice(`${displayName(user)} is now an administrator.`);
       await accounts.reload({ quiet: true });
     } catch (err) {
       setError((err as Error).message);
@@ -183,15 +191,15 @@ export function UsersPage({
   const backToApprovals =
     from === "approvals" && navigate ? (
       <Button variant="ghost" size="sm" onClick={() => navigate("/people?tab=approvals")} className="-ml-2 w-fit">
-        <ArrowLeft aria-hidden /> Back to Approvals
+        <ArrowLeft aria-hidden /> Back to Account Approvals
       </Button>
     ) : null;
 
   return (
     <PageShell
-      title="Users"
-      section="People / Users"
-      meta="Portal logins — not rental applications"
+      title="Portal Accounts"
+      section="People / Portal Accounts"
+      meta="Portal accounts — not rental applications"
       actions={
         <Button
           variant="outline"
@@ -205,8 +213,8 @@ export function UsersPage({
     >
       {backToApprovals}
       <p className="text-sm text-muted-foreground">
-        Approve, change roles and suspend portal logins here. Rental applicants live under{" "}
-        <span className="font-medium text-foreground">Applications</span>.
+        Approve, change portal roles and suspend portal accounts here. Rental applicants live under{" "}
+        <span className="font-medium text-foreground">Rental Applications</span>.
       </p>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
@@ -229,7 +237,7 @@ export function UsersPage({
       </div>
 
       {accounts.state === "loading" || accounts.state === "idle" ? (
-        <div className="overflow-hidden rounded-md border border-border" aria-busy="true" aria-label="Loading users">
+        <div className="overflow-hidden rounded-md border border-border" aria-busy="true" aria-label="Loading portal accounts">
           <SkeletonRow />
           <SkeletonRow />
           <SkeletonRow />
@@ -237,14 +245,14 @@ export function UsersPage({
       ) : accounts.state === "error" ? (
         <div className="rounded-md border border-border bg-card">
           <ErrorRetry
-            message="We couldn't load portal users. Check your connection and try again."
+            message="We couldn't load portal accounts. Check your connection and try again."
             onRetry={() => void accounts.reload()}
           />
         </div>
       ) : visible.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 px-6 py-20 text-center">
           <UserCog className="size-8 text-faint" aria-hidden />
-          <p className="font-medium">No users in this filter</p>
+          <p className="font-medium">No portal accounts in this filter</p>
           <p className="max-w-sm text-sm text-muted-foreground">
             New sign-ups appear as pending; email must be confirmed before Approve.
           </p>
@@ -270,7 +278,7 @@ export function UsersPage({
                   else cardRefs.current.delete(user.user_id);
                 }}
                 tabIndex={highlighted ? -1 : undefined}
-                aria-label={highlighted ? `${displayName(user)} (opened from Approvals)` : undefined}
+                aria-label={highlighted ? `${displayName(user)} (opened from Account Approvals)` : undefined}
                 className={cn(
                   "space-y-3 p-4 outline-none",
                   highlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background",
@@ -283,7 +291,7 @@ export function UsersPage({
                       <p className="text-xs truncate text-muted-foreground">{user.email}</p>
                     ) : null}
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <Badge variant={statusVariant(user.account_status)}>{user.account_status}</Badge>
+                      <Badge variant={statusVariant(user.account_status)}>{STATUS_LABEL[user.account_status] ?? user.account_status}</Badge>
                       {isEmailUnconfirmed(user) && <Badge variant="outline">unconfirmed email</Badge>}
                       <span>{signupClaim(user)}</span>
                     </div>
@@ -328,7 +336,7 @@ export function UsersPage({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label className="text-xs" htmlFor={`role-${user.user_id}`}>
-                      Role
+                      Portal Role
                     </Label>
                     <Select
                       value={role ?? "unassigned"}
@@ -357,7 +365,7 @@ export function UsersPage({
                   </div>
                   {role && roleNeedsRecord(role) ? (
                     <div className="space-y-1.5">
-                      <p className="text-xs font-medium">{RECORD_LABEL[role]} record</p>
+                      <p className="text-xs font-medium">{RECORD_LABEL[role]} Record</p>
                       <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm">
                         {linkedName ? (
                           <span className="text-foreground">{linkedName}</span>
@@ -372,7 +380,7 @@ export function UsersPage({
                             setAssign({ user, mode: "role", role })
                           }
                         >
-                          {linkedName ? "Change…" : "Link…"}
+                          {linkedName ? "Change…" : "Link Profile"}
                         </Button>
                       </div>
                       {tenantMissingUnit ? (
@@ -383,7 +391,7 @@ export function UsersPage({
                     </div>
                   ) : !role ? (
                     <p className="text-xs self-end pb-1.5 text-muted-foreground">
-                      Pick a role to link their record, or use Approve… to do both and approve.
+                      Pick a portal role to link their profile, or use Approve… to do both and approve.
                     </p>
                   ) : null}
                 </div>
@@ -440,9 +448,9 @@ export function UsersPage({
         onOpenChange={(open) => {
           if (!open) setConfirmAdmin(null);
         }}
-        title={confirmAdmin ? `Make ${displayName(confirmAdmin)} an admin?` : ""}
-        description="Admins can see and change every record, including tenant screening data and other accounts."
-        confirmLabel="Make admin"
+        title={confirmAdmin ? `Make ${displayName(confirmAdmin)} an administrator?` : ""}
+        description="Administrators can see and change every record, including tenant screening data and other accounts."
+        confirmLabel="Make Administrator"
         onConfirm={() => {
           if (confirmAdmin) void makeAdmin(confirmAdmin);
         }}

@@ -171,12 +171,12 @@ export function PeoplePage({
   }
 
   const statusFor = (link: Parameters<typeof portalStatusFromAccounts>[1]) =>
-    // Without the account list a chip would claim "Not invited" — show none instead.
+    // Without the account list a chip would claim "No Matching Account" — show none instead.
     isAdmin && accountsReady ? portalStatusFromAccounts(accounts.data, link) : undefined;
 
   const metaFor = (id: PeopleTabId): string => {
     if (id === "approvals") {
-      if (!isAdmin) return "Admins only";
+      if (!isAdmin) return "Administrators only";
       if (!accountsReady) return accounts.state === "error" ? "Couldn't load sign-ups" : "Loading…";
       return pending.length ? `${pending.length} awaiting approval` : "No pending sign-ups";
     }
@@ -199,7 +199,7 @@ export function PeoplePage({
   const primaryAction =
     tab === "tenants" && canMutatePortfolio ? (
       <Button variant="default" size="header" onClick={() => setTenantDialog(true)}>
-        <Plus className="size-4" /> Add tenant
+        <Plus className="size-4" /> Add Tenant
       </Button>
     ) : tab === "landlords" && canMutatePortfolio ? (
       <Button
@@ -210,15 +210,15 @@ export function PeoplePage({
           setLandlordDialog(true);
         }}
       >
-        <Plus className="size-4" /> Add landlord
+        <Plus className="size-4" /> Add Landlord
       </Button>
     ) : tab === "vendors" && canMutatePortfolio ? (
       <Button variant="default" size="header" type="button" onClick={() => setVendorDialog({})}>
-        <Plus className="size-4" /> Add vendor
+        <Plus className="size-4" /> Create Vendor
       </Button>
     ) : tab === "team" && isAdmin ? (
       <Button variant="default" size="header" type="button" onClick={() => setTeamDialog({})}>
-        <Plus className="size-4" /> Add team member
+        <Plus className="size-4" /> Add Team Member
       </Button>
     ) : null;
 
@@ -235,7 +235,7 @@ export function PeoplePage({
             New sign-ups wait here. Approve… lets you pick their role and link or create their record in one step.
           </p>
           {!isAdmin ? (
-            <EmptyState message="Approvals are restricted to admins." />
+            <EmptyState message="Account approvals are restricted to administrators." />
           ) : (
             <ResourceGate resource={accounts} what="sign-ups">
               {pending.length === 0 ? (
@@ -268,7 +268,7 @@ export function PeoplePage({
             {tenants.data.length === 0 ? (
               <EmptyState
                 message="No tenants yet. Add a tenant to start signing leases."
-                actionLabel={canMutatePortfolio ? "Add tenant" : undefined}
+                actionLabel={canMutatePortfolio ? "Add Tenant" : undefined}
                 onAction={canMutatePortfolio ? () => setTenantDialog(true) : undefined}
               />
             ) : (
@@ -325,7 +325,7 @@ export function PeoplePage({
             {landlordList.data.length === 0 ? (
             <EmptyState
               message="No landlords yet. Create a landlord before adding properties."
-              actionLabel={canMutatePortfolio ? "Add landlord" : undefined}
+              actionLabel={canMutatePortfolio ? "Add Landlord" : undefined}
               onAction={
                 canMutatePortfolio
                   ? () => {
@@ -369,13 +369,13 @@ export function PeoplePage({
             Name, trades, contact, open jobs and portal status. Open a row to edit.
           </p>
           {!isAdmin ? (
-            <EmptyState message="The team list is restricted to admins." />
+            <EmptyState message="The Landlord Gopher Team Directory is restricted to administrators." />
           ) : (
             <ResourceGate resource={staff} what="the team">
               {staff.data.length === 0 ? (
                 <EmptyState
                   message="No team members yet. Add the people who work maintenance requests."
-                  actionLabel="Add team member"
+                  actionLabel="Add Team Member"
                   onAction={() => setTeamDialog({})}
                 />
               ) : (
@@ -508,7 +508,7 @@ export function PeoplePage({
           if (!o) setRejecting(null);
         }}
         title={rejecting ? `Reject ${displayName(rejecting)}?` : "Reject sign-up?"}
-        description="They stay signed in but can't use the portal. You can re-approve them later on Users."
+        description="They stay signed in but can't use the portal. You can re-approve them later on Portal Accounts."
         confirmLabel="Reject sign-up"
         onConfirm={() => {
           if (rejecting) void reject(rejecting);

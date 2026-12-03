@@ -22,7 +22,7 @@ export type PortalNavItem = {
   href: string;
   /** Live count badge. Omit or 0 = hidden. Never a placeholder number. */
   count?: number;
-  /** What the count measures, read after the number: "open" → "Maintenance, 3 open". */
+  /** What the count measures, read after the number: "open" → "Maintenance Requests, 3 open". */
   countLabel?: string;
   /** Leading icon — used by the admin workspace rail and drawer. */
   icon?: PortalNavIcon;
@@ -47,7 +47,7 @@ export function navItemsForAudience(
     case "tenant":
       return [
         { id: "home", label: "Home", href: "/home" },
-        { id: "maintenance", label: "Requests", href: "/maintenance" },
+        { id: "maintenance", label: "Maintenance Requests", href: "/maintenance" },
         { id: "messages", label: "Messages", href: "/messages" },
         { id: "documents", label: "Documents", href: "/documents" },
       ];
@@ -55,17 +55,17 @@ export function navItemsForAudience(
       return [
         { id: "home", label: "Home", href: "/home" },
         ...(opts?.mobile ? [
-          { id: "rent", label: "Rent", href: "/rent" },
-          { id: "activity", label: "Recent activity", href: "/home?section=activity" },
+          { id: "rent", label: "Rent Summary", href: "/rent" },
+          { id: "activity", label: "Recent Activity", href: "/home?section=activity" },
         ] : []),
         { id: "properties", label: "Properties", href: "/properties" },
-        { id: "maintenance", label: "Maintenance", href: "/maintenance" },
+        { id: "maintenance", label: "Maintenance Requests", href: "/maintenance" },
         { id: "messages", label: "Messages", href: "/messages" },
         { id: "documents", label: "Documents", href: "/documents" },
       ];
     case "maintenance":
       return [
-        { id: "maintenance", label: "My jobs", href: "/maintenance" },
+        { id: "maintenance", label: "My Jobs", href: "/maintenance" },
         // Their visits by day (UX-17). Same /calendar page, work items only.
         { id: "calendar", label: "Calendar", href: "/calendar" },
         { id: "messages", label: "Messages", href: "/messages" },
@@ -77,13 +77,13 @@ export function navItemsForAudience(
         { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: "home" },
         {
           id: "maintenance",
-          label: "Maintenance",
+          label: "Maintenance Requests",
           href: "/maintenance",
           icon: "wrench",
-          countLabel: "need action",
+          countLabel: "need assignment",
         },
         { id: "properties", label: "Properties", href: "/properties", icon: "building" },
-        { id: "rent", label: "Rent", href: "/rent", icon: "dollar" },
+        { id: "rent", label: "Rent Management", href: "/rent", icon: "dollar" },
         {
           id: "people",
           label: "People",
@@ -96,11 +96,11 @@ export function navItemsForAudience(
           label: "Messages",
           href: "/messages",
           icon: "message",
-          countLabel: "unread",
+          countLabel: "unread conversations",
         },
         { id: "documents", label: "Documents", href: "/documents", icon: "file" },
-        { id: "listings", label: "Website listings", href: "/listings", icon: "globe" },
-        { id: "settings", label: "Office settings", href: "/settings", icon: "settings", adminOnly: true },
+        { id: "listings", label: "Rental Listings", href: "/listings", icon: "globe" },
+        { id: "settings", label: "Office Settings", href: "/settings", icon: "settings", adminOnly: true },
       ];
       return items
         .filter((item) => isAdmin || !item.adminOnly)
@@ -139,13 +139,13 @@ export function landlordMobileActiveItem(active: string, path: string, search: s
 export function roleLabel(role: string): string {
   switch (role) {
     case "admin":
-      return "Admin";
+      return "Administrator";
     case "landlord":
       return "Landlord";
     case "tenant":
       return "Tenant";
     case "maintenance":
-      return "Maintenance";
+      return "Maintenance Technician";
     default:
       return role;
   }

@@ -16,7 +16,7 @@ export function TeamRow({
   meta: string;
   openJobs?: string;
   alerts?: boolean;
-  /** Office flag off: shown as a muted "Inactive" note. */
+  /** Staff.active off: shown as a muted "Not Taking New Work" note (D31). */
   inactive?: boolean;
   /** Omitted while account statuses are unavailable. */
   status?: PortalStatusKind;
@@ -38,7 +38,7 @@ export function TeamRow({
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate text-sm font-medium text-foreground">
           {name}
-          {inactive ? <span className="ml-2 text-xs font-normal text-muted-foreground">Inactive</span> : null}
+          {inactive ? <span className="ml-2 text-xs font-normal text-muted-foreground">Not Taking New Work</span> : null}
         </p>
         <p className="truncate text-xs text-muted-foreground">{meta}</p>
       </div>

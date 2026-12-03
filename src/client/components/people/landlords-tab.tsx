@@ -67,7 +67,7 @@ export function LandlordsTab({
       ) : rows.length === 0 ? (
         <EmptyState
           message="No landlords yet. Create a landlord before adding properties."
-          actionLabel={onAdd ? "Add landlord" : undefined}
+          actionLabel={onAdd ? "Add Landlord" : undefined}
           onAction={onAdd}
         />
       ) : (

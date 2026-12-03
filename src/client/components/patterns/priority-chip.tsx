@@ -1,8 +1,8 @@
 import { CircleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { PriorityLevel } from "@/lib/request-status";
+import { PRIORITY_LEVEL_LABEL, type PriorityLevel } from "@/lib/request-status";
 
-/** Priority badge — Emergency / High only (Figma Patterns). Map DB values with `priorityLevel()`. */
+/** Priority badge — Emergency / High Priority only (Figma Patterns, D09). Map DB values with `priorityLevel()`. */
 export type { PriorityLevel };
 
 export function PriorityChip({
@@ -21,7 +21,7 @@ export function PriorityChip({
       )}
     >
       {level === "Emergency" ? <CircleAlert className="size-3 shrink-0" aria-hidden /> : null}
-      {level}
+      {PRIORITY_LEVEL_LABEL[level]}
     </span>
   );
 }

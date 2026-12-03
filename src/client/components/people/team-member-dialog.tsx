@@ -118,7 +118,7 @@ export function TeamMemberDialog({
               Ask them to sign up on the portal with <span className="font-medium">{created.email}</span>.
             </li>
             <li>
-              Their sign-up appears in <span className="font-medium">People → Approvals</span>, already
+              Their sign-up appears in <span className="font-medium">People → Account Approvals</span>, already
               linked to this team member.
             </li>
             <li>Approve it there. They’ll see the jobs you assign them.</li>
@@ -137,12 +137,12 @@ export function TeamMemberDialog({
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="max-w-xl gap-5">
         <DialogHeader>
-          <DialogTitle>{member ? `Edit ${member.first_name} ${member.last_name}` : "Add team member"}</DialogTitle>
+          <DialogTitle>{member ? `Edit ${member.first_name} ${member.last_name}` : "Add Team Member"}</DialogTitle>
           <DialogDescription>
             {member
               ? hasLogin
-                ? "Changes apply to their existing portal login."
-                : "No portal login yet. They can sign up with this email and appear in Approvals."
+                ? "Changes apply to their existing portal account."
+                : "No portal account yet. They can sign up with this email and appear in Account Approvals."
               : "Maintenance professionals and office staff who work requests."}
           </DialogDescription>
         </DialogHeader>
@@ -170,7 +170,7 @@ export function TeamMemberDialog({
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-phone`}>Phone</Label>
+            <Label htmlFor={`${uid}-phone`}>Contact Phone</Label>
             <Input id={`${uid}-phone`} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
           <div className="space-y-1.5">
@@ -223,7 +223,7 @@ export function TeamMemberDialog({
               onChange={(e) => setActive(e.target.checked)}
             />
             <span>
-              Active
+              Taking New Work
               <span className="text-xs block text-muted-foreground">
                 Turn off when they no longer take new work. Their past jobs stay.
               </span>
@@ -252,7 +252,7 @@ export function TeamMemberDialog({
             Cancel
           </Button>
           <Button type="button" onClick={() => void save()} disabled={!valid || saving}>
-            {saving ? "Saving…" : member ? "Save changes" : "Add team member"}
+            {saving ? "Saving…" : member ? "Save Changes" : "Save Team Member"}
           </Button>
         </DialogFooter>
       </DialogContent>

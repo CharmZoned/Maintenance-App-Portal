@@ -78,7 +78,7 @@ export function LandlordDialog({ open, onOpenChange, landlord, onSaved }: Props)
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{landlord ? "Edit landlord" : "New landlord"}</DialogTitle>
+            <DialogTitle>{landlord ? "Edit Landlord" : "Add Landlord"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -113,7 +113,7 @@ export function LandlordDialog({ open, onOpenChange, landlord, onSaved }: Props)
           <DialogFooter className="gap-2 sm:justify-between">
             {landlord && app.canMutatePortfolio ? (
               <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
-                Delete
+                Delete Landlord
               </Button>
             ) : (
               <span />
@@ -124,7 +124,7 @@ export function LandlordDialog({ open, onOpenChange, landlord, onSaved }: Props)
               </Button>
               {app.canMutatePortfolio && (
                 <Button type="button" onClick={() => void save()} disabled={saving}>
-                  {saving ? "Saving…" : "Save"}
+                  {saving ? "Saving…" : landlord ? "Save Changes" : "Save Landlord"}
                 </Button>
               )}
             </div>
@@ -136,6 +136,7 @@ export function LandlordDialog({ open, onOpenChange, landlord, onSaved }: Props)
         onOpenChange={setConfirming}
         title="Delete landlord?"
         description="Properties linked to this landlord must be reassigned first."
+        confirmLabel="Delete Landlord"
         onConfirm={() => void remove()}
       />
     </>

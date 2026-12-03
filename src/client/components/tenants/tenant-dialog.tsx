@@ -88,7 +88,7 @@ export function TenantDialog({ open, onOpenChange, tenant, onSaved }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{tenant ? "Edit tenant" : "New tenant"}</DialogTitle>
+          <DialogTitle>{tenant ? "Edit Tenant" : "Add Tenant"}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -139,13 +139,13 @@ export function TenantDialog({ open, onOpenChange, tenant, onSaved }: Props) {
         <DialogFooter className="mt-2">
           {tenant && app.canMutatePortfolio && (
             <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>
-              Delete
+              Delete Tenant
             </Button>
           )}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           {app.canMutatePortfolio && (
             <Button type="button" onClick={save} disabled={saving || !firstName.trim() || !lastName.trim()}>
-              {tenant ? "Save changes" : "Create tenant"}
+              {tenant ? "Save Changes" : "Save Tenant"}
             </Button>
           )}
         </DialogFooter>
@@ -158,6 +158,7 @@ export function TenantDialog({ open, onOpenChange, tenant, onSaved }: Props) {
           onOpenChange={setConfirming}
           title={`Delete ${tenant.first_name} ${tenant.last_name}?`}
           description="Their leases and rent history go with them. This cannot be undone."
+          confirmLabel="Delete Tenant"
           onConfirm={remove}
         />
       ) : null}

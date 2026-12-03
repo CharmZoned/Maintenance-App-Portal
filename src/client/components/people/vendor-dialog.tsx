@@ -98,7 +98,7 @@ export function VendorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{vendor ? "Edit vendor" : "New vendor"}</DialogTitle>
+          <DialogTitle>{vendor ? "Edit Vendor" : "Create Vendor"}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
           <div>
@@ -150,13 +150,13 @@ export function VendorDialog({
         <DialogFooter>
           {vendor && app.canMutatePortfolio && (
             <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>
-              <Trash2 className="mr-1 h-4 w-4" /> Delete
+              <Trash2 className="mr-1 h-4 w-4" /> Delete Vendor
             </Button>
           )}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           {app.canMutatePortfolio && (
             <Button type="button" onClick={save} disabled={saving || !name.trim()}>
-              {vendor ? "Save changes" : "Create"}
+              {vendor ? "Save Changes" : "Create Vendor"}
             </Button>
           )}
         </DialogFooter>
@@ -168,7 +168,8 @@ export function VendorDialog({
           open={confirming}
           onOpenChange={setConfirming}
           title={`Delete ${vendor.name}?`}
-          description="Work orders already assigned to them keep the name on record."
+          description="Maintenance requests already assigned to them keep the name on record."
+          confirmLabel="Delete Vendor"
           onConfirm={remove}
         />
       ) : null}

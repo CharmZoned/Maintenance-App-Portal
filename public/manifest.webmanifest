@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Landlord Gopher",
-  "short_name": "LG Portal",
+  "short_name": "Landlord Gopher",
   "description": "Maintenance, messages, and property updates for Landlord Gopher.",
   "start_url": "/",
   "scope": "/",

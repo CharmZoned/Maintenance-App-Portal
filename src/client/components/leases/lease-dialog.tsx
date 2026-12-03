@@ -20,7 +20,7 @@ interface Props {
 
 const STATUSES: { value: LeaseStatus; label: string }[] = [
   { value: "upcoming", label: "Upcoming" },
-  { value: "active", label: "Active" },
+  { value: "active", label: "Active Lease" },
   { value: "ended", label: "Ended" },
   { value: "cancelled", label: "Cancelled" },
 ];
@@ -149,7 +149,7 @@ export function LeaseDialog({ open, onOpenChange, lease, defaults, onSaved }: Pr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{lease ? "Edit lease" : "New lease"}</DialogTitle>
+          <DialogTitle>{lease ? "Edit Lease" : "Add Lease"}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -227,13 +227,13 @@ export function LeaseDialog({ open, onOpenChange, lease, defaults, onSaved }: Pr
         <DialogFooter className="mt-2">
           {lease && canMutate && (
             <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>
-              Delete
+              Delete Lease
             </Button>
           )}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           {canMutate && (
             <Button type="button" onClick={save} disabled={saving || !unitId || !start || !end}>
-              {lease ? "Save changes" : "Create lease"}
+              {lease ? "Save Changes" : "Save Lease"}
             </Button>
           )}
         </DialogFooter>
@@ -245,6 +245,7 @@ export function LeaseDialog({ open, onOpenChange, lease, defaults, onSaved }: Pr
         onOpenChange={setConfirming}
         title="Delete this lease?"
         description="The rent charges and payments tied to it go with it. This cannot be undone."
+        confirmLabel="Delete Lease"
         onConfirm={remove}
       />
     </>

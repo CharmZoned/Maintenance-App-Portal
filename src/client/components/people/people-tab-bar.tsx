@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils";
 export type PeopleTabId = "approvals" | "tenants" | "landlords" | "team" | "vendors";
 
 export const PEOPLE_TABS: { id: PeopleTabId; label: string }[] = [
-  { id: "approvals", label: "Approvals" },
+  { id: "approvals", label: "Account Approvals" },
   { id: "tenants", label: "Tenants" },
   { id: "landlords", label: "Landlords" },
-  { id: "team", label: "Team" },
+  { id: "team", label: "Landlord Gopher Team Directory" },
   { id: "vendors", label: "Vendors" },
 ];
 
