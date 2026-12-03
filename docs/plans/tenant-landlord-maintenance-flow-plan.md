@@ -4,6 +4,12 @@ Repo: [charmzoned/maintenance-app-portal](https://github.com/charmzoned/maintena
 
 Status: **investigation and plan only** — do not implement until Slice 1–3 scope is agreed.
 
+> **Status note (2026-12-03): partly superseded.**
+> - **Prices are no longer optional for Assign.** Since `20261202202344_require_worker_price_for_assignment.sql`, the database refuses to assign a v1 request without a worker price, so "Prices are optional for Assign" (§1) and "Assign stays enabled when prices are empty" (§3) are wrong.
+> - **The admin intake label (§3.1, "Set cost / Ready to assign / Offered to workers") and the Needs-action sort (§3.2) are v1-only work.** Do not build them. The owner decided on 2026-12-03 that every open request moves onto maintenance workflow v2, whose queue is driven by `admin_workflow_queue` and its "who acts next" codes. See the [Wave 2 plan](maintenance-workflow-v2-wave2-plan.md).
+> - **Still valid and worth fixing:** the staging-ribbon switch dropping context, tenant submit not opening the new request (§1 item 1), and the unreadable phone error under the ribbon (§1 item 3).
+> - Labels in this plan predate the terminology register. "Needs action" is now **Needs Assignment** (D08), and "Assign" is **Assign Technician** (D19).
+
 Source: tester report (2026-12-01). **Path:** submit as tenant → **staging ribbon → Admin** to assign. Request hard to find. Need to tell requests that still need pricing from those ready to assign. Phone error unreadable.
 
 Landlords still cannot assign (LGA-19). That is not what this session hit.

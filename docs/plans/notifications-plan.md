@@ -3,6 +3,8 @@
 Repo: [charmzoned/maintenance-app-portal](https://github.com/charmzoned/maintenance-app-portal) · base `staging`  
 Related audit: Project internal notifications audit (2026-12-01; not checked into this repo)
 
+> **Superseded (2026-12-03).** This is the 2026-12-01 audit-stage plan. Its "current state" (no email, no push, no durable outbox) is out of date. [`docs/NOTIFICATIONS_IMPLEMENTATION_PLAN.md`](../NOTIFICATIONS_IMPLEMENTATION_PLAN.md) replaced it, and that plan shipped to `staging` in PR #144. Operations: [`docs/ops/notification-delivery.md`](../ops/notification-delivery.md). Kept for history.
+
 ---
 
 ## 1. Current-state verdict

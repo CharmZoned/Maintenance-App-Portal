@@ -2,7 +2,28 @@
 
 **Status:** frozen for Wave 2 (2026-12-01). This is the shared contract between WS-2 (the database RPCs) and WS-3/WS-4b (the client). A change needs an orchestrator amendment to this file. Parent plan: [`maintenance-workflow-v2.md`](maintenance-workflow-v2.md) (§3 rules, §5 states, §6 matrix, §10, §21 decisions).
 
-Finance RPCs (`fin_*`), notification fan-out and the reminder sweep are **Wave 3** and are not part of this contract.
+Finance RPCs (`fin_*`), notification fan-out and the reminder sweep are **Wave 3** and are not part of this contract. *(Narrowed by Amendment 1, item 2.)*
+
+## Amendment 1 (2026-12-03)
+
+Recorded by the orchestrator with the owner's decisions in [`maintenance-workflow-v2-wave2-plan.md`](maintenance-workflow-v2-wave2-plan.md) §3. Where this amendment and the text below disagree, this amendment wins.
+
+1. **Office message link (§4).** The column already exists as `OfficeMessages.request_id` (`20261202110000_office_message_request_link.sql`), with its author check in `office_messages_insert`. WS-2 uses it and adds no column. Read `maintenance_request_id` in §4 as `request_id`.
+2. **Notifications.** The notification pipeline (rows, bell, email, push) shipped to `staging` in PR #144. Wave 2 adds five "your turn" event types through it: `offer.received`, `offer.responded`, `approval.requested`, `approval.decided` and `info.requested`, with per-audience templates that are money-safe for tenants. Wave 2 also makes the existing capture triggers correct on v2 rows. Reminders, escalations and the sweep stay in Wave 3.
+3. **Two server switches.** `maintenance_workflow_v2_enabled` now only decides whether **new** requests start on v2. A new setting `maintenance_workflow_v2_actions_enabled` (default `false`) gates every v2 mutation. When it is off, mutations raise `FEATURE_OFF`. Read "Server switch" in §0 as this setting.
+4. **Adoption of existing open requests (owner decision D).** New mutation `mr_v2_adopt(p_request_id)`, administrator or service role, plus the batch `admin_v2_adopt_open_requests(p_dry_run boolean) → jsonb`. Both take the usual idempotency key; the batch uses one key per request.
+   - **Mapping:**
+     - Open and unassigned → `submitted`, with any pool offer cleared.
+     - Open with a technician → `authorized`.
+     - Scheduled → `scheduled`, plus a `MaintenanceVisits` row.
+     - In Progress → `in_progress`.
+     - On Hold → `on_hold`, `hold_kind = 'other'`.
+     - Closed is refused (`INVALID_TRANSITION`).
+   - **In-flight jobs** get an `approved` version of the new kind `adopted`, built from the **current** v1 prices, plus a `grandfathered` landlord approval. When a landlord or technician price is missing, the call raises `P0001` HINT `NEEDS_PRICE`, and the dry run lists the job.
+   - One `adopted` workflow event per request; no notifications.
+   - `reopen_maintenance_request_not_fixed` and the administrator reopen adopt a v1 request first.
+   - Flow: `v2_adopt`.
+5. **Wording.** Codes stay as written. UI copy follows `docs/terminology/TERMINOLOGY_DECISION_REGISTER.md` (D03, D12, D19, D20, D22 and others), for example Maintenance Technician, Technician Offer, Landlord Approval and Technician Pay.
 
 ## 0. Conventions
 
@@ -191,7 +212,7 @@ All mutations take `p_expected_version int, p_idempotency_key uuid` last; they a
 
 ## 4. Messaging (WS-2 migration, WS-4b UI)
 
-- **Request link on `OfficeMessages`.** WS-2 adds `maintenance_request_id bigint NULL` to `OfficeMessages` (FK to `MaintenanceRequests`, ON DELETE SET NULL), with an index.
+- **Request link on `OfficeMessages`.** ~~WS-2 adds `maintenance_request_id bigint NULL`~~ Already exists as `OfficeMessages.request_id` (FK to `MaintenanceRequests`, ON DELETE SET NULL, indexed); see Amendment 1, item 1.
   - RLS: unchanged. The thread is still the user's own office thread.
   - A non-null link requires the author to be an admin, or a user who can see that request (worker with an offer or assignment, owning landlord).
 - **RPC posting.** `mr_request_info`, `mr_provide_info`, `mr_worker_respond(ask)` and `mr_landlord_decide(ask)` post there for workers and landlords.

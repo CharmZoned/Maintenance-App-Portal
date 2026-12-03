@@ -2,6 +2,8 @@
 
 Prepared December 2, 2026 for [CharmZoned/Maintenance-App-Portal](https://github.com/CharmZoned/Maintenance-App-Portal).
 
+> **Status note (2026-12-03): implemented.** This plan shipped to `staging` in PR #144 (in-app, Resend email, Web Push). For setup and runbook, see [`docs/ops/notification-delivery.md`](ops/notification-delivery.md). Maintenance workflow v2 adds its own event types on top of this pipeline ([RPC contract Amendment 1](plans/maintenance-workflow-v2-rpc-contract.md#amendment-1-2026-12-03)). The "Status" line below is historical.
+
 Status: planning complete; implementation has not started. Updated December 2, 2026 following the user's explicit request for phone lock-screen notifications. First-release scope now includes in-app notifications, transactional email, and standards-based Web Push for the mobile website. SMS, campaigns, native iOS/Android apps, and a new messaging system remain outside this release.
 
 ## 1. Verified environment and existing functionality

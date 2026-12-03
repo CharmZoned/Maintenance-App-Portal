@@ -1,6 +1,14 @@
 # Maintenance workflow v2: pricing, negotiation, approval and settlement
 
 **Status:** APPROVED 2026-12-01 to begin Wave 0 (hardening) and the test harness. Owner decisions are recorded in §21. Later waves start after each checkpoint review.
+
+> **Status note (2026-12-03).** The design below still stands. These statements are out of date; the [Wave 2 delivery plan](maintenance-workflow-v2-wave2-plan.md) and [RPC contract Amendment 1](maintenance-workflow-v2-rpc-contract.md#amendment-1-2026-12-03) are current, and win where they differ.
+> - **Waves 0 and 1 are merged to `staging`** with the v2 switch off. Appendix B's "local emulator only" was true on 2026-12-01.
+> - **Notifications shipped** in PR #144: durable rows, bell, Resend email and Web Push. §1 "no email and no push", WS-6's scope (§15), "email delivery" as phase 2 (§17) and decision #26 are superseded. Wave 2 adds the "your turn" events (Amendment 1, item 2).
+> - **WS-4a is done.** `request-detail-page.tsx` is about 300 lines, with the rest in `components/maintenance/request/*`, so the "1,818-line page" notes in §7 and §16 no longer apply.
+> - **Existing open requests move onto v2** (owner decision, 2026-12-03). They no longer stay on v1. §19's "production UI flag on for **new** requests" and acceptance #10 are restated in the Wave 2 plan §6, and flag-off is no longer a rollback path once requests are adopted (Wave 2 plan R4).
+> - **Wording.** This document says worker, office, owner and "Verify & close". UI copy follows the approved [terminology register](../terminology/TERMINOLOGY_DECISION_REGISTER.md) instead: Maintenance Technician, Landlord Gopher Team, Landlord, Technician Offer, Landlord Approval, Technician Pay and others. See Wave 2 plan §7.
+> - Assignment of v1 requests now requires a worker price (`20261202202344`).
 **Date:** 2026-12-01
 **Base branch:** `staging`. Production is `main` ([ADR-0001](../adr/0001-environments-and-promotion.md)).
 **Inputs:** seven parallel discovery audits, consolidated and cross-checked by the orchestrator:
