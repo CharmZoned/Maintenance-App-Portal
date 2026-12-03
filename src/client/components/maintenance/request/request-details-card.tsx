@@ -47,7 +47,7 @@ export function RequestDetailsCard({
       <div className="flex flex-col gap-4 md:grid md:grid-cols-3 md:gap-6">
         <ReadOnlyField
           label="Permission to Enter"
-          value={order.permission_to_enter ? "OK to enter if absent" : "Schedule Entry with Tenant"}
+          value={order.permission_to_enter ? "OK to Enter if No One Is Home" : "Schedule Entry with Tenant"}
         />
         <ReadOnlyField label="Assignee" value={assignee ? `${assignee} · ${assigneeRole}` : "Not assigned yet"} />
         <ReadOnlyField

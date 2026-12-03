@@ -36,7 +36,7 @@ for (const role of roles) {
       await expect(kpis).toBeVisible();
       await expect(kpis.locator(":scope > li")).toHaveCount(role === "tenant" ? 2 : role === "maintenance" ? 3 : 4);
       await expect(page.getByText(/^Updated (just now|\d+ (min|h) ago|yesterday|[A-Z][a-z]{2,} \d{1,2})$/).first()).toBeVisible();
-      const firstAction = role === "tenant" ? page.getByText("Your home", { exact: true }).first() : page.getByRole("heading", { name: role === "maintenance" ? /^To handle/ : /^Needs your attention/ }).first();
+      const firstAction = role === "tenant" ? page.getByText("Your home", { exact: true }).first() : page.getByRole("heading", { name: role === "maintenance" ? /^To Handle/ : /^Needs your attention/ }).first();
       await expect(firstAction).toBeVisible();
       const box = await firstAction.boundingBox();
       if (width === 375) {
@@ -177,7 +177,7 @@ for (const role of roles) {
       if (role === "maintenance") {
         const tiles = page.locator("[data-compact-kpis] button");
         for (let i = 0; i < 3; i++) {
-          const name = ["To handle", "Upcoming", "On hold"][i];
+          const name = ["To Handle", "Upcoming", "On Hold"][i];
           await tiles.nth(i).click();
           await expect(page.locator("button[aria-expanded]").filter({ hasText: name }).first()).toHaveAttribute("aria-expanded", "true");
         }

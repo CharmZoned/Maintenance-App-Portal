@@ -773,7 +773,7 @@ async function seedDemoExtras(db: SeedDb, world: World): Promise<DemoWorld> {
   await say(closed, sam, "-20 days -22 hours", "All done. A bottle cap was stuck in it. It runs fine now.");
   await confirmFixed(closed, tina, "-20 days", "Works again, thank you!");
 
-  // On hold: Sam started, then had to wait for a part.
+  // On Hold: Sam started, then had to wait for a part.
   await schedule(onHold, sam, "-8 days -20 hours", "-6 days", AFTERNOON);
   await prices(onHold, 90, 135);
   await start(onHold, sam, "-6 days");
@@ -792,7 +792,7 @@ async function seedDemoExtras(db: SeedDb, world: World): Promise<DemoWorld> {
   await say(scheduled, sam, "-1 days -17 hours", "I'll be there tomorrow. Please leave the dishwasher empty.");
   await say(scheduled, tom, "-1 days -16 hours", "Will do, thanks.");
 
-  // In progress: urgent, so the admin assigned Riley directly.
+  // In Progress: urgent, so the admin assigned Riley directly.
   await schedule(inProgress, riley, "-1 days", "0 days", MORNING);
   await prices(inProgress, 220, 310);
   await say(inProgress, admin, "-1 days", "Riley from Wrench Electric & HVAC is coming this morning.");

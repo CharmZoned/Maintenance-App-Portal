@@ -21,12 +21,12 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
 export const ACCOUNT_SECTION_LABELS: Record<AccountSection, string> = {
   profile: "Profile",
-  home: "My home",
-  properties: "My properties",
-  work: "Work profile",
+  home: "My Home",
+  properties: "My Properties",
+  work: "Work Profile",
   notifications: "Notifications",
-  security: "Password & sign-in",
-  help: "Help & support",
+  security: "Password & Sign-In",
+  help: "Help & Support",
 };
 
 export function isAccountSection(value: string | null | undefined): value is AccountSection {

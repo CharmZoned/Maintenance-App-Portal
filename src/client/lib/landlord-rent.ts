@@ -729,7 +729,7 @@ function plural(n: number, noun: string): string {
 }
 
 function readinessCaption(unit: Unit): string {
-  if (unit.readiness_status === "ready") return "Ready · not marketed";
+  if (unit.readiness_status === "ready") return "Ready for Move-In · not marketed";
   if (unit.readiness_status === "turnover_in_progress") return "Turnover in progress";
   if (unit.readiness_status === "turnover_needed") return "Turnover needed";
   return "Vacant";

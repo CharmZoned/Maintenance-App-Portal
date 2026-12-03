@@ -68,10 +68,10 @@ const people = {
 
 describe("shared status / priority mapping", () => {
   it("uses only the five design labels, from one place", () => {
-    expect(statusOptions().map((o) => o.label)).toEqual(["New", "Assigned", "In progress", "On hold", "Completed"]);
-    expect(ADMIN_STATUSES.map((o) => o.label)).toEqual(["New", "Assigned", "In progress", "On hold", "Completed"]);
-    expect(staffStatusOptions(true).map((o) => o.label)).toEqual(["New", "In progress", "On hold", "Completed"]);
-    expect(requestStatusFromDb("In Progress")).toBe("In progress");
+    expect(statusOptions().map((o) => o.label)).toEqual(["New", "Assigned", "In Progress", "On Hold", "Completed"]);
+    expect(ADMIN_STATUSES.map((o) => o.label)).toEqual(["New", "Assigned", "In Progress", "On Hold", "Completed"]);
+    expect(staffStatusOptions(true).map((o) => o.label)).toEqual(["New", "In Progress", "On Hold", "Completed"]);
+    expect(requestStatusFromDb("In Progress")).toBe("In Progress");
     expect(requestStatusFromDb("Closed")).toBe("Completed");
     expect(toRequestStatus({ status: "open", assigned_staff_id: 3 })).toBe("Assigned");
   });
@@ -97,7 +97,7 @@ describe("buildTimeline", () => {
     const started = entries.find((e) => e.key === "status-4")!;
     expect(started.at).toBe("2026-11-24T08:00:00Z");
     expect(started.text).toBe("Sam Fixit started work");
-    expect(started.status).toBe("In progress");
+    expect(started.status).toBe("In Progress");
     expect(entries[0].status).toBe("New");
   });
 
@@ -181,39 +181,39 @@ describe("role visibility", () => {
     expect(current).toEqual(["open"]);
     const scheduled = items.find((i) => i.value === "scheduled");
     expect(scheduled).toMatchObject({ label: "Assigned", isCurrent: false });
-    expect(items.map((i) => i.label)).toEqual(["New", "Assigned", "In progress", "On hold", "Completed"]);
+    expect(items.map((i) => i.label)).toEqual(["New", "Assigned", "In Progress", "On Hold", "Completed"]);
     expect(items.filter((i) => i.needsInput).map((i) => i.value)).toEqual(["on_hold", "closed"]);
     expect(statusMenuItems("scheduled").find((i) => i.isCurrent)?.value).toBe("scheduled");
   });
 
   it("advances the worker with one primary button", () => {
     expect(workerPrimaryAction("Assigned")).toBe("start");
-    expect(workerPrimaryAction("In progress")).toBe("complete");
-    expect(workerPrimaryAction("On hold")).toBe("resume");
+    expect(workerPrimaryAction("In Progress")).toBe("complete");
+    expect(workerPrimaryAction("On Hold")).toBe("resume");
     expect(workerPrimaryAction("Completed")).toBeNull();
   });
 });
 
 describe("header next step fallback", () => {
   it("is status-aware when requestNextStep has nothing", () => {
-    expect(headerNextStep("In progress", "Started today · Sam Fixit", "Sam Fixit")).toBe("Started today · Sam Fixit");
+    expect(headerNextStep("In Progress", "Started today · Sam Fixit", "Sam Fixit")).toBe("Started today · Sam Fixit");
     expect(headerNextStep("New", undefined, null)).toBe("Not assigned yet");
     expect(headerNextStep("Assigned", undefined, "Sam Fixit")).toBe("Assigned to Sam Fixit");
     expect(headerNextStep("Assigned", "  ", null)).toBe("Not scheduled yet");
-    expect(headerNextStep("In progress", undefined, "Sam Fixit")).toBe("Assigned to Sam Fixit");
-    expect(headerNextStep("In progress", undefined, null)).toBeNull();
-    for (const status of ["On hold", "Completed"] as const) {
+    expect(headerNextStep("In Progress", undefined, "Sam Fixit")).toBe("Assigned to Sam Fixit");
+    expect(headerNextStep("In Progress", undefined, null)).toBeNull();
+    for (const status of ["On Hold", "Completed"] as const) {
       expect(headerNextStep(status, undefined, null), status).toBeNull();
       expect(headerNextStep(status, undefined, "Sam Fixit"), status).toBeNull();
     }
   });
 
-  it("renders no step for On hold without a reason instead of Not assigned yet", () => {
+  it("renders no step for On Hold without a reason instead of Not assigned yet", () => {
     const html = renderToStaticMarkup(
       createElement(RequestHeader, {
         title: "Kitchen faucet dripping",
         requestNumber: "MR-001006",
-        status: "On hold",
+        status: "On Hold",
         priority: null,
         location: "Unit 1A · Maple Court",
         reportedBy: "Tina Renter",
@@ -223,7 +223,7 @@ describe("header next step fallback", () => {
         onBack: () => undefined,
       }),
     );
-    expect(html).toContain("On hold");
+    expect(html).toContain("On Hold");
     expect(html).not.toContain("Not assigned yet");
     expect(html).not.toContain("Assigned to");
   });
@@ -235,7 +235,7 @@ describe("stub components render", () => {
       createElement(RequestHeader, {
         title: "Kitchen faucet dripping",
         requestNumber: "MR-001006",
-        status: "In progress",
+        status: "In Progress",
         priority: "Emergency",
         location: "Unit 1A · Maple Court",
         reportedBy: "Tina Renter",

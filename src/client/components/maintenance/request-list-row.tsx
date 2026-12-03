@@ -113,7 +113,7 @@ export type RequestDateColumn = "opened" | "reported" | "scheduled";
 const DATE_HEADER: Record<RequestDateColumn, string> = {
   opened: "Opened",
   reported: "Reported",
-  scheduled: "Scheduled",
+  scheduled: "Scheduled Visit",
 };
 
 function lowerFirst(s: string): string {
@@ -136,14 +136,14 @@ export function visitMissed(o: WorkOrder, now: Date = new Date()): boolean {
 }
 
 function dateValue(o: WorkOrder, col: RequestDateColumn): string {
-  if (col === "scheduled") return scheduledDayFor(o) || "Not scheduled";
+  if (col === "scheduled") return scheduledDayFor(o) || "Not scheduled yet";
   return formatActivityStamp(o.created_at);
 }
 
 /**
  * Next-step words beside the status chip. `withName` is false for the desktop
  * grid, which has its own Assignee column (spec §6.1). `startedAt` (when the
- * request last moved to In progress) gives "Started today", as on the page.
+ * request last moved to In Progress) gives "Started today", as on the page.
  */
 export function listNextStep(
   o: WorkOrder,
@@ -601,13 +601,13 @@ export function useRequestThumbnails(ids: readonly number[]): ReadonlyMap<number
   return snapshot;
 }
 
-// ── "Started today" for In progress rows ────────────────────────────
+// ── "Started today" for In Progress rows ────────────────────────────
 
 const STARTED_MAX = 30;
 
 /**
- * When each In progress row last moved to In progress (spec §1: "Started today"),
- * from the status history. Only In progress rows are asked for, in ONE batched
+ * When each In Progress row last moved to In Progress (spec §1: "Started today"),
+ * from the status history. Only In Progress rows are asked for, in ONE batched
  * query (listInProgressSince) after the rows render, not one read per row; a
  * failure just leaves the words out. Keyed by the set of ids (sorted), so
  * re-sorting the list neither re-runs nor refetches; cached for the table's

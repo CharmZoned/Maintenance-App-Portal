@@ -4,7 +4,7 @@ exports[`RequestDetailPage container lock: admin dialogs > assign and schedule a
 
 exports[`RequestDetailPage container lock: admin dialogs > assign and schedule a New request > assign open 1`] = `sha256:4f7351fe0314c53797fb9ffaadb4e7444b1076d33e69238b565a1ee8092cf27f length:8211 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
-exports[`RequestDetailPage container lock: admin dialogs > assign and schedule a New request > assigned 1`] = `sha256:4a0c61d727afb4aaa4f02bdec6d7d94449f48ba48782bac55fea6022ca90b1eb length:25450 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"scheduled\\\\\\",\\\\\\"assigned_staff_id\\\\\\":4,\\\\\\"scheduled_at\\\\\\":\\\\\\"2026-11-27"`;
+exports[`RequestDetailPage container lock: admin dialogs > assign and schedule a New request > assigned 1`] = `sha256:dfc1816dd36e7e0023afea33576b77fce110a637dff6701835fb9cbe83986600 length:25458 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"scheduled\\\\\\",\\\\\\"assigned_staff_id\\\\\\":4,\\\\\\"scheduled_at\\\\\\":\\\\\\"2026-11-27"`;
 
 exports[`RequestDetailPage container lock: admin dialogs > cost: bad input, no change, then a change > cost invalid 1`] = `sha256:9ba736bcfdda49cc8993584048f05b35a0f284d4d86d2eb73090c3f60da9ffc5 length:3981 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
@@ -30,7 +30,7 @@ exports[`RequestDetailPage container lock: admin dialogs > delete fails > delete
 }"
 `;
 
-exports[`RequestDetailPage container lock: admin dialogs > delete: confirm, then leave the page > delete open 1`] = `sha256:50f3f3d3198d9ed1d8a606fd5eb145bbbfd3f1481835dd460d619bfc57cfebd8 length:1637 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"alertdialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" data-state=\\\\\\"open\\\\\\" class=\\\\\\"rela"`;
+exports[`RequestDetailPage container lock: admin dialogs > delete: confirm, then leave the page > delete open 1`] = `sha256:10281dfed11a429de0b9c1776c43dceb524c67e84e936b2dd56674209ff3e658 length:1661 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"alertdialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" data-state=\\\\\\"open\\\\\\" class=\\\\\\"rela"`;
 
 exports[`RequestDetailPage container lock: admin dialogs > delete: confirm, then leave the page > deleted 1`] = `
 "{
@@ -43,13 +43,13 @@ exports[`RequestDetailPage container lock: admin dialogs > delete: confirm, then
 }"
 `;
 
-exports[`RequestDetailPage container lock: admin dialogs > edit details: save fails > edit failed 1`] = `sha256:35de6f04a968dd120d3ceca1c02351982338582bf7c38a66e1be19859e004910 length:7434 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"title\\\\\\":\\\\\\"Kitchen faucet leaking\\\\\\",\\\\\\"category\\\\\\":\\\\\\"Plumbing\\\\\\",\\\\\\"priority\\\\\\":\\\\\\""`;
+exports[`RequestDetailPage container lock: admin dialogs > edit details: save fails > edit failed 1`] = `sha256:d3fd03e639623012fddfa96576604e425c09db605b4e7d48c8f707f6afa21e9f length:7442 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"title\\\\\\":\\\\\\"Kitchen faucet leaking\\\\\\",\\\\\\"category\\\\\\":\\\\\\"Plumbing\\\\\\",\\\\\\"priority\\\\\\":\\\\\\""`;
 
-exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit empty title 1`] = `sha256:1c205584c42c209eaf4b025650f412540f88166fe6890278fb9d1ec04e0840a9 length:7288 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
+exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit empty title 1`] = `sha256:3321fc69d3e857eb8b69bd8e7dbb5512b6b908cd219c54a0a8a432371968f569 length:7296 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
-exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit open 1`] = `sha256:7627eef26388974d952977e27a9a403f46a32be8bd0d42946d0a418a14125ca5 length:7209 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
+exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit open 1`] = `sha256:66becf2e06e7c1cf36c76933c7ef680924275f4f32e991ed154d0d68da7e2636 length:7217 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
-exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit saved 1`] = `sha256:ff90911fd166091bbb1003851a4470a8dcf2c3003f5639dff36da016411c9b61 length:24913 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"title\\\\\\":\\\\\\"Kitchen tap leaking\\\\\\",\\\\\\"category\\\\\\":\\\\\\"Plumbing\\\\\\",\\\\\\"priority\\\\\\":\\\\\\"hig"`;
+exports[`RequestDetailPage container lock: admin dialogs > edit details: validation, then save > edit saved 1`] = `sha256:9900739d92c430fc6c240a92590a97b1dc75a32ca06d6bb8bd98333e7e1e0845 length:24921 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"title\\\\\\":\\\\\\"Kitchen tap leaking\\\\\\",\\\\\\"category\\\\\\":\\\\\\"Plumbing\\\\\\",\\\\\\"priority\\\\\\":\\\\\\"hig"`;
 
 exports[`RequestDetailPage container lock: admin dialogs > messages: public and internal > send failed 1`] = `
 "{
@@ -60,9 +60,9 @@ exports[`RequestDetailPage container lock: admin dialogs > messages: public and 
 }"
 `;
 
-exports[`RequestDetailPage container lock: admin dialogs > messages: public and internal > sent public 1`] = `sha256:1059430793ed5970dd7820bc6b41a8dfb138648d308a96368a93905d388ec307 length:24803 head:"{\\n \\"calls\\": [\\n  \\"app.addMaintenanceComment(10, \\\\\\"On our way.\\\\\\", \\\\\\"tenant_visible\\\\\\")\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: admin dialogs > messages: public and internal > sent public 1`] = `sha256:f3942daac4e32d565cd2d3e4dd97de7f6db57213432fe53018aab27746af4f5f length:24811 head:"{\\n \\"calls\\": [\\n  \\"app.addMaintenanceComment(10, \\\\\\"On our way.\\\\\\", \\\\\\"tenant_visible\\\\\\")\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.l"`;
 
-exports[`RequestDetailPage container lock: admin dialogs > open with an assignee but no visit yet > open with assignee 1`] = `sha256:210cff264eecfe6e9b64ebf0e41d388f310746c6fe638948763217b38ce5208d length:24490 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\"><header class=\\\\\\"flex h-toolbar shri"`;
+exports[`RequestDetailPage container lock: admin dialogs > open with an assignee but no visit yet > open with assignee 1`] = `sha256:08eeaa678f976e3251273341f2e92279084f2caec1b358f3dc44474b7cdcc2b1 length:24498 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\"><header class=\\\\\\"flex h-toolbar shri"`;
 
 exports[`RequestDetailPage container lock: admin dialogs > reopen a completed request > reopened 1`] = `sha256:9acb4e91646e21a7f837be59054e1d88020c8a748c088810e38b56ad8a7f0a08 length:329 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"scheduled\\\\\\"}, {\\\\\\"previousStatus\\\\\\":\\\\\\"closed\\\\\\"})\\",\\n  \\"app.getWorkOr"`;
 
@@ -90,9 +90,9 @@ exports[`RequestDetailPage container lock: load states > a request the viewer ma
 
 exports[`RequestDetailPage container lock: load states > a request the viewer may not read is not available > not available 1`] = `sha256:7976b9cf3f40bcf7af1b5c11df85fd515883400758e1a3bb96f914b65215a409 length:2491 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\"\\n ],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\"><header "`;
 
-exports[`RequestDetailPage container lock: load states > a silent reload that fails shows a banner, not the error page > refresh failed 1`] = `sha256:87fdc134a1fd467186e301b67a7b0a93ca67f2c5818b357936be97eb1028033a length:18604 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"in_progress\\\\\\"}, {\\\\\\"previousStatus\\\\\\":\\\\\\"scheduled\\\\\\"})\\",\\n  \\"app.getW"`;
+exports[`RequestDetailPage container lock: load states > a silent reload that fails shows a banner, not the error page > refresh failed 1`] = `sha256:a50acb1f5d8f6b99cc2a5369567e2ddbbbf47576053afef42c63023b7017ff61 length:18612 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"in_progress\\\\\\"}, {\\\\\\"previousStatus\\\\\\":\\\\\\"scheduled\\\\\\"})\\",\\n  \\"app.getW"`;
 
-exports[`RequestDetailPage container lock: load states > each role's loaded page > landlord 1`] = `sha256:44562d04a54ade0871dbde062852ae6da79f75f225778222429ad25b522037b5 length:11688 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: load states > each role's loaded page > landlord 1`] = `sha256:f5322bf696f412ab4f5fc8acae7144c6e95b8e8f050b5527a4f633fb7d28fcf8 length:11696 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
 exports[`RequestDetailPage container lock: load states > each role's loaded page > landlord messages the office 1`] = `
 "{
@@ -103,21 +103,21 @@ exports[`RequestDetailPage container lock: load states > each role's loaded page
 }"
 `;
 
-exports[`RequestDetailPage container lock: load states > load error offers Retry, which loads the page > after retry 1`] = `sha256:f32bab7147949493a41cf00c14ad4d4855157e26dd498b8499fcde8f6f9be175 length:12351 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: load states > load error offers Retry, which loads the page > after retry 1`] = `sha256:982a5bd876a9a00229d3c0b4b3c6adfdc5c3c9438f274a37e6ae3f38766272c6 length:12359 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
 exports[`RequestDetailPage container lock: load states > load error offers Retry, which loads the page > error 1`] = `sha256:4faad845e0b25cf66adadc6ca3b9796e5faab48d7caa7f0c8830a495a417485c length:2842 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\"\\n ],\\n \\"banner\\": \\"We couldn't load this request. Check your connection and try agai"`;
 
-exports[`RequestDetailPage container lock: load states > loading, then the loaded admin page with names from the accounts list > loaded 1`] = `sha256:a01e574bd921846cd5f5bb4c8344545b096ccfc95e2c773e553c8526b8830d45 length:24692 head:"{\\n \\"calls\\": [\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.listMaintenanceStatusHistor"`;
+exports[`RequestDetailPage container lock: load states > loading, then the loaded admin page with names from the accounts list > loaded 1`] = `sha256:753572871783274955d531e02aaa128d09e568f746eb2ce7c034a42a379cc176 length:24700 head:"{\\n \\"calls\\": [\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.listMaintenanceStatusHistor"`;
 
 exports[`RequestDetailPage container lock: load states > loading, then the loaded admin page with names from the accounts list > loading 1`] = `sha256:f6302d2590d842e8b19fcfa5fea1b3b2e2879fdf7fcaaacf874cdd819d3d73d8 length:7192 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\"\\n ],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\"><header "`;
 
-exports[`RequestDetailPage container lock: load states > photos fail on their own; Retry reloads just the photos > photos failed 1`] = `sha256:feb3d0ad4db926d5c6242f1677cdd383614723bf47751450868fd3fb5216f5a8 length:23785 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: load states > photos fail on their own; Retry reloads just the photos > photos failed 1`] = `sha256:03f1584dcfe96402c0cf68638f80ea935d0c3eab661d1bd6f3403ff2aa054758 length:23793 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
-exports[`RequestDetailPage container lock: load states > photos fail on their own; Retry reloads just the photos > photos retried 1`] = `sha256:1f343f78c3f1bb45d238ab6b858c3a698a3d8de86862f59928789cd88f1e7ce5 length:24563 head:"{\\n \\"calls\\": [\\n  \\"app.listMaintenancePhotos(10)\\"\\n ],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\""`;
+exports[`RequestDetailPage container lock: load states > photos fail on their own; Retry reloads just the photos > photos retried 1`] = `sha256:0e1c4eaa4e7cc81f262a7c873eff0cc8b3a3c72bbcc6e456a729560e63530b9a length:24571 head:"{\\n \\"calls\\": [\\n  \\"app.listMaintenancePhotos(10)\\"\\n ],\\n \\"banner\\": \\"\\",\\n \\"page\\": \\"<div class=\\\\\\"flex min-h-0 flex-1 flex-col\\\\\\""`;
 
-exports[`RequestDetailPage container lock: load states > pooled job: the worker sees the address from the job-location RPC > pooled 1`] = `sha256:9926617f009b9e6bb1553bb79a0ce3f885f3aca3e7c994ccd9ba5e959bdd1f74 length:13610 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.getAvailableJobLocation(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: load states > pooled job: the worker sees the address from the job-location RPC > pooled 1`] = `sha256:40d0dd02ca91a54abd993e1a6815bc9ab69a0d5c41ae153b759980ad70791456 length:13618 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.getAvailableJobLocation(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.l"`;
 
-exports[`RequestDetailPage container lock: load states > worker's loaded page > worker 1`] = `sha256:9b1cf054418d066eb3de57cbba5ab6a396f6c27887d7d6f9e65c33a9424eb575 length:18603 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: load states > worker's loaded page > worker 1`] = `sha256:b189efa08a54d1ea0f3565f2a28d068f89b04682da94f3dec29a397d6415b44b length:18611 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
 exports[`RequestDetailPage container lock: tenant > confirm fails > confirm failed 1`] = `
 "{
@@ -128,7 +128,7 @@ exports[`RequestDetailPage container lock: tenant > confirm fails > confirm fail
 }"
 `;
 
-exports[`RequestDetailPage container lock: tenant > confirms it's fixed > ask 1`] = `sha256:e4912b9de5bfbf808738779c354dda5bd0de23458dc80c5c7e04de47f0be6e21 length:12834 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: tenant > confirms it's fixed > ask 1`] = `sha256:b1ba490020a67250ed13993ea36c5c70bcb41a0270e862eb0e70d5d96e2a871d length:12842 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
 exports[`RequestDetailPage container lock: tenant > confirms it's fixed > confirmed 1`] = `sha256:f1d7b7634ea8153a4f0d6a984861ebf2ec7135233320e71add2446688df23107 length:271 head:"{\\n \\"calls\\": [\\n  \\"data.confirmMaintenanceRequestFixed(10)\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n"`;
 
@@ -142,11 +142,11 @@ exports[`RequestDetailPage container lock: tenant > still a problem: already con
 
 exports[`RequestDetailPage container lock: tenant > still a problem: already confirmed, generic failure, then reopened > reopened 1`] = `sha256:6966a6cd616e44a23768f8eaaff0c151bfe5738d3f0525e60576a14bb2b0665c length:319 head:"{\\n \\"calls\\": [\\n  \\"data.reopenMaintenanceRequestNotFixed(10, \\\\\\"Still dripping.\\\\\\")\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listM"`;
 
-exports[`RequestDetailPage container lock: worker > a saved photo whose file never arrived can be uploaded again > missing photo 1`] = `sha256:a0fa2ba7a5059d00df880a9582875c3f164ad346a82fe7af997e4cc4e0a8b540 length:20168 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
+exports[`RequestDetailPage container lock: worker > a saved photo whose file never arrived can be uploaded again > missing photo 1`] = `sha256:57bb7ebc47a9aaebfdae7282a76df02bff1f13c00c160ba16901e3f338fc483d length:20176 head:"{\\n \\"calls\\": [\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app.listMaintenanceComments(10)\\",\\n  \\"app.l"`;
 
 exports[`RequestDetailPage container lock: worker > a saved photo whose file never arrived can be uploaded again > missing retried 1`] = `sha256:47ae843a4c1aac5ac0b79c232e50e07821ed4b88d509b654ca28a9d59b2a7187 length:369 head:"{\\n \\"calls\\": [\\n  \\"data.retryMissingMaintenancePhoto({\\\\\\"id\\\\\\":2,\\\\\\"maintenance_request_id\\\\\\":10,\\\\\\"storage_path\\\\\\":\\\\\\"10/b.jpg\\\\\\""`;
 
-exports[`RequestDetailPage container lock: worker > a saved photo whose file never arrived can be uploaded again > missing retry failed 1`] = `sha256:d9a48bf08953f55ac987ca9b54ad8c421964c8fbe13d658bfcb3a808532c59d7 length:20340 head:"{\\n \\"calls\\": [\\n  \\"data.retryMissingMaintenancePhoto({\\\\\\"id\\\\\\":2,\\\\\\"maintenance_request_id\\\\\\":10,\\\\\\"storage_path\\\\\\":\\\\\\"10/b.jpg\\\\\\""`;
+exports[`RequestDetailPage container lock: worker > a saved photo whose file never arrived can be uploaded again > missing retry failed 1`] = `sha256:ad23ef2b2bf2397b8e38264024b582597d11073633085600d0dd7d30d6651729 length:20348 head:"{\\n \\"calls\\": [\\n  \\"data.retryMissingMaintenancePhoto({\\\\\\"id\\\\\\":2,\\\\\\"maintenance_request_id\\\\\\":10,\\\\\\"storage_path\\\\\\":\\\\\\"10/b.jpg\\\\\\""`;
 
 exports[`RequestDetailPage container lock: worker > complete: needs a photo, upload one, then complete > complete open 1`] = `sha256:4074f0200e2cdc5a7910e775a0d38cb65b55f903107a7a39803d151e02e1eaad length:4751 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
@@ -156,15 +156,15 @@ exports[`RequestDetailPage container lock: worker > complete: server refuses for
 
 exports[`RequestDetailPage container lock: worker > complete: server refuses for a photo, then a generic failure > complete photo refused 1`] = `sha256:1546cd35ec5adad3833f2205d6b0e9ee196610b4b0c3ce020607e1e4ceb33908 length:6044 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"closed\\\\\\",\\\\\\"resolution_notes\\\\\\":\\\\\\"Replaced the cartridge.\\\\\\"}, {\\\\\\"pr"`;
 
-exports[`RequestDetailPage container lock: worker > complete: server refuses for a photo, then a generic failure > completed 1`] = `sha256:01eb9d66769ad2d8486bc58173f0faef4ce03a1445ecbaecfee56ba5f1bf60b6 length:19712 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"closed\\\\\\",\\\\\\"resolution_notes\\\\\\":\\\\\\"Replaced the cartridge.\\\\\\"}, {\\\\\\"pr"`;
+exports[`RequestDetailPage container lock: worker > complete: server refuses for a photo, then a generic failure > completed 1`] = `sha256:613a21b9e4bb88591d80983fa1b17f610d64cec893cb767e3ce45df246a40d49 length:19720 head:"{\\n \\"calls\\": [\\n  \\"app.updateWorkOrder(10, {\\\\\\"status\\\\\\":\\\\\\"closed\\\\\\",\\\\\\"resolution_notes\\\\\\":\\\\\\"Replaced the cartridge.\\\\\\"}, {\\\\\\"pr"`;
 
-exports[`RequestDetailPage container lock: worker > photo on the page uploads > uploaded 1`] = `sha256:7a193d534d914c3a17f6f4d9a6d5131ac28cc30761ea6c20dbc730bc370cd839 length:18717 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(ok.jpg))\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"URL.revokeObjectURL(\\\\\\"blob:"`;
+exports[`RequestDetailPage container lock: worker > photo on the page uploads > uploaded 1`] = `sha256:dff62621ae5508a01e2aca90a9c3a565f731856ed432a0b3456dd3a592e3dd7f length:18725 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(ok.jpg))\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"URL.revokeObjectURL(\\\\\\"blob:"`;
 
-exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > one retried 1`] = `sha256:5be0ff7c2c3f196c190afc7a2893503988fea083f7eaf6533c0abdf410f3ddb8 length:20996 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(one.jpg))\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"URL.revokeObjectURL(\\\\\\"blob"`;
+exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > one retried 1`] = `sha256:5e5ab7b0d6b11d2519d3fbd5f62e9851b1a3bd4435b5e2b1968a0ca0db52da5b length:21004 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(one.jpg))\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"URL.revokeObjectURL(\\\\\\"blob"`;
 
-exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > removed 1`] = `sha256:f4027551e93b786def065b5584906d51e60129628b81e317fcf2c44e8886f649 length:18507 head:"{\\n \\"calls\\": [\\n  \\"URL.revokeObjectURL(\\\\\\"blob:preview-2-two.jpg\\\\\\")\\"\\n ],\\n \\"banner\\": \\"Photo added.\\",\\n \\"page\\": \\"<div class=\\\\\\""`;
+exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > removed 1`] = `sha256:b18be5ed7b55fa6526204c13cc2eff36cf626183b43e904263af901d45f013ed length:18515 head:"{\\n \\"calls\\": [\\n  \\"URL.revokeObjectURL(\\\\\\"blob:preview-2-two.jpg\\\\\\")\\"\\n ],\\n \\"banner\\": \\"Photo added.\\",\\n \\"page\\": \\"<div class=\\\\\\""`;
 
-exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > two failed 1`] = `sha256:81f93848c0d1d68dddd970670b7a1e0277e40b6c1a0e8cc34049ae1a167ca460 length:23140 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(one.jpg))\\",\\n  \\"app.uploadMaintenancePhoto(10, File(two.jpg))\\"\\n ],\\n "`;
+exports[`RequestDetailPage container lock: worker > photos on the page: a failed upload, Retry, Remove > two failed 1`] = `sha256:18fc12e0702dd426aff067e797d53b8a5d31f9027681bd284b4d6f7871bc53fe length:23148 head:"{\\n \\"calls\\": [\\n  \\"app.uploadMaintenancePhoto(10, File(one.jpg))\\",\\n  \\"app.uploadMaintenancePhoto(10, File(two.jpg))\\"\\n ],\\n "`;
 
 exports[`RequestDetailPage container lock: worker > self-claim: accept a pooled job > accepted 1`] = `sha256:fec53f299dd22df3af7ab414f1548910faaff439d679ac812a87af0eb05dd3f2 length:244 head:"{\\n \\"calls\\": [\\n  \\"app.acceptMaintenanceRequest(10)\\",\\n  \\"app.getWorkOrder(10)\\",\\n  \\"app.listMaintenancePhotos(10)\\",\\n  \\"app."`;
 
@@ -177,9 +177,9 @@ exports[`RequestDetailPage container lock: worker > self-claim: accept a pooled 
 }"
 `;
 
-exports[`RequestDetailPage container lock: worker > self-claim: release a held job > release failed 1`] = `sha256:3fd59b3ef7d936d33325124712fcfb63e06effca78d02818f313e5b510c351cb length:4083 head:"{\\n \\"calls\\": [\\n  \\"data.releaseMaintenanceRequest(10, \\\\\\"Need a part\\\\\\")\\"\\n ],\\n \\"banner\\": \\"Couldn't release the job. Check yo"`;
+exports[`RequestDetailPage container lock: worker > self-claim: release a held job > release failed 1`] = `sha256:2b0e9eeedce50cd89a157923b399c6d796ea9f8cbcc7fb565e42dfcbdd9f751e length:4083 head:"{\\n \\"calls\\": [\\n  \\"data.releaseMaintenanceRequest(10, \\\\\\"Need a part\\\\\\")\\"\\n ],\\n \\"banner\\": \\"Couldn't release the job. Check yo"`;
 
-exports[`RequestDetailPage container lock: worker > self-claim: release a held job > release open 1`] = `sha256:f43ce4b2ec2e33c8eebb7e0d53d4b5da9bc0622e595d04abe2c3ceda1ffe9887 length:3272 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
+exports[`RequestDetailPage container lock: worker > self-claim: release a held job > release open 1`] = `sha256:1f6729256e8025d22ceae670b2428b37af1b3ba461546da346d64adbd5cd2b91 length:3272 head:"{\\n \\"calls\\": [],\\n \\"banner\\": \\"\\",\\n \\"dialog\\": \\"<div role=\\\\\\"dialog\\\\\\" id=\\\\\\"radix-«id0»\\\\\\" aria-describedby=\\\\\\"radix-«id1»\\\\\\" aria"`;
 
 exports[`RequestDetailPage container lock: worker > self-claim: release a held job > released 1`] = `sha256:ecb8fc67ba2dff87da5f7daf1351d26d84e4c33bddf2fc54f4416d31b2bc7eb4 length:202 head:"{\\n \\"calls\\": [\\n  \\"data.releaseMaintenanceRequest(10, \\\\\\"Need a part\\\\\\")\\",\\n  \\"app.setNotice(\\\\\\"Job released. The Landlord Gop"`;
 

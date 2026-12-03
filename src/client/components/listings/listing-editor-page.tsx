@@ -642,7 +642,7 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
                 <Fact label="Bathrooms" value={String(unit.bathrooms)} />
                 <Fact label="Size" value={unit.sqft ? `${unit.sqft.toLocaleString()} sq ft` : "Not recorded"} />
                 <Fact label="Occupancy" value={unit.status === "vacant" ? "Vacant" : "Occupied"} />
-                <Fact label="Readiness" value={UNIT_READINESS_LABELS[unit.readiness_status]} />
+                <Fact label="Move-In Readiness" value={UNIT_READINESS_LABELS[unit.readiness_status]} />
                 <Fact label="Property type" value={PROPERTY_TYPE_LABELS[property.type]} />
                 <Fact label="Current rent" value={formatMoney(unit.market_rent)} />
               </dl>

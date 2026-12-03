@@ -13,7 +13,7 @@ export interface EditDetailsDraft {
   category: string;
   priority: WorkOrderPriority;
   description: string;
-  /** OK to enter if absent. */
+  /** OK to Enter if No One Is Home. */
   entry: boolean;
 }
 
@@ -101,7 +101,7 @@ export function EditDetailsDialog({
           checked={draft.entry}
           onChange={(e) => onDraftChange({ entry: e.target.checked })}
         />
-        OK to enter if absent
+        OK to Enter if No One Is Home
       </label>
     </ShortDialog>
   );

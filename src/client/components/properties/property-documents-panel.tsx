@@ -15,8 +15,8 @@ import type { DocumentVisibility, PropertyDocument, Unit } from "@/types";
 
 const VISIBILITY_LABEL: Record<DocumentVisibility, string> = {
   staff: "Administrators Only",
-  landlord: "Landlord",
-  tenant: "Tenant",
+  landlord: "Landlord and Administrators",
+  tenant: "Tenants, Landlord and Administrators",
 };
 
 function formatBytes(n: number | null | undefined): string {
@@ -152,8 +152,8 @@ export function PropertyDocumentsPanel({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="staff">Administrators Only</SelectItem>
-                      <SelectItem value="landlord">Landlord</SelectItem>
-                      <SelectItem value="tenant">Tenant</SelectItem>
+                      <SelectItem value="landlord">Landlord and Administrators</SelectItem>
+                      <SelectItem value="tenant">Tenants, Landlord and Administrators</SelectItem>
                     </SelectContent>
                   </Select>
                 ) : (

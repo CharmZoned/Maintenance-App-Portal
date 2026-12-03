@@ -44,7 +44,7 @@ export function TeamRow({
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         {openJobs ? <span>{openJobs}</span> : null}
-        {alerts != null ? <span>{alerts ? "Gets new-request alerts" : "Alerts off"}</span> : null}
+        {alerts != null ? <span>{alerts ? "New Maintenance Request Alerts: On" : "New Maintenance Request Alerts: Off"}</span> : null}
         {status ? <PortalStatus status={status} /> : null}
       </div>
     </Comp>
