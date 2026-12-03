@@ -8,6 +8,8 @@ Source: tester report (2026-12-01). **Path:** submit as tenant → **staging rib
 
 Landlords still cannot assign (LGA-19). That is not what this session hit.
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Needs action” → **Needs Assignment** (D08); “New request” → **Request Maintenance** (D18); “Worker price” → **Technician Pay** (D12); “Common area” → **Shared Area** (D21); “work order” → **Maintenance Request** (D17).
+
 ---
 
 ## 1. Verdict

@@ -1,5 +1,7 @@
 # Step 2 subagent reports (condensed)
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “New request” → **Request Maintenance** (D18); “Mark completed” → **Mark Completed** (D20); “Messages closed” → **Messaging unavailable in this request** (D11); “Timeline” → **Messages** (D23).
+
 ## Auth — page 20:81, Board 25:76 — DONE, 61 frames
 Rows: U1 Sign in (default/error/submitting), U1 Sign up (tenant/owner/validation/confirmation), U2 request link (default/submitting/sent),
 U2 new password (default/mismatch/success), U3 blocked (pending/suspended/rejected/no role/couldn't load/restoring session),

@@ -5,6 +5,8 @@
 **Stack:** React 19 + Vite + Supabase (Postgres + Auth + RLS + Realtime publication)  
 **Related open PRs:** [#107](https://github.com/charmzoned/maintenance-app-portal/pull/107) (D5 landlord request conversation), [#108](https://github.com/charmzoned/maintenance-app-portal/pull/108) (D3 landlord Messages inbox; stacked on #107)
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Chat”, “Inbox”, “Conversation” and “Timeline” → **Messages** (D23); “Internal” and “Staff only” → **Internal Message** (D10); “Property owner” → **Landlord** (D02).
+
 ---
 
 ## 1. How chat works today (end-to-end)

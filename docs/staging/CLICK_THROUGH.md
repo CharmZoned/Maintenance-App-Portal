@@ -8,6 +8,8 @@
 Everything on staging is made-up demo data. Nothing you do here reaches real tenants,
 owners or money.
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Timeline” → **Messages** (D23); “Report a problem” and “New request” → **Request Maintenance** (D18); “Needs action” → **Needs Assignment** (D08); “Assign and schedule” → **Assign Technician and Schedule Visit** (D19); “Mark completed” → **Mark Completed** and “What fixed it?” → **Work Summary** (D20); “Worker price” → **Technician Pay** and “Billed” → **Completed Maintenance Amount** (D12); “Pay rent” → **Preview Rent Payment** (D14); “Rent roll” → **Rent Summary** (D28); “Message the office” → **Message the Landlord Gopher Team** (D24); “Mark all read” → **Mark All as Read** (D25); “Job offers” → **Available Job** (D22).
+
 ---
 
 ## Before you start

@@ -16,6 +16,8 @@ The orchestrator re-verified every high-severity finding against the migrations.
 
 Each finding cites `file:line`. **[F]** marks a fact verified in the repository. **[R]** marks a recommendation. **[D]** marks an owner decision that is still open (see §21).
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Billed” → **Completed Maintenance Amount** and “Worker price” → **Technician Pay** (D12); “New request” → **Request Maintenance** (D18); “Visible to tenant” → **Shared Message** and “Staff notes” → **Landlord Gopher Notes** (D10); “Tenant check” → **Tenant Feedback** (D20); “Payment history” → **Tenant Payment History** (D28); “Job offers” → **Available Job**, with **Technician Offer** for targeted v2 offers (D22); “Inbox” → **Messages** (D23).
+
 ---
 
 ## 1. Executive summary
