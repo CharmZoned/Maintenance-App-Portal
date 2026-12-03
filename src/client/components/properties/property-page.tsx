@@ -202,7 +202,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
             <h2 className="lg-section">Maintenance Requests</h2>
             {app.canCreateWorkOrders && (
               <Button size="sm" variant="outline" onClick={() => setWoDialogOpen(true)}>
-                <Plus className="mr-1 h-4 w-4" /> New request
+                <Plus className="mr-1 h-4 w-4" /> Request Maintenance
               </Button>
             )}
           </div>
