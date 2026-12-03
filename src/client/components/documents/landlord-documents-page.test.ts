@@ -145,12 +145,12 @@ describe("landlord documents filters", () => {
     });
   }
 
-  it("shows Share a document and I shared, and lists every document on All", async () => {
+  it("shows Share a document and Shared by Landlords, and lists every document on All", async () => {
     await paint();
     expect(button("Share a document")).toBeTruthy();
-    expect(button("I shared")?.getAttribute("aria-pressed")).toBe("false");
+    expect(button("Shared by Landlords")?.getAttribute("aria-pressed")).toBe("false");
     expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
-    expect(button("Shared with me")?.getAttribute("aria-pressed")).toBe("false");
+    expect(button("Shared with Me")?.getAttribute("aria-pressed")).toBe("false");
     expect(body()).toContain("Your property records");
     expect(body()).toContain("Keep every lease, notice and shared document in one place.");
     expect(body()).toContain("House rules");
@@ -164,9 +164,9 @@ describe("landlord documents filters", () => {
   it("filters to documents the landlord shared", async () => {
     await paint();
     await act(async () => {
-      button("I shared")?.click();
+      button("Shared by Landlords")?.click();
     });
-    expect(button("I shared")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("Shared by Landlords")?.getAttribute("aria-pressed")).toBe("true");
     expect(body()).toContain("Lease renewal");
     expect(body()).not.toContain("House rules");
     expect(body()).not.toContain("Boiler service report");
@@ -175,9 +175,9 @@ describe("landlord documents filters", () => {
   it("filters to documents shared with the landlord", async () => {
     await paint();
     await act(async () => {
-      button("Shared with me")?.click();
+      button("Shared with Me")?.click();
     });
-    expect(button("Shared with me")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("Shared with Me")?.getAttribute("aria-pressed")).toBe("true");
     expect(body()).toContain("House rules");
     expect(body()).toContain("Boiler service report");
     expect(body()).not.toContain("Lease renewal");

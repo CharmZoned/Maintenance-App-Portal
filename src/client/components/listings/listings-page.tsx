@@ -25,7 +25,7 @@ import { cn, formatDate, formatMoney } from "@/lib/utils";
 import { UNIT_READINESS_LABELS, type Property, type Unit } from "@/types";
 
 /**
- * Website listings (admin, `/listings`).
+ * Rental Listings (admin, `/listings`).
  *
  * Three views of the same units: vacant homes waiting to be listed, homes live
  * on the marketing site, and homes taken down. Rows open the listing editor
@@ -211,15 +211,15 @@ export function ListingsPage({ navigate }: { navigate: (to: string) => void }) {
     : { vacant: [], live: [], "taken-down": [] };
 
   return (
-    <PageShell title="Website listings" meta={meta}>
+    <PageShell title="Rental Listings" meta={meta}>
       {loadFailed ? (
         <ErrorRetry
-          message="Website listings could not load. Please try again."
+          message="Rental Listings could not load. Please try again."
           onRetry={() => setReloadKey((key) => key + 1)}
         />
       ) : !overview ? (
         <div className="space-y-2.5" aria-busy="true" aria-live="polite">
-          <p className="lg-body text-muted-foreground">Loading website listings…</p>
+          <p className="lg-body text-muted-foreground">Loading Rental Listings…</p>
           <SkeletonRow />
           <SkeletonRow />
           <SkeletonRow />

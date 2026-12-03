@@ -190,10 +190,10 @@ export function LandlordShareDocumentDialog({
             <Label>Unit (optional)</Label>
             <Select value={unitId} onValueChange={setUnitId}>
               <SelectTrigger>
-                <SelectValue placeholder="Whole building" />
+                <SelectValue placeholder="Entire Property" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={WHOLE_PROPERTY}>Whole building</SelectItem>
+                <SelectItem value={WHOLE_PROPERTY}>Entire Property</SelectItem>
                 {units.map((u) => (
                   <SelectItem key={u.id} value={String(u.id)}>
                     {u.name}
@@ -215,7 +215,7 @@ export function LandlordShareDocumentDialog({
             ) : null}
           </div>
           <div className="grid gap-1.5">
-            <Label>Shared with</Label>
+            <Label>Shared With</Label>
             <Select
               value={visibility}
               onValueChange={(v) => setVisibility(v as Exclude<DocumentVisibility, "staff">)}
@@ -224,17 +224,17 @@ export function LandlordShareDocumentDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="landlord">You and Landlord Gopher</SelectItem>
+                <SelectItem value="landlord">You and the Landlord Gopher Team</SelectItem>
                 <SelectItem value="tenant">
                   {unitId === WHOLE_PROPERTY
-                    ? "Every tenant in the building, and you"
+                    ? "Every tenant at this property, and you"
                     : "This unit's tenant, and you"}
                 </SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label>Kind</Label>
+            <Label>Document Type</Label>
             <Select value={category} onValueChange={(v) => setCategory(v as DocCategory)}>
               <SelectTrigger>
                 <SelectValue />

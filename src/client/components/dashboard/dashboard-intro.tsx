@@ -41,7 +41,7 @@ export function DashboardIntro({
       <div className={cn("flex shrink-0 flex-wrap items-center gap-3", mobile && "w-full justify-center [&>button]:min-w-0")}>
         {canCreateRequest ? (
           <AdminButton variant="default" className="min-w-36" onClick={onNewRequest}>
-            New request
+            Request Maintenance
           </AdminButton>
         ) : null}
         <QuickAddMenu onSelect={onQuickAdd} defaultOpen={defaultQuickAddOpen} />

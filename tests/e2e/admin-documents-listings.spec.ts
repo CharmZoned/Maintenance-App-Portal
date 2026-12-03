@@ -45,7 +45,7 @@ test.describe("Admin documents and website listings", () => {
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n% pest control\n"),
     });
-    await choose(page, dialog.getByRole("combobox", { name: "Who can see it" }), "Tenant (+ landlord + staff)");
+    await choose(page, dialog.getByRole("combobox", { name: "Shared With" }), "Tenant (+ Landlord + Administrators)");
     await dialog.getByRole("button", { name: "Upload", exact: true }).click();
     await expect(dialog).toBeHidden();
 
@@ -63,7 +63,7 @@ test.describe("Admin documents and website listings", () => {
     await sql(`update public."Units" set status = 'Vacant' where id = $1`, [unit.id]);
     await signIn(page, "admin");
     await page.goto("/listings");
-    await expect(page.getByRole("heading", { level: 1, name: "Website listings" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Rental Listings" })).toBeVisible();
     await expect(page.getByRole("tab", { name: /Vacant to list/ })).toHaveAttribute("aria-selected", "true");
     await expectNoDeveloperCopy(page);
     await shot(page, testInfo, "Vacant to list");

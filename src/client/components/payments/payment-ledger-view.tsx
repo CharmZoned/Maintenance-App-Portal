@@ -127,7 +127,7 @@ export function PaymentLedgerView({
                     <th className="px-3 py-3">Description</th>
                     <th className="px-3 py-3 text-right">Amount</th>
                     <th className="px-3 py-3">Status</th>
-                    <th className="px-3 py-3 text-right">Balance</th>
+                    <th className="px-3 py-3 text-right">Running Balance</th>
                     <th className="rounded-r-sm px-3 py-3 text-right">Details</th>
                   </tr>
                 </thead>
@@ -164,7 +164,7 @@ export function PaymentLedgerView({
         )}
 
         <p className="mt-5 text-xs text-muted-foreground">
-          Balance = account balance after posting. Charge status reflects current verified
+          Running balance = account balance after posting. Charge status reflects current verified
           allocations.
         </p>
       </section>
@@ -271,7 +271,7 @@ function LedgerMobileCard({
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
         <p className="lg-section tabular-nums text-foreground">{amountLabel(entry)}</p>
-        <p className="text-sm text-muted-foreground">Balance {formatUsd(entry.balanceAfter)}</p>
+        <p className="text-sm text-muted-foreground">Running Balance {formatUsd(entry.balanceAfter)}</p>
       </div>
       {expanded ? (
         <div className="mt-3">
@@ -302,8 +302,8 @@ function LedgerDetailsPanel({
       {entry.notes ? <p className="mt-1 text-muted-foreground">{entry.notes}</p> : null}
       <p className="mt-2 text-muted-foreground">
         {entry.kind === "payment"
-          ? `${method} ${formatUsd(entry.amount)} · Fees $0.00 · Applied ${formatUsd(entry.amount)} · Balance after ${formatUsd(entry.balanceAfter)}`
-          : `Charge ${formatUsd(entry.amount)} · Status ${entry.status} · Balance after ${formatUsd(entry.balanceAfter)}`}
+          ? `${method} ${formatUsd(entry.amount)} · Fees $0.00 · Applied ${formatUsd(entry.amount)} · Running balance ${formatUsd(entry.balanceAfter)}`
+          : `Charge ${formatUsd(entry.amount)} · Status ${entry.status} · Running balance ${formatUsd(entry.balanceAfter)}`}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         {/* TODO(data-gap): receipt PDF / storage not available for tenants. */}

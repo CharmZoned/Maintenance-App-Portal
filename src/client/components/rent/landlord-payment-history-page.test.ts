@@ -54,7 +54,7 @@ describe("landlord payment history page", () => {
       createElement(PaymentHistoryStatus, { screen: "error", onRetry: () => {}, navigate: () => {} }),
     );
     expect(html).toContain("Try again");
-    expect(html).toContain("We couldn&#x27;t load this payment history.");
+    expect(html).toContain("We couldn&#x27;t load this Tenant Payment History.");
     expect(html).not.toContain("isn&#x27;t available");
   });
 

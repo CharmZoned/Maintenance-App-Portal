@@ -124,7 +124,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
           </div>
           {app.canMutatePortfolio && (
             <Button variant="outline" onClick={() => setEditingProperty(true)}>
-              <Pencil className="mr-1 h-4 w-4" /> Edit property
+              <Pencil className="mr-1 h-4 w-4" /> Edit Property
             </Button>
           )}
         </header>
@@ -133,7 +133,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
           <SummaryCard label="Units" value={String(units.length)} />
           <SummaryCard label="Occupied" value={`${occupied}/${units.length}`} />
           <SummaryCard label="Market rent" value={formatMoney(totalRent, app.settings.currency)} />
-          <SummaryCard label="Open work orders" value={String(openWorkOrders.length)} tone={openWorkOrders.length > 0 ? "warn" : "default"} />
+          <SummaryCard label="Open Requests" value={String(openWorkOrders.length)} tone={openWorkOrders.length > 0 ? "warn" : "default"} />
         </section>
 
         <section>
@@ -141,7 +141,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
             <h2 className="lg-section">Units</h2>
             {app.canMutatePortfolio && (
               <Button size="sm" onClick={() => { setEditingUnit(undefined); setUnitDialogOpen(true); }}>
-                <Plus className="mr-1 h-4 w-4" /> New unit
+                <Plus className="mr-1 h-4 w-4" /> Add Unit
               </Button>
             )}
           </div>
@@ -199,7 +199,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
 
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="lg-section">Maintenance requests</h2>
+            <h2 className="lg-section">Maintenance Requests</h2>
             {app.canCreateWorkOrders && (
               <Button size="sm" variant="outline" onClick={() => setWoDialogOpen(true)}>
                 <Plus className="mr-1 h-4 w-4" /> New request
@@ -226,7 +226,7 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{w.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {[w.unit_name ? `Unit ${w.unit_name}` : "Common area", w.vendor_name, formatDate(w.created_at)]
+                        {[w.unit_name ? `Unit ${w.unit_name}` : "Shared Area", w.vendor_name, formatDate(w.created_at)]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>

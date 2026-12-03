@@ -45,9 +45,9 @@ export type PropertyTab = (typeof PROPERTY_TABS)[number];
 
 export const RENT_FILTERS = [
   { value: "all", label: "Rent status: All" },
-  { value: "late", label: "Rent status: Late" },
-  { value: "partial", label: "Rent status: Partially paid" },
-  { value: "due", label: "Rent status: Due" },
+  { value: "late", label: "Rent status: Overdue" },
+  { value: "partial", label: "Rent status: Partially Paid" },
+  { value: "due", label: "Rent status: Unpaid" },
   { value: "paid", label: "Rent status: Paid" },
   { value: "none", label: "Rent status: None due" },
 ] as const;
@@ -60,19 +60,19 @@ export type FactChip = { label: string; tone: ChipTone };
 
 export const PROPERTIES_READ_ONLY_NOTE = {
   title: "Need to add or change a property?",
-  body: "Landlord Gopher keeps property details up to date. Send us a message and we'll take care of it.",
-  action: "Message Landlord Gopher",
+  body: "The Landlord Gopher Team keeps property details up to date. Send us a message and we'll take care of it.",
+  action: "Message the Landlord Gopher Team",
 } as const;
 
 export const PROPERTIES_EMPTY = {
   title: "No properties are linked to your account yet.",
-  body: "Landlord Gopher links your properties for you. Send a message and we'll take care of it.",
-  action: "Message Landlord Gopher",
+  body: "The Landlord Gopher Team links your properties for you. Send a message and we'll take care of it.",
+  action: "Message the Landlord Gopher Team",
 } as const;
 
 export const PROPERTIES_ERROR = {
   title: "We couldn't load your properties.",
-  body: "Check your connection and try again. If this keeps happening, message Landlord Gopher.",
+  body: "Check your connection and try again. If this keeps happening, message the Landlord Gopher Team.",
 } as const;
 
 export const PROPERTY_ERROR = {
@@ -314,12 +314,12 @@ export function buildPropertyDetailModel(input: DetailInput): PropertyDetailMode
         caption: `${units.length ? Math.round((occupied / units.length) * 100) : 0}% occupancy`,
       },
       {
-        label: `Collected · ${SHORT_MONTHS[now.getMonth()].toUpperCase()}`,
+        label: `Rent Collected · ${SHORT_MONTHS[now.getMonth()].toUpperCase()}`,
         value: rent.percent == null ? "—" : `${rent.percent}%`,
         caption: rent.collectedCaption,
       },
       {
-        label: "Open requests",
+        label: "Open Requests",
         value: String(openOrders.length),
         caption: breakdown.caption,
       },
@@ -401,7 +401,7 @@ function buildPropertyCardModel(input: {
     id: input.property.id,
     name: input.property.name,
     address: address || "Address not on file",
-    unreadLabel: unread === 0 ? null : unread === 1 ? "1 unread message" : `${unread} unread messages`,
+    unreadLabel: unread === 0 ? null : unread === 1 ? "1 unread conversation" : `${unread} unread conversations`,
     chips: [
       { label: plural(unitCount, "unit"), tone: "neutral" },
       occupancyChip(occupied, unitCount, detailsReady ? units : []),
@@ -414,7 +414,7 @@ function buildPropertyCardModel(input: {
         label: `Rent · ${month}`,
         value: detailsReady && rent ? rentFact(rent, currency, allVacant) : unavailable,
       },
-      { label: "Open requests", value: detailsReady ? requestFact(openOrders) : unavailable },
+      { label: "Open Requests", value: detailsReady ? requestFact(openOrders) : unavailable },
       {
         label: "Last activity",
         value: detailsReady ? lastActivity(input.workOrders, input.documents, input.now) : unavailable,
@@ -527,15 +527,15 @@ function isLate(charge: RentCharge, today: string): boolean {
 
 function rentChip(rent: RentClass): FactChip {
   if (rent.status === "late") {
-    return { label: rent.lateCount === 1 ? "Rent: 1 late" : `Rent: ${rent.lateCount} late`, tone: "warning" };
+    return { label: rent.lateCount === 1 ? "Rent: 1 overdue" : `Rent: ${rent.lateCount} overdue`, tone: "warning" };
   }
   if (rent.status === "partial") {
     return {
-      label: rent.partialCount === 1 ? "Rent: 1 partial" : `Rent: ${rent.partialCount} partial`,
+      label: rent.partialCount === 1 ? "Rent: 1 partially paid" : `Rent: ${rent.partialCount} partially paid`,
       tone: "warning",
     };
   }
-  if (rent.status === "due") return { label: "Rent: due", tone: "info" };
+  if (rent.status === "due") return { label: "Rent: unpaid", tone: "info" };
   if (rent.status === "paid") return { label: "Rent: paid", tone: "success" };
   return { label: "Rent: none due", tone: "neutral" };
 }
@@ -545,7 +545,7 @@ function rentFact(rent: RentClass, currency: string, allVacant: boolean): string
     return allVacant ? "No rent due · unit vacant" : "No rent recorded this month";
   }
   const collected = `${formatMoney(rent.collected, currency)} of ${formatMoney(rent.total, currency)} collected`;
-  if (rent.lateBalance > 0) return `${collected} · ${formatMoney(rent.lateBalance, currency)} late`;
+  if (rent.lateBalance > 0) return `${collected} · ${formatMoney(rent.lateBalance, currency)} overdue`;
   if (rent.outstanding > 0) return `${collected} · ${formatMoney(rent.outstanding, currency)} outstanding`;
   return collected;
 }
@@ -599,16 +599,16 @@ function chargeRow(charge: RentCharge, currency: string, now: Date): RentRowMode
       id: `charge-${charge.id}`,
       title,
       detail: paid,
-      badge: { label: `Late · ${plural(days, "day")}`, tone: "warning" },
+      badge: { label: `Overdue · ${plural(days, "day")}`, tone: "warning" },
     };
   }
   if (charge.status === "partial") {
-    return { id: `charge-${charge.id}`, title, detail: `${paid} paid`, badge: { label: "Partial", tone: "warning" } };
+    return { id: `charge-${charge.id}`, title, detail: `${paid} paid`, badge: { label: "Partially Paid", tone: "warning" } };
   }
   if (charge.status === "paid" || charge.amount_paid >= charge.amount) {
     return { id: `charge-${charge.id}`, title, detail: paid, badge: { label: "Paid", tone: "success" } };
   }
-  return { id: `charge-${charge.id}`, title, detail: paid, badge: { label: "Due", tone: "info" } };
+  return { id: `charge-${charge.id}`, title, detail: paid, badge: { label: "Unpaid", tone: "info" } };
 }
 
 function attentionItems(input: {
@@ -630,9 +630,9 @@ function attentionItems(input: {
     items.push({
       id: `rent-${charge.id}`,
       kind: "rent",
-      title: [`Rent ${plural(days, "day")} late`, where].filter(Boolean).join(" · "),
+      title: [`Rent ${plural(days, "day")} overdue`, where].filter(Boolean).join(" · "),
       detail: `${formatMoney(charge.amount_paid, input.currency)} paid · ${formatMoney(remaining, input.currency)} still due`,
-      badge: { label: `Late · ${plural(days, "day")}`, tone: "warning" },
+      badge: { label: `Overdue · ${plural(days, "day")}`, tone: "warning" },
     });
   }
   const unitIds = new Set(input.units.map((unit) => unit.id));
@@ -648,7 +648,7 @@ function attentionItems(input: {
       id: `lease-${lease.id}`,
       kind: "lease",
       title: [`Lease ends ${when}`, where].filter(Boolean).join(" · "),
-      detail: `Lease ends ${weekdayDate(lease.end_date)}. Ask Landlord Gopher about a renewal.`,
+      detail: `Lease ends ${weekdayDate(lease.end_date)}. Ask the Landlord Gopher Team about a renewal.`,
     });
   }
   return items;
@@ -762,16 +762,16 @@ function unitCard(input: {
     const paid = `${formatMoney(charge.amount_paid, input.currency)} of ${formatMoney(charge.amount, input.currency)}`;
     if (isLate(charge, today)) {
       const days = Math.max(1, daysBetween(charge.due_date, today));
-      badge = { label: `Late · ${plural(days, "day")}`, tone: "warning" };
+      badge = { label: `Overdue · ${plural(days, "day")}`, tone: "warning" };
       rentLine = `${paid} paid`;
     } else if (charge.status === "partial") {
-      badge = { label: "Partial", tone: "warning" };
+      badge = { label: "Partially Paid", tone: "warning" };
       rentLine = `${paid} paid`;
     } else if (charge.status === "paid" || charge.amount_paid >= charge.amount) {
       badge = { label: "Paid", tone: "success" };
       rentLine = `${paid} paid`;
     } else {
-      badge = { label: "Due", tone: "info" };
+      badge = { label: "Unpaid", tone: "info" };
       rentLine = paid;
     }
   }
@@ -826,9 +826,9 @@ function unitCard(input: {
 function requestRow(order: WorkOrder): RequestRowModel {
   const place = order.unit_name?.trim()
     ? `Unit ${order.unit_name.trim()}`
-    : "Common area";
+    : "Shared Area";
   const priority = priorityLevel(order.priority);
-  const priorityLabel = priority === "Emergency" ? "Emergency" : priority === "High" ? "High priority" : null;
+  const priorityLabel = priority === "Emergency" ? "Emergency" : priority === "High" ? "High Priority" : null;
   const meta = [requestNumber(order), place, priorityLabel].filter(Boolean).join(" · ");
   const next = order.status === "closed"
     ? completedLine(order)

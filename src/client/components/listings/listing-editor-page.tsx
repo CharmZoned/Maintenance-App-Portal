@@ -477,7 +477,7 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
     setNotice({
       message: result.already_published
         ? "This version is already live."
-        : `Published. ${published.headline ?? "The listing"} is live on Current Listings.`,
+        : `Published. ${published.headline ?? "The listing"} is live on Rental Listings.`,
       publicUrl: marketingListingUrl(MARKETING_SITE_URL, result.source_id || published.source_id),
     });
   }
@@ -500,24 +500,24 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
       className="lg-title inline-flex max-w-full items-center gap-1.5 transition-colors duration-150 hover:text-muted-foreground"
     >
       <ArrowLeft className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="truncate">Website listings</span>
+      <span className="truncate">Rental Listings</span>
     </button>
   );
 
   if (loadFailed) {
     return (
-      <PageShell title={backLink} section="Website listings">
+      <PageShell title={backLink} section="Rental Listings">
         <ErrorRetry message="This listing could not load. Please try again." onRetry={() => setReloadKey((k) => k + 1)} />
       </PageShell>
     );
   }
   if (notFound) {
     return (
-      <PageShell title={backLink} section="Website listings">
+      <PageShell title={backLink} section="Rental Listings">
         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
           <p className="text-sm text-muted-foreground">We couldn’t find this unit.</p>
           <Button variant="outline" onClick={() => navigate("/listings")}>
-            Back to website listings
+            Back to Rental Listings
           </Button>
         </div>
       </PageShell>
@@ -525,7 +525,7 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
   }
   if (!loaded) {
     return (
-      <PageShell title={backLink} section="Website listings">
+      <PageShell title={backLink} section="Rental Listings">
         <div className="space-y-3" aria-busy="true" aria-live="polite">
           <p className="text-sm text-muted-foreground">Loading listing…</p>
           <SkeletonRow />
@@ -555,7 +555,7 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
   const statusLine = status?.live
     ? "Live on your website"
     : status?.marketed
-      ? "Marked for the website, but hidden"
+      ? "Marked for Marketing, but hidden"
       : status?.last_event_type === "taken_down"
         ? "Taken down"
         : "Not on your website";
@@ -575,7 +575,7 @@ export function ListingEditorPage({ unitId, navigate }: { unitId: number; naviga
   return (
     <PageShell
       title={backLink}
-      section="Website listings"
+      section="Rental Listings"
       meta={`${place} · ${statusLine}`}
       actions={
         publicUrl ? (
@@ -1156,8 +1156,8 @@ function PublishDialog({
           <DialogTitle>{isUpdate ? "Publish these changes?" : "Publish this listing?"}</DialogTitle>
           <DialogDescription>
             {isUpdate
-              ? "The live listing is replaced with this draft on Current Listings."
-              : "The home appears on Current Listings, where anyone can see it."}
+              ? "The live listing is replaced with this draft on Rental Listings."
+              : "The home appears on Rental Listings, where anyone can see it."}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid gap-2 rounded-sm bg-muted p-3 text-sm">

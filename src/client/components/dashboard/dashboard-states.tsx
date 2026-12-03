@@ -85,7 +85,7 @@ export function DashboardEmpty({
           conversations will appear here.
         </p>
         <AdminButton variant="default" className="min-w-40" onClick={onAddProperty}>
-          Add property
+          Add Property
         </AdminButton>
         {statsLines.length > 0 ? (
           <div className="lg-caption min-w-0 max-w-full text-muted-foreground">

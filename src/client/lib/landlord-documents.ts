@@ -10,7 +10,7 @@ import type { DocumentVisibility, PropertyDocument } from "@/types";
  *
  * Later landlord screens should build row copy through `landlordDocumentRowModel`
  * and group lists through `groupLandlordDocuments`. Share-direction filters
- * ("Shared with me" / "I shared") stay with the documents screen.
+ * ("Shared with Me" / "Shared by Landlords") stay with the documents screen.
  *
  * TODO(data-gap): rows have `uploaded_by_role` but no uploader display name.
  * Pass `uploaderName` when the caller can resolve one.
@@ -28,9 +28,9 @@ export type LandlordDocumentRowModel = {
   title: string;
   fileKind: LandlordDocumentFileKind;
   badge: LandlordDocumentBadge;
-  /** "Whole building" or "Unit 1A". */
+  /** "Entire Property" or "Unit 1A". */
   scopeLabel: string;
-  /** "Tenant and you" or "You and Landlord Gopher". */
+  /** "Tenant and you" or "You and the Landlord Gopher Team". */
   audienceLabel: string;
   /** "Uploaded by Ada Admin · 10 Feb · 0.4 MB". */
   uploadedLine: string;
@@ -49,7 +49,7 @@ type GroupInput = ScopeDoc & {
 export type LandlordDocumentGroup<T> = {
   /** "building" or "unit:<id>". */
   key: string;
-  /** "WHOLE BUILDING" or "UNIT 1A · TINA RENTER". */
+  /** "ENTIRE PROPERTY" or "UNIT 1A · TINA RENTER". */
   label: string;
   documents: T[];
 };
@@ -118,14 +118,14 @@ export function documentBadge(
 }
 
 export function documentScopeLabel(doc: ScopeDoc): string {
-  if (doc.unit_id == null && !doc.unit_name?.trim()) return "Whole building";
+  if (doc.unit_id == null && !doc.unit_name?.trim()) return "Entire Property";
   const name = doc.unit_name?.trim();
   if (name) return `Unit ${name}`;
   return `Unit #${doc.unit_id}`;
 }
 
 export function documentScopeGroupLabel(doc: ScopeDoc, occupantName?: string | null): string {
-  if (doc.unit_id == null && !doc.unit_name?.trim()) return "WHOLE BUILDING";
+  if (doc.unit_id == null && !doc.unit_name?.trim()) return "ENTIRE PROPERTY";
   const unit = doc.unit_name?.trim() || `#${doc.unit_id}`;
   const who = occupantName?.trim();
   const unitLabel = `UNIT ${unit.toUpperCase()}`;
@@ -135,16 +135,16 @@ export function documentScopeGroupLabel(doc: ScopeDoc, occupantName?: string | n
 /**
  * Who else can see the file, in the row's words.
  * Tenant-visible rows read "Tenant and you". Landlord-visible (not tenant)
- * rows read "You and Landlord Gopher".
+ * rows read "You and the Landlord Gopher Team".
  */
 export function documentAudienceLabel(visibility: DocumentVisibility): string {
   switch (visibility) {
     case "tenant":
       return "Tenant and you";
     case "landlord":
-      return "You and Landlord Gopher";
+      return "You and the Landlord Gopher Team";
     case "staff":
-      return "Landlord Gopher";
+      return "Administrators Only";
     default:
       return "You";
   }
@@ -152,8 +152,8 @@ export function documentAudienceLabel(visibility: DocumentVisibility): string {
 
 /** Phone line under the badge. Scope is omitted when the section heading already says it. */
 export function documentAudienceLine(scopeLabel: string, audienceLabel: string, showScope: boolean): string {
-  if (showScope && scopeLabel) return `${scopeLabel} · Shared with: ${audienceLabel}`;
-  return `Shared with: ${audienceLabel}`;
+  if (showScope && scopeLabel) return `${scopeLabel} · Shared With: ${audienceLabel}`;
+  return `Shared With: ${audienceLabel}`;
 }
 
 /**

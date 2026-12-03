@@ -104,7 +104,7 @@ export function UnitDialog({ open, onOpenChange, propertyId, unit, onSaved }: Pr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{unit ? "Edit unit" : "New unit"}</DialogTitle>
+          <DialogTitle>{unit ? "Edit Unit" : "Add Unit"}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
           <div>
@@ -157,13 +157,13 @@ export function UnitDialog({ open, onOpenChange, propertyId, unit, onSaved }: Pr
         <DialogFooter className="mt-2">
           {unit && app.canMutatePortfolio && (
             <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>
-              Delete
+              Delete Unit
             </Button>
           )}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           {app.canMutatePortfolio && (
             <Button type="button" onClick={save} disabled={saving || !name.trim()}>
-              {unit ? "Save changes" : "Create unit"}
+              {unit ? "Save Changes" : "Save Unit"}
             </Button>
           )}
         </DialogFooter>
@@ -176,6 +176,7 @@ export function UnitDialog({ open, onOpenChange, propertyId, unit, onSaved }: Pr
           onOpenChange={setConfirming}
           title={`Delete unit "${unit.name}"?`}
           description="Its leases and rent history go with it. This cannot be undone."
+          confirmLabel="Delete Unit"
           onConfirm={remove}
         />
       ) : null}

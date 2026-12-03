@@ -164,7 +164,7 @@ export type ReadyHomeModel = {
   maintenance: {
     unavailable: boolean;
     countLine: string;
-    /** "Billed: $120 this month · $120 this year"; null when the billed read failed. */
+    /** "Completed Maintenance Total: $120 this month · $120 this year"; null when the billed read failed. */
     billedLine: string | null;
     rows: MaintenanceRowModel[];
   };
@@ -294,7 +294,7 @@ export function buildReadyHome(input: {
       },
       {
         id: "requests",
-        label: "Open requests",
+        label: "Open Requests",
         value: orders == null ? "—" : String(openOrders.length),
         detail: orders == null ? "Couldn't load requests" : holdOrders.length ? `${holdOrders.length} on hold` : "None on hold",
         href: "/maintenance",
@@ -531,7 +531,7 @@ export function LandlordHomePage({ navigate, search = "" }: { navigate: (to: str
 
   return (
     <PageShell
-      title={<LandlordPortalTitle crumb="Landlord portal / Home" />}
+      title={<LandlordPortalTitle crumb="Landlord Portal / Home" />}
       width="max-w-none"
       titleIsPageHeading={false}
       compactMobile
@@ -620,7 +620,7 @@ function ErrorHome({
       <div className="flex justify-center py-10">
         <ErrorRetry
           className="w-full max-w-[32.5rem]"
-          message="We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher."
+          message="We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message the Landlord Gopher Team."
           onRetry={onRetry}
         />
       </div>
@@ -646,11 +646,11 @@ function EmptyHome({
         </span>
         <h2 className="mt-4 lg-section text-foreground">No properties are linked to your account yet.</h2>
         <p className="mt-2 max-w-3xl lg-body text-muted-foreground">
-          Landlord Gopher links your properties once your management agreement is set up. Message us and
+          The Landlord Gopher Team links your properties once your management agreement is set up. Message us and
           we&apos;ll get you connected.
         </p>
         <Button type="button" variant="brand" size="touch" className="mt-4 hidden md:inline-flex" onClick={onMessage}>
-          Message Landlord Gopher
+          Message the Landlord Gopher Team
         </Button>
       </section>
     </div>
@@ -775,10 +775,10 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
       <PhoneActions onMessage={onMessage} onReport={onReport} />
     </header>
     <CompactKpiGrid label="Portfolio" onNavigate={navigate} tiles={[
-      { id: "rent", label: "Rent collected", value: model.rent.unavailable ? "—" : `${model.rent.percent}%`, detail: model.rent.unavailable ? "Unavailable" : "This month", href: "/rent" },
+      { id: "rent", label: "Rent Collected", value: model.rent.unavailable ? "—" : `${model.rent.percent}%`, detail: model.rent.unavailable ? "Unavailable" : "This month", href: "/rent" },
       { ...occupancy, detail: occupancy.detail },
       { ...requests, detail: model.maintenance.unavailable ? "Unavailable" : model.maintenance.countLine },
-      { id: "messages", label: "Unread messages", value: unreadMessages ?? "—", detail: unreadMessages === undefined ? "Unavailable" : "From your inbox", href: "/messages" },
+      { id: "messages", label: "Unread Conversations", value: unreadMessages ?? "—", detail: unreadMessages === undefined ? "Unavailable" : "From your inbox", href: "/messages" },
     ]} />
 
     <CollapsibleSection sectionId="owner-attention" title="Needs your attention"
@@ -814,9 +814,9 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
       <ShowAllLink label="Open messages" href="/messages" onNavigate={navigate} />
     </CollapsibleSection>
 
-    <CollapsibleSection sectionId="owner-support" title="Support" summary="Contact Landlord Gopher">
+    <CollapsibleSection sectionId="owner-support" title="Support" summary="Contact the Landlord Gopher Team">
       <SupportContactNotice variant="list" />
-      <Button type="button" variant="secondary" size="touch" className="mt-3 w-full" onClick={onMessage}>Message office</Button>
+      <Button type="button" variant="secondary" size="touch" className="mt-3 w-full" onClick={onMessage}>Message the Landlord Gopher Team</Button>
     </CollapsibleSection>
   </div>;
 }
@@ -842,11 +842,11 @@ function HomeIntro({
         <div className="hidden gap-2 md:flex">
           {onReport ? (
             <Button type="button" variant="brand" size="touch" onClick={onReport}>
-              Report an issue
+              Request Maintenance
             </Button>
           ) : null}
           <Button type="button" variant={onReport ? "secondary" : "brand"} size="touch" onClick={onMessage}>
-            Message Landlord Gopher
+            Message the Landlord Gopher Team
           </Button>
         </div>
       }
@@ -862,7 +862,7 @@ function PhoneActions({ onMessage, onReport }: { onMessage: () => void; onReport
       <div className={cn("flex gap-2", !onReport && "block")}>
         {onReport ? (
           <Button type="button" variant="brand" size="touch" className="min-w-0 flex-1" onClick={onReport}>
-            Report issue
+            Request Maintenance
           </Button>
         ) : null}
         <Button
@@ -872,7 +872,7 @@ function PhoneActions({ onMessage, onReport }: { onMessage: () => void; onReport
           className={onReport ? "min-w-0 flex-1" : "w-full"}
           onClick={onMessage}
         >
-          Message office
+          Message the Landlord Gopher Team
         </Button>
       </div>
     </div>
@@ -925,7 +925,7 @@ function AttentionCard({
           <div className="min-w-0">
             <p className="lg-body-medium text-foreground">Nothing needs you right now.</p>
             <p className="lg-caption text-muted-foreground">
-              Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.
+              Emergency requests, overdue rent, leases ending soon and anything waiting on you will show up here.
             </p>
           </div>
         </div>
@@ -1078,7 +1078,7 @@ function RentCard({
               aria-valuenow={rent.percent}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="Rent collected"
+              aria-label="Rent Collected"
             >
               <div className="h-full rounded-xs bg-success-solid" style={{ width: `${rent.percent}%` }} />
             </div>
@@ -1100,7 +1100,7 @@ function RentCard({
             </p>
           ) : null}
           <Button type="button" variant="secondary" size="touch" className="w-full" onClick={() => navigate("/rent")}>
-            View rent roll
+            View Rent Summary
           </Button>
         </div>
       )}
@@ -1144,7 +1144,7 @@ function MaintenanceCard({
           {maintenance.billedLine ? (
             <p className="mt-1 lg-body text-foreground">{maintenance.billedLine}</p>
           ) : (
-            <p className="mt-1 lg-caption text-muted-foreground">Billed amounts couldn&apos;t be loaded.</p>
+            <p className="mt-1 lg-caption text-muted-foreground">Completed Maintenance Total couldn&apos;t be loaded.</p>
           )}
           {maintenance.rows.length === 0 ? (
             <p className="mt-4 lg-body text-muted-foreground">No open requests.</p>
@@ -1305,11 +1305,11 @@ function SupportCard({ onMessage, className }: { onMessage: () => void; classNam
       <h2 id="home-support" className="lg-section text-foreground">
         A little help, when you need it.
       </h2>
-      <p className="mt-3 hidden lg-body text-muted-foreground md:block">Your Landlord Gopher contact</p>
+      <p className="mt-3 hidden lg-body text-muted-foreground md:block">Your Landlord Gopher Team contact</p>
       <SupportContactNotice variant="list" className="mt-2" />
       <p className="mt-1 lg-caption text-muted-foreground">Or message us and we&apos;ll get you connected.</p>
       <Button type="button" variant="secondary" size="touch" className="mt-4 w-full" onClick={onMessage}>
-        Message
+        Message the Landlord Gopher Team
       </Button>
     </section>
   );
@@ -1428,7 +1428,7 @@ function rankAttention(input: {
     const unit = charge.unit_name?.trim();
     const tenant = person(charge.tenant_first_name, charge.tenant_last_name);
     const property = charge.property_name?.trim() || "Property";
-    const lateLabel = days == null ? "Overdue" : `Late ${days} ${days === 1 ? "day" : "days"}`;
+    const lateLabel = days == null ? "Overdue" : `Overdue ${days} ${days === 1 ? "day" : "days"}`;
     items.push({
       kind: "link",
       id: `rent-${charge.id}`,
@@ -1438,7 +1438,7 @@ function rankAttention(input: {
       title:
         days == null
           ? `${unit ? `Unit ${unit} ` : ""}rent overdue · ${formatMoney(outstanding)} outstanding`
-          : `${unit ? `Unit ${unit} ` : ""}rent ${days} ${days === 1 ? "day" : "days"} late · ${formatMoney(outstanding)} outstanding`,
+          : `${unit ? `Unit ${unit} ` : ""}rent ${days} ${days === 1 ? "day" : "days"} overdue · ${formatMoney(outstanding)} outstanding`,
       context: [property, tenant, lateLabel].filter(Boolean).join(" · "),
       href: charge.property_id != null ? `/properties/${charge.property_id}` : "/properties",
     });
@@ -1514,7 +1514,7 @@ function rankAttention(input: {
       documentId: doc.id,
       model: {
         ...model,
-        title: `New document from Landlord Gopher · ${model.title}`,
+        title: `New document from the Landlord Gopher Team · ${model.title}`,
       },
     });
   }
@@ -1539,7 +1539,7 @@ function urgentAttention(order: WorkOrder): AttentionItem | null {
     score: (emergency ? 3000 : 900) + (Number.isFinite(created) ? created / 1e13 : 0),
     tone: "warning",
     icon: "alert",
-    title: `${emergency ? "Emergency" : "High priority"} · ${order.title}`,
+    title: `${emergency ? "Emergency" : "High Priority"} · ${order.title}`,
     context: [requestLabel(order), order.property_name?.trim(), unit ? `Unit ${unit}` : null, toRequestStatus(order)]
       .filter(Boolean)
       .join(" · "),
@@ -1607,7 +1607,7 @@ function propertyCard(
     { label: plural(units, "unit", "units"), tone: "neutral" },
     { label: `${occupied} of ${units} occupied`, tone: "neutral" },
   ];
-  if (facts.chargesKnown && facts.late > 0) chips.push({ label: `Rent · ${facts.late} late`, tone: "warning" });
+  if (facts.chargesKnown && facts.late > 0) chips.push({ label: `Rent · ${facts.late} overdue`, tone: "warning" });
   if (facts.ordersKnown) {
     chips.push(
       facts.open > 0
@@ -1677,11 +1677,11 @@ function rentCard(input: {
     outstanding <= 0
       ? "Nothing outstanding"
       : lateUnits > 0
-        ? `${formatMoney(outstanding)} outstanding · ${plural(lateUnits, "unit", "units")} late`
+        ? `${formatMoney(outstanding)} outstanding · ${plural(lateUnits, "unit", "units")} overdue`
         : `${formatMoney(outstanding)} outstanding`;
   const badges: RentCardModel["badges"] = [];
   if (active.length > 0) badges.push({ label: `Paid ${paidCount}`, tone: "success" });
-  if (lateCharges.length > 0) badges.push({ label: `Late ${lateCharges.length}`, tone: "warning" });
+  if (lateCharges.length > 0) badges.push({ label: `Overdue ${lateCharges.length}`, tone: "warning" });
   if (input.vacant > 0) badges.push({ label: `Vacant ${input.vacant}`, tone: "neutral" });
   return {
     title,
@@ -1701,8 +1701,8 @@ function pendingLine(pending: PendingPayment[] | null): string | null {
   const methods = new Set(pending.map((row) => paymentMethodLabel(row.method)));
   const method = methods.size === 1 ? [...methods][0] : "";
   return method
-    ? `Awaiting verification ${formatMoney(total)} · ${method}`
-    : `Awaiting verification ${formatMoney(total)}`;
+    ? `Awaiting Payment Verification ${formatMoney(total)} · ${method}`
+    : `Awaiting Payment Verification ${formatMoney(total)}`;
 }
 
 function maintenanceCard(
@@ -1795,7 +1795,7 @@ function activityItems(input: {
     items.push({
       id: `doc-${doc.id}`,
       icon: "file",
-      event: fromOffice ? `Landlord Gopher shared "${model.title.replace(/^New document from Landlord Gopher · /, "")}"` : `Document added "${doc.title}"`,
+      event: fromOffice ? `The Landlord Gopher Team shared "${model.title.replace(/^New document from the Landlord Gopher Team · /, "")}"` : `Document added "${doc.title}"`,
       meta: [doc.property_name, documentScopeLabel(doc), formatDocumentDate(doc.created_at, input.now)]
         .filter(Boolean)
         .join(" · "),

@@ -242,8 +242,8 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
         <LandlordPortalTitle
           crumb={
             property?.name
-              ? `Landlord portal / Properties / ${property.name}`
-              : "Landlord portal / Properties"
+              ? `Landlord Portal / Properties / ${property.name}`
+              : "Landlord Portal / Properties"
           }
         />
       }
@@ -280,7 +280,7 @@ export function LandlordPropertyPage({ id, navigate }: { id: number; navigate: (
                 Try again
               </Button>
               <Button type="button" variant="secondary" size="touch" onClick={() => messageOffice()}>
-                Message the office
+                Message the Landlord Gopher Team
               </Button>
             </>
           }
@@ -394,14 +394,14 @@ function PropertyBody({
         action={
           <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
             <Button type="button" variant="secondary" size="touch" onClick={() => onMessage()}>
-              Message the office
+              Message the Landlord Gopher Team
             </Button>
             <Button type="button" variant="secondary" size="touch" onClick={() => openShare()}>
               Share a document
             </Button>
             {onReport ? (
               <Button type="button" variant="brand" size="touch" className="col-span-2 md:col-span-1" onClick={onReport}>
-                Report an issue
+                Request Maintenance
               </Button>
             ) : null}
           </div>
@@ -514,7 +514,7 @@ function Overview({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="lg-section text-foreground">{model.rent.title}</h2>
               <Button type="button" variant="secondary" size="touch" className="hidden sm:inline-flex" onClick={onRent}>
-                View rent roll
+                View Rent Summary
               </Button>
             </div>
             <p className="lg-stat text-foreground">{model.rent.headline}</p>
@@ -538,7 +538,7 @@ function Overview({
               </div>
             ))}
             <Button type="button" variant="secondary" size="touch" className="w-full sm:hidden" onClick={onRent}>
-              View rent roll
+              View Rent Summary
             </Button>
           </section>
 
@@ -572,12 +572,12 @@ function Overview({
 
           <section className="flex flex-col gap-2 rounded-sm border border-border bg-muted p-6">
             <h2 className="lg-section text-foreground">A little help, when you need it.</h2>
-            <p className="lg-body-medium text-foreground">Landlord Gopher</p>
+            <p className="lg-body-medium text-foreground">Landlord Gopher Team</p>
             <p className="lg-caption text-muted-foreground">
-              Message the office about this property. We keep the details up to date.
+              Message the Landlord Gopher Team about this property. We keep the details up to date.
             </p>
             <Button type="button" variant="secondary" size="touch" className="mt-1 w-full" onClick={() => onMessage()}>
-              Message the office
+              Message the Landlord Gopher Team
             </Button>
           </section>
         </div>
@@ -618,7 +618,7 @@ function RentPanel({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <RentMonthSwitcher label={rentModel.periodLabel} onPrev={onPrev} onNext={onNext} />
           <Button type="button" variant="secondary" size="touch" onClick={onRentRoll}>
-            View full rent roll
+            View Full Rent Summary
           </Button>
         </div>
       </div>
@@ -636,14 +636,14 @@ function RentPanel({
       ) : rentError ? (
         <StatusBanner
           title="We couldn't load rent for this month."
-          body="Check your connection and try again. If this keeps happening, message the office."
+          body="Check your connection and try again. If this keeps happening, message the Landlord Gopher Team."
           actions={
             <>
               <Button type="button" variant="secondary" size="touch" onClick={onRetry}>
                 Try again
               </Button>
               <Button type="button" variant="secondary" size="touch" onClick={onMessage}>
-                Message the office
+                Message the Landlord Gopher Team
               </Button>
             </>
           }
@@ -678,7 +678,7 @@ function AttentionRow({ item, onMessage }: { item: AttentionItem; onMessage: Mes
       {item.badge ? <ToneBadge chip={item.badge} /> : null}
       {item.kind === "lease" ? (
         <Button type="button" variant="secondary" size="touch" onClick={() => onMessage([item.title])}>
-          Message the office
+          Message the Landlord Gopher Team
         </Button>
       ) : null}
     </div>
@@ -773,13 +773,13 @@ function UnitCard({
         <p className="mt-1 lg-body text-foreground">{unit.rentLine}</p>
       </div>
       <div>
-        <p className="lg-label uppercase text-muted-foreground">Open requests</p>
+        <p className="lg-label uppercase text-muted-foreground">Open Requests</p>
         <p className="mt-1 lg-body text-foreground">{unit.requestsLine}</p>
         {unit.requestBadge ? <div className="mt-2"><ToneBadge chip={unit.requestBadge} /></div> : null}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" size="touch" onClick={onMessage}>
-          Message the office
+          Message the Landlord Gopher Team
         </Button>
         <Button type="button" variant="secondary" size="touch" onClick={onShareDocument}>
           Share a document
@@ -814,14 +814,14 @@ function RequestsPanel({
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {onReport ? (
           <Button type="button" variant="brand" size="touch" onClick={onReport}>
-            Report an issue
+            Request Maintenance
           </Button>
         ) : null}
         <Button type="button" variant="secondary" size="touch" onClick={onMaintenance}>
           View all maintenance
         </Button>
         <Button type="button" variant="secondary" size="touch" onClick={() => onMessage()}>
-          Message the office
+          Message the Landlord Gopher Team
         </Button>
       </div>
     </section>
@@ -893,10 +893,10 @@ function MessagesPanel({
         </span>
         <div className="min-w-0 flex-1">
           <p className="lg-body-medium text-foreground">Questions about {model.title}?</p>
-          <p className="lg-caption text-muted-foreground">Your conversation with the office stays in Messages.</p>
+          <p className="lg-caption text-muted-foreground">Your conversation with the Landlord Gopher Team stays in Messages.</p>
         </div>
         <Button type="button" variant="secondary" size="touch" onClick={() => onMessage()}>
-          Message the office
+          Message the Landlord Gopher Team
         </Button>
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -944,7 +944,7 @@ function MessageRow({ row, onOpen }: { row: MessageRowModel; onOpen: () => void 
 
 /** Copy under the property Documents heading (LP-B2). */
 export function documentShareHelp(): string {
-  return "Share a lease, notice, or other file with your tenant or Landlord Gopher. It shows up here once you share it.";
+  return "Share a lease, notice, or other file with your tenant or the Landlord Gopher Team. It shows up here once you share it.";
 }
 
 /** @deprecated Use documentShareHelp — kept for older imports during Wave B. */
@@ -996,7 +996,7 @@ function DocumentsPanel({
       <DocumentGroup
         label={documentScopeGroupLabel({ unit_id: null })}
         docs={building?.documents ?? []}
-        empty="No documents for the whole building yet."
+        empty="No documents for the entire property yet."
         downloadingId={downloadingId}
         onDownload={onDownload}
         onShareDocument={() => onShareDocument()}

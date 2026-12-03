@@ -78,10 +78,10 @@ describe("landlord document helpers", () => {
   });
 
   it("names whole-building and unit scope", () => {
-    expect(documentScopeLabel(doc())).toBe("Whole building");
+    expect(documentScopeLabel(doc())).toBe("Entire Property");
     expect(documentScopeLabel(doc({ unit_id: 11, unit_name: "1A" }))).toBe("Unit 1A");
     expect(documentScopeLabel(doc({ unit_id: 12, unit_name: null }))).toBe("Unit #12");
-    expect(documentScopeGroupLabel(doc())).toBe("WHOLE BUILDING");
+    expect(documentScopeGroupLabel(doc())).toBe("ENTIRE PROPERTY");
     expect(documentScopeGroupLabel(doc({ unit_id: 11, unit_name: "1A" }))).toBe("UNIT 1A");
     expect(documentScopeGroupLabel(doc({ unit_id: 11, unit_name: "1A" }), "Tina Renter")).toBe(
       "UNIT 1A · TINA RENTER",
@@ -90,12 +90,12 @@ describe("landlord document helpers", () => {
 
   it("writes the shared-with line from visibility", () => {
     expect(documentAudienceLabel("tenant")).toBe("Tenant and you");
-    expect(documentAudienceLabel("landlord")).toBe("You and Landlord Gopher");
-    expect(documentAudienceLabel("staff")).toBe("Landlord Gopher");
-    expect(documentAudienceLine("Whole building", "Tenant and you", true)).toBe(
-      "Whole building · Shared with: Tenant and you",
+    expect(documentAudienceLabel("landlord")).toBe("You and the Landlord Gopher Team");
+    expect(documentAudienceLabel("staff")).toBe("Administrators Only");
+    expect(documentAudienceLine("Entire Property", "Tenant and you", true)).toBe(
+      "Entire Property · Shared With: Tenant and you",
     );
-    expect(documentAudienceLine("Whole building", "Tenant and you", false)).toBe("Shared with: Tenant and you");
+    expect(documentAudienceLine("Entire Property", "Tenant and you", false)).toBe("Shared With: Tenant and you");
   });
 
   it("formats uploaded lines with a weekday only for the past week", () => {
@@ -120,7 +120,7 @@ describe("landlord document helpers", () => {
       title: "House rules",
       fileKind: "PDF",
       badge: "Notice",
-      scopeLabel: "Whole building",
+      scopeLabel: "Entire Property",
       audienceLabel: "Tenant and you",
       uploadedLine: "Uploaded by Ada Admin · 10 Feb · 0.4 MB",
     });
@@ -152,7 +152,7 @@ describe("landlord document helpers", () => {
       { uploaderName: "Ada Admin", now: NOW },
     );
     expect(boiler.badge).toBe("Other");
-    expect(boiler.audienceLabel).toBe("You and Landlord Gopher");
+    expect(boiler.audienceLabel).toBe("You and the Landlord Gopher Team");
     expect(boiler.uploadedLine.startsWith("Uploaded by Ada Admin · Sun 15 Nov")).toBe(true);
 
     expect(landlordDocumentRowModel(doc({ uploaded_by_role: "admin" }), { uploadedByYou: true, now: NOW }).uploadedLine).toContain(
@@ -180,7 +180,7 @@ describe("landlord document helpers", () => {
 
     expect(sections.map((section) => section.propertyName)).toEqual(["Birch House", "Maple Court"]);
     expect(sections[1].groups.map((group) => group.label)).toEqual([
-      "WHOLE BUILDING",
+      "ENTIRE PROPERTY",
       "UNIT 1A · TINA RENTER",
       "UNIT 1B",
     ]);

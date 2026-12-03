@@ -37,7 +37,7 @@ describe("tenant mobile home data and disclosure", () => {
     const navigate = await render();
     expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("$700");
     expect(host.querySelector("#tenant-messages")?.textContent).toContain("7 unread conversations");
-    const home = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("Property manager"))!;
+    const home = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("Contact details are not available in the portal yet."))!;
     expect(home.closest("[hidden]")).toBeNull();
     expect(home.querySelector("button[aria-expanded]")).toBeNull();
     expect(home.compareDocumentPosition(host.querySelector("[data-compact-kpis]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -48,17 +48,17 @@ describe("tenant mobile home data and disclosure", () => {
     expect(requestLink?.textContent).toContain("Not assigned yet");
     await act(async () => requestLink?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
     expect(navigate).toHaveBeenCalledWith("/maintenance/1?from=%2Fhome");
-    expect(host.querySelector("#tenant-support")?.textContent).toContain("Urgent repair? Call the office");
+    expect(host.querySelector("#tenant-support")?.textContent).toContain("Urgent Maintenance Help: call the Landlord Gopher Team");
     expect(mocks.orders).toHaveBeenCalledWith({ open_only: true, skip_staff_notes: true });
   });
 
-  it("shows a direct Call office link in the collapsed Support header when an office phone is configured", async () => {
+  it("shows a direct Call the Landlord Gopher Team link in the collapsed Support header when an office phone is configured", async () => {
     const original = SUPPORT_CONTACT.officePhone;
     SUPPORT_CONTACT.officePhone = { label: "Office phone", value: "(555) 010-2000", href: "tel:5550102000", configured: true };
     try {
       await render();
       const callLink = host.querySelector('#tenant-support a[href="tel:5550102000"]');
-      expect(callLink?.textContent).toBe("Call office");
+      expect(callLink?.textContent).toBe("Call the Landlord Gopher Team");
       expect(callLink?.closest("[hidden]")).toBeNull();
     } finally {
       SUPPORT_CONTACT.officePhone = original;
