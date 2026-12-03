@@ -111,12 +111,12 @@ export function ZelleOverlay({
           />
         </div>
 
-        {/* TODO(data-gap): Mark as sent would create Awaiting Verification — no processor table. */}
+        {/* TODO(data-gap): Mark as sent would create Awaiting Payment Verification — no processor table. */}
         <Button type="button" disabled className="h-11 min-h-11 w-full bg-muted text-muted-foreground">
           Mark as sent · unavailable
         </Button>
         <p className="text-xs text-muted-foreground">
-          Marking sent would create Awaiting Verification, not Paid. Only independently confirmed
+          Marking sent would create Awaiting Payment Verification, not Paid. Only independently confirmed
           funds can reduce the balance.
         </p>
 
