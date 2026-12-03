@@ -23,9 +23,9 @@ export function ReleaseDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Release this job?"
-      description="It goes back to the office to reassign. The tenant isn't told why."
+      description="It goes back to the Landlord Gopher Team to reassign. The tenant isn't told why."
       label="Why are you releasing it?"
-      hint="Only the office sees this."
+      hint="Only the Landlord Gopher Team sees this."
       placeholder="e.g. Need a part I can't get this week"
       value={reason}
       onChange={onReasonChange}

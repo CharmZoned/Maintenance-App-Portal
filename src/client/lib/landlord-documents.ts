@@ -297,7 +297,7 @@ function uploaderLabel(
   if (name) return name;
   switch (role) {
     case "admin":
-      return "Admin";
+      return "Administrator";
     case "staff":
       return "Staff";
     case "landlord":

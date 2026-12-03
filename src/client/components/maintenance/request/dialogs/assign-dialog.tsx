@@ -8,7 +8,11 @@ import { personName } from "../request-helpers";
 import { WORKER_PRICE_REQUIRED } from "../../work-order-status";
 import { FieldHint, ShortDialog } from "./short-dialog";
 
-/** Admin "Assign and schedule": who (approved workers, assignableStaff) and the visit window. */
+/**
+ * Admin "Assign Technician and Schedule Visit": who (approved workers,
+ * assignableStaff) and the visit window. One submit needs both, so the title
+ * and button name the combined action (terminology D19).
+ */
 export function AssignDialog({
   open,
   onOpenChange,
@@ -43,23 +47,23 @@ export function AssignDialog({
     <ShortDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Assign and schedule"
+      title="Assign Technician and Schedule Visit"
       description={context}
-      primaryLabel="Assign"
+      primaryLabel="Assign Technician and Schedule Visit"
       primaryDisabled={requiresWorkerPrice || !staffId || !visitPatchFor(visit)}
       busy={busy}
       onPrimary={onAssign}
     >
       <div className="grid gap-1.5">
-        <Label htmlFor="assign-staff">Assign to</Label>
+        <Label htmlFor="assign-staff">Assignee</Label>
         <Select value={staffId} onValueChange={onStaffIdChange}>
           <SelectTrigger id="assign-staff" className="h-11 md:h-8">
-            <SelectValue placeholder="Choose a person" />
+            <SelectValue placeholder="Choose a technician" />
           </SelectTrigger>
           <SelectContent>
             {people.map((s) => (
               <SelectItem key={s.id} value={String(s.id)}>
-                {personName(s.first_name, s.last_name)} · {s.job_title?.trim() || "Maintenance"}
+                {personName(s.first_name, s.last_name)} · {s.job_title?.trim() || "Maintenance Technician"}
               </SelectItem>
             ))}
           </SelectContent>
@@ -70,7 +74,7 @@ export function AssignDialog({
         <div>
           <FieldHint>{WORKER_PRICE_REQUIRED}</FieldHint>
           <Button type="button" variant="link" size="touch" className="px-0 md:h-7" disabled={busy} onClick={onAddCost}>
-            Add cost
+            Add Technician Pay
           </Button>
         </div>
       ) : null}

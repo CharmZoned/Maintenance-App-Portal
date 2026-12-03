@@ -5,7 +5,7 @@ import { formatVisit, visitChoiceFrom, type VisitChoice } from "@/lib/request-st
 import type { RequestViewerRole } from "@/lib/request-timeline";
 import type { MaintenancePhoto, WorkOrderStatus } from "@/types";
 import { visitPatchFor } from "../visit-window-fields";
-import { changedPriceFields, WORKER_PRICE_REQUIRED } from "../work-order-status";
+import { changedPriceFields, WORKER_PRICE_REQUIRED, WORKER_PRICE_REQUIRED_SERVER_ERROR } from "../work-order-status";
 import { completionProof, lastReopenedAt } from "./completion-proof";
 import type { EditDetailsDraft } from "./dialogs/edit-details-dialog";
 import { assigneeName, dayStamp } from "./request-helpers";
@@ -30,7 +30,7 @@ const STATUS_ERROR = "Couldn't change the status. Try again.";
 const SAVE_ERROR = "Couldn't save. Try again.";
 
 /**
- * "What fixed it?" drafts by request id, kept while the app is open, so a
+ * "Work Summary" drafts by request id, kept while the app is open, so a
  * worker who cancels the Complete dialog to go take a photo finds their notes
  * again. Cleared once the job is completed.
  */
@@ -136,7 +136,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
         } else {
           setCompleteError("Couldn't mark it completed. Check your connection and try again.");
         }
-      } else if (raw === WORKER_PRICE_REQUIRED) {
+      } else if (raw === WORKER_PRICE_REQUIRED_SERVER_ERROR || raw === WORKER_PRICE_REQUIRED) {
         setDialog(null);
         failure(WORKER_PRICE_REQUIRED);
         refresh();
@@ -188,7 +188,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
           openAssign();
           return;
         }
-        void applyStatus("scheduled", {}, `${assignee ?? "Worker"} assigned for ${formatVisit(current)}.`);
+        void applyStatus("scheduled", {}, `${assignee ?? "Technician"} assigned for ${formatVisit(current)}.`);
         return;
       case "open":
         // "New" means not assigned yet (spec §1), so clear the assignee.
@@ -204,7 +204,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
     const staffId = Number(assignStaffId);
     const visit = visitPatchFor(assignVisit);
     if (!staffId || !visit || requiresWorkerPrice) return;
-    const name = assigneeName({ assigned_staff_id: staffId }, staffMap) ?? "Worker";
+    const name = assigneeName({ assigned_staff_id: staffId }, staffMap) ?? "Technician";
     await applyStatus(
       "scheduled",
       { assigned_staff_id: staffId, ...visit },
@@ -287,7 +287,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
     try {
       await app.updateWorkOrder(current.id, patch);
       setDialog(null);
-      success("Cost saved.");
+      success("Maintenance amounts saved.");
       refresh();
     } catch {
       failure(SAVE_ERROR);
@@ -366,7 +366,7 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
       await data.releaseMaintenanceRequest(current.id, reason);
       setDialog(null);
       // The job is no longer this worker's: it leaves their list (and this page).
-      app.setNotice("Job released. The office will reassign it.");
+      app.setNotice("Job released. The Landlord Gopher Team will reassign it.");
       navigate(backLinkFor(role).to);
     } catch {
       setReleaseError("Couldn't release the job. Check your connection and try again.");
@@ -402,13 +402,13 @@ export function useRequestActions({ id, app, role, navigate, viewerUserId, detai
     try {
       await data.reopenMaintenanceRequestNotFixed(current.id, note);
       setDialog(null);
-      success("Request reopened. We've let the office know.");
+      success("Request reopened. We've let the Landlord Gopher Team know.");
       await load({ silent: true });
     } catch (err) {
       const raw = (err as Error)?.message ?? "";
       setNotFixedError(
         /already confirmed/i.test(raw)
-          ? "You already confirmed this is fixed. Report a new request instead."
+          ? "You already confirmed this is fixed. Submit a new maintenance request instead."
           : "Couldn't reopen the request. Check your connection and try again.",
       );
     } finally {

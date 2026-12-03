@@ -11,7 +11,7 @@ const house: LandlordDocumentRowModel = {
   title: "House rules.pdf",
   fileKind: "PDF",
   badge: "Notice",
-  scopeLabel: "Whole building",
+  scopeLabel: "Entire Property",
   audienceLabel: "Tenant and you",
   uploadedLine: "Uploaded by Ada Admin · 10 Feb · 0.4 MB",
 };
@@ -19,11 +19,11 @@ const house: LandlordDocumentRowModel = {
 describe("landlord pattern components", () => {
   it("uses the frame breadcrumb on desktop and the brand on phone", () => {
     const html = renderToStaticMarkup(
-      createElement(LandlordPortalTitle, { crumb: "Landlord portal / Properties / Maple Court" }),
+      createElement(LandlordPortalTitle, { crumb: "Landlord Portal / Properties / Maple Court" }),
     );
     expect(html).toContain("Landlord Gopher");
     expect(html).toContain("md:hidden");
-    expect(html).toContain("Landlord portal / Properties / Maple Court");
+    expect(html).toContain("Landlord Portal / Properties / Maple Court");
     expect(html).toContain("hidden");
     expect(html).toContain("md:inline");
   });
@@ -31,12 +31,12 @@ describe("landlord pattern components", () => {
   it("lets a screen replace the phone label without changing the breadcrumb", () => {
     const html = renderToStaticMarkup(
       createElement(LandlordPortalTitle, {
-        crumb: "Landlord portal / Maintenance / #MR-001000",
+        crumb: "Landlord Portal / Maintenance / #MR-001000",
         mobileLabel: "#MR-001000",
       }),
     );
     expect(html).toContain("#MR-001000");
-    expect(html).toContain("Landlord portal / Maintenance / #MR-001000");
+    expect(html).toContain("Landlord Portal / Maintenance / #MR-001000");
     expect(html).not.toContain("Landlord Gopher");
   });
 
@@ -51,8 +51,8 @@ describe("landlord pattern components", () => {
     expect(html).toContain("House rules.pdf");
     expect(html).toContain("PDF");
     expect(html).toContain("Notice");
-    expect(html).toContain("Whole building · Shared with: Tenant and you");
-    expect(html).toContain("Shared with");
+    expect(html).toContain("Entire Property · Shared With: Tenant and you");
+    expect(html).toContain("Shared With");
     expect(html).toContain("Tenant and you");
     expect(html).toContain("Uploaded by Ada Admin · 10 Feb · 0.4 MB");
     expect(html).toContain("Download House rules.pdf");
@@ -69,8 +69,8 @@ describe("landlord pattern components", () => {
         onDownload: () => undefined,
       }),
     );
-    expect(html).toContain("Shared with: Tenant and you");
-    expect(html).not.toContain("Whole building");
+    expect(html).toContain("Shared With: Tenant and you");
+    expect(html).not.toContain("Entire Property");
   });
 
   it("renders the page intro and section headings later screens reuse", () => {

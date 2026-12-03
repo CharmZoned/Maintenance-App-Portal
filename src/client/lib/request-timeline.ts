@@ -303,7 +303,7 @@ function statusSentence(ev: MaintenanceStatusEvent, actor: TimelinePerson, ctx: 
     case SYSTEM_NOTES.offered:
       return { text: `${who} offered this job to workers`, internal: true };
     case SYSTEM_NOTES.offerWithdrawn:
-      return { text: `${who} withdrew the job offer`, internal: true };
+      return { text: `${who} withdrew this job from Available Jobs`, internal: true };
     case SYSTEM_NOTES.released:
       return { text: `${who} released this job`, internal: true };
     case SYSTEM_NOTES.tenantConfirmed:

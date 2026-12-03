@@ -44,12 +44,12 @@ import {
 } from "./request-list-sort";
 
 /**
- * Maintenance worker home: Figma Worker / U7 My jobs (spec §6, worker column).
+ * Maintenance worker home: Figma Worker / U7 My Jobs (spec §6, worker column).
  *
- * Sections To handle / Upcoming / Job offers / On hold / Recently completed, each a
+ * Sections To handle / Upcoming / Available Jobs / On hold / Recently completed, each a
  * card built from the shared RequestListTable (so every section's columns line
  * up). One tap on a row opens the ONE request page (/maintenance/:id), where the
- * worker has Start work / Put on hold / Mark completed. The old "Edit work
+ * worker has Start work / Put on hold / Mark Completed. The old "Edit work
  * order" dialog is no longer used for workers. `?wo=<id>` deep links (calendar,
  * notifications, messages) redirect to the same page.
  */
@@ -85,7 +85,7 @@ export function jobContextLine(order: WorkOrder): string {
   const parts: string[] = [];
   if (order.property_name?.trim()) parts.push(order.property_name.trim());
   if (order.unit_name?.trim()) parts.push(`Unit ${order.unit_name.trim()}`);
-  else if (order.property_name?.trim()) parts.push("Common area");
+  else if (order.property_name?.trim()) parts.push("Shared Area");
   const tenant = isJobOffer(order)
     ? ""
     : [order.tenant_first_name, order.tenant_last_name].filter(Boolean).join(" ").trim();
@@ -141,9 +141,9 @@ export function sortJobs(orders: readonly WorkOrder[], sort: JobSort): WorkOrder
 }
 
 /**
- * Group into the My jobs sections, in display order; empty sections are dropped.
+ * Group into the My Jobs sections, in display order; empty sections are dropped.
  * Without self-claim (FEATURES.workerSelfClaim off: admins assign at launch)
- * there is no Job offers section: pool jobs are left out entirely.
+ * there is no Available Jobs section: pool jobs are left out entirely.
  */
 export function groupJobsWith(
   orders: readonly WorkOrder[],
@@ -155,7 +155,7 @@ export function groupJobsWith(
   const groups = new Map<JobSection, WorkOrder[]>(JOB_SECTIONS.map((label) => [label, []]));
   for (const o of orders) {
     const section = jobSectionFor(o, now);
-    if (section === "Job offers" && !offers) continue;
+    if (section === "Available Jobs" && !offers) continue;
     groups.get(section)!.push(o);
   }
   // Desktop keeps five recent completions; phone requests the full set for true counts.
@@ -280,14 +280,14 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
   const thumbnails = useRequestThumbnails(useMemo(() => isPhone ? [] : shown.map((o) => o.id), [shown, isPhone]));
 
   const offers = FEATURES.workerSelfClaim;
-  const counted = offers ? orders : orders.filter((o) => jobSectionFor(o, now) !== "Job offers");
+  const counted = offers ? orders : orders.filter((o) => jobSectionFor(o, now) !== "Available Jobs");
   const openCount = counted.filter((o) => o.status !== "closed").length;
   const todayItems = sections.find((s) => s.label === "To handle")?.items ?? [];
   const todayCount = todayItems.length;
   // Earlier-day and earlier-today visits nobody started sit under To handle, so
   // the count says how many of them are missed (each row says "(missed)").
   const missedCount = todayItems.filter((o) => visitMissed(o, now)).length;
-  const mineOpen = counted.filter((o) => o.status !== "closed" && jobSectionFor(o, now) !== "Job offers").length;
+  const mineOpen = counted.filter((o) => o.status !== "closed" && jobSectionFor(o, now) !== "Available Jobs").length;
   const meta =
     loading || listError
       ? undefined
@@ -300,7 +300,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
             : `${openCount} on offer`;
 
   return (
-    <PageShell title="My jobs" meta={meta} compactMobile>
+    <PageShell title="My Jobs" meta={meta} compactMobile>
       {!loading && !listError && isPhone ? (
         <MobileJobs orders={orders} now={now} updatedAt={updatedAt} sort={sort} onSortChange={setSort} onOpen={openJob} />
       ) : null}
@@ -332,7 +332,7 @@ export function MyJobsPage({ search = "", replace, navigate }: MyJobsPageProps =
                 <h2 id={headingId} className="lg-section text-foreground">
                   {section.label} <span className="font-normal text-muted-foreground">· {section.items.length}</span>
                 </h2>
-                {section.label === "Job offers" ? (
+                {section.label === "Available Jobs" ? (
                   <p className="-mt-1.5 text-sm leading-5 text-muted-foreground">
                     Offered to workers whose trades match the job. Open one to accept it.
                   </p>
@@ -384,7 +384,7 @@ function MobileJobs({ orders, now, updatedAt, sort, onSortChange, onOpen }: {
     "To handle": { id: "jobs-to-handle", ...handle },
     Upcoming: { id: "jobs-upcoming", ...upcoming },
     "On hold": { id: "jobs-on-hold", ...held },
-    "Job offers": { id: "jobs-offers", ...offers },
+    "Available Jobs": { id: "jobs-offers", ...offers },
     "Recently completed": { id: "jobs-completed", ...completed },
   };
   const groups = groupJobsWith(orders, items => sort
@@ -410,7 +410,7 @@ function MobileJobs({ orders, now, updatedAt, sort, onSortChange, onOpen }: {
   );
   return <div className="space-y-3 md:hidden">
     <UpdatedAgo updatedAt={updatedAt} />
-    <CompactKpiGrid columns={3} label="My jobs at a glance" tiles={[
+    <CompactKpiGrid columns={3} label="My Jobs at a glance" tiles={[
       { id: "to-handle", label: "To handle", value: toHandle.length, detail: missed ? `${missed} missed` : undefined, tone: missed ? "danger" : "default", onSelect: () => focusGroup("To handle") },
       { id: "upcoming", label: "Upcoming", value: future.length, onSelect: () => focusGroup("Upcoming") },
       { id: "on-hold", label: "On hold", value: itemsFor("On hold").length, onSelect: () => focusGroup("On hold") },
@@ -450,14 +450,14 @@ function MobileJobSection({ label, items, now, sectionId, open, onOpenChange, on
       {emergency > 0 ? <SectionStatusChip tone="danger">{emergency} {emergency === 1 ? "emergency" : "emergencies"}</SectionStatusChip> : null}</>}
     contentClassName="px-0 pb-0">
     {items.length === 0 ? <p className="px-3 pb-3 text-sm text-muted-foreground">{label === "To handle" ? "Check Upcoming for your next visit." : empty}</p> : <>
-      {label === "Job offers" ? <p className="px-3 pb-2 text-sm text-muted-foreground">Open an offer to review it.</p> : null}
+      {label === "Available Jobs" ? <p className="px-3 pb-2 text-sm text-muted-foreground">Open an available job to review it.</p> : null}
       <ul className="divide-y divide-border" aria-label={`${label} jobs`}>
         {visible.map(order => {
           const status = toRequestStatus(order);
           const priority = priorityLevel(order.priority);
           const when = jobScheduledLabel(order);
           const nextStep = requestNextStep(order, { omitAssignee: true, startedAt: started.get(order.id), now });
-          const place = [order.property_name, order.unit_name ? `Unit ${order.unit_name}` : order.property_name ? "Common area" : null].filter(Boolean).join(" · ") || "Location not provided";
+          const place = [order.property_name, order.unit_name ? `Unit ${order.unit_name}` : order.property_name ? "Shared Area" : null].filter(Boolean).join(" · ") || "Location not provided";
           const tenant = isJobOffer(order) ? "" : [order.tenant_first_name, order.tenant_last_name].filter(Boolean).join(" ");
           return <li key={order.id}>
             <a href={withFrom(jobPath(order))} onClick={event => {
@@ -474,7 +474,7 @@ function MobileJobSection({ label, items, now, sectionId, open, onOpenChange, on
               </div>
               <p className="mt-1 break-words text-sm leading-5">{place}</p>
               {tenant ? <p className="break-words text-xs leading-4 text-muted-foreground">{tenant}</p> : null}
-              <p className="mt-1 break-words text-xs leading-4 text-muted-foreground">{order.permission_to_enter ? "OK to enter if absent" : "Permission to enter if absent not granted"}</p>
+              <p className="mt-1 break-words text-xs leading-4 text-muted-foreground">{order.permission_to_enter ? "OK to enter if absent" : "Schedule Entry with Tenant"}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2"><StatusChip status={status} />{priority ? <PriorityChip level={priority} /> : null}</div>
               {nextStep && nextStep !== when && nextStep !== "Not scheduled yet" ? <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-muted-foreground">{nextStep}</p> : null}
             </a>

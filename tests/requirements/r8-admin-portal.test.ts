@@ -211,7 +211,7 @@ describe("[R8] Admin web portal", () => {
   describe("the portal is limited to the right people", () => {
     test("the admin-only screens have nothing to show a worker", async () => {
       await signInApp("worker");
-      await expect(data.listUserAccounts()).rejects.toThrow(/only admins/i);
+      await expect(data.listUserAccounts()).rejects.toThrow(/only administrators/i);
     });
 
     test("a tenant's data layer returns only tenant-scoped data", async () => {

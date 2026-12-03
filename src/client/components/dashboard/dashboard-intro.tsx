@@ -38,7 +38,7 @@ export function DashboardIntro({
         <h1 className="lg-title break-words text-foreground">{intro.greeting}</h1>
         {mobile ? <UpdatedAgo updatedAt={updatedAt} /> : <p className="lg-caption break-words text-muted-foreground">{intro.dateLine}</p>}
       </div>
-      <div className={cn("flex shrink-0 flex-wrap items-center gap-3", mobile && "w-full justify-center [&>button]:min-w-0")}>
+      <div className={cn("flex shrink-0 flex-wrap items-center gap-3", mobile && "w-full justify-center gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:px-3")}>
         {canCreateRequest ? (
           <AdminButton variant="default" className="min-w-36" onClick={onNewRequest}>
             Request Maintenance

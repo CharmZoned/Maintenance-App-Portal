@@ -45,8 +45,8 @@ const DEFAULT_PERMISSION: PermissionChoice = "no";
 
 const PRIORITY_CHOICES: readonly ChoiceOption<UiPriority>[] = [
   { value: "normal", label: "Normal" },
-  // Stores DB 'high', so it reads "High" like everywhere else.
-  { value: "urgent", label: "High" },
+  // Stores DB 'high', so it reads "High Priority" like everywhere else (D09).
+  { value: "urgent", label: "High Priority" },
   { value: "emergency", label: "Emergency" },
 ];
 
@@ -335,10 +335,10 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
           <div className="space-y-5 p-6">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Requests / New request
+                Maintenance Requests / Request Maintenance
               </p>
               <DialogTitle className="lg-section mt-2">
-                Request maintenance
+                Request Maintenance
               </DialogTitle>
               <DialogDescription className="mt-2 text-sm text-muted-foreground">
                 {homeLabel}
@@ -488,7 +488,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
 
             <div className="space-y-1.5">
               <Label htmlFor="tenant-permission" className="text-xs font-semibold">
-                Permission to enter <span aria-hidden>*</span>
+                Permission to Enter <span aria-hidden>*</span>
               </Label>
               <Select
                 value={permission}
@@ -504,7 +504,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="yes">Yes, if no one home</SelectItem>
-                  <SelectItem value="no">No — please schedule first</SelectItem>
+                  <SelectItem value="no">Schedule Entry with Tenant</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -538,7 +538,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
                     ? "Loading…"
                     : phase === "failed"
                       ? "Try again"
-                      : "Submit"}
+                      : "Submit Maintenance Request"}
               </Button>
             </div>
             <p id="tenant-submit-status" aria-live="polite" className="-mt-2 min-h-4 text-xs leading-4 text-muted-foreground">

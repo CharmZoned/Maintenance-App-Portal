@@ -26,7 +26,7 @@ export function RequestDetailsCard({
   assigneeRole: string;
   status: RequestStatus;
   completed: boolean;
-  /** Landlord: what they are billed, once the job is completed (landlordBilledLabel). */
+  /** Landlord: Completed Maintenance Amount, once the job is completed (landlordBilledLabel). */
   billed: string | null;
   /** Staff / landlord on a completed request: what the tenant said (tenantFixSummary). */
   tenantCheck: string | null;
@@ -46,24 +46,24 @@ export function RequestDetailsCard({
       />
       <div className="flex flex-col gap-4 md:grid md:grid-cols-3 md:gap-6">
         <ReadOnlyField
-          label="Entry"
-          value={order.permission_to_enter ? "OK to enter if absent" : "Arrange a time with the tenant"}
+          label="Permission to Enter"
+          value={order.permission_to_enter ? "OK to enter if absent" : "Schedule Entry with Tenant"}
         />
-        <ReadOnlyField label="Assigned to" value={assignee ? `${assignee} · ${assigneeRole}` : "Not assigned yet"} />
+        <ReadOnlyField label="Assignee" value={assignee ? `${assignee} · ${assigneeRole}` : "Not assigned yet"} />
         <ReadOnlyField
-          label="Scheduled"
+          label="Scheduled Visit"
           // New = open with nobody assigned: never "scheduled", whatever scheduled_at holds (spec §1).
           value={(status !== "New" && formatVisit(order)) || "Not scheduled yet"}
         />
       </div>
       {completed ? (
         <ReadOnlyField
-          label="What fixed it"
+          label="Work Summary"
           value={<p className="whitespace-pre-wrap break-words">{order.resolution_notes?.trim() || "Not recorded"}</p>}
         />
       ) : null}
-      {completed && tenantCheck ? <ReadOnlyField label="Tenant check" value={tenantCheck} /> : null}
-      {billed ? <ReadOnlyField label="Billed" value={billed} /> : null}
+      {completed && tenantCheck ? <ReadOnlyField label="Tenant Feedback" value={tenantCheck} /> : null}
+      {billed ? <ReadOnlyField label="Completed Maintenance Amount" value={billed} /> : null}
     </section>
   );
 }

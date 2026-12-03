@@ -249,9 +249,9 @@ export function TenantRequestsPage({
             message={
               completedEmpty
                 ? "No completed requests yet."
-                : "Nothing open. Report a problem if something needs fixing."
+                : "Nothing open. Request maintenance if something needs fixing."
             }
-            actionLabel={!completedEmpty && canReport ? "Report a problem" : undefined}
+            actionLabel={!completedEmpty && canReport ? "Request Maintenance" : undefined}
             onAction={!completedEmpty && canReport ? () => setSubmitOpen(true) : undefined}
           />
         </div>
@@ -273,7 +273,7 @@ export function TenantRequestsPage({
 
   return (
     <PageShell
-      title="Requests"
+      title="Maintenance Requests"
       meta={loading || listError ? undefined : `${openCount} open`}
       width="max-w-none"
       actions={
@@ -285,14 +285,14 @@ export function TenantRequestsPage({
           disabled={!canReport}
           title={noUnit ? "Ask staff to assign a unit first" : undefined}
         >
-          <Plus className="h-4 w-4" /> Report a problem
+          <Plus className="h-4 w-4" /> Request Maintenance
         </Button>
       }
     >
       {noUnit ? (
         <p className="rounded-sm bg-warning-tint px-3 py-2 text-sm text-warning" role="note">
-          Your account isn’t linked to a unit yet. Ask staff to assign a unit before reporting a
-          problem.
+          Your account isn’t linked to a unit yet. Ask staff to assign a unit before requesting
+          maintenance.
         </p>
       ) : null}
 
@@ -322,7 +322,7 @@ export function TenantRequestsPage({
           onClick={() => setSubmitOpen(true)}
           disabled={!canReport}
         >
-          <Plus className="h-4 w-4" /> Report a problem
+          <Plus className="h-4 w-4" /> Request Maintenance
         </Button>
       </div>
 

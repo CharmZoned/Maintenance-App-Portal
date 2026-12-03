@@ -164,7 +164,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-/** The Figma admin "New request" field list (§5), in order. */
+/** The Figma admin "New request" ("Request Maintenance", D18) field list (§5), in order. */
 export function AdminNewRequestFields({
   values,
   errors,
@@ -255,7 +255,7 @@ export function AdminNewRequestFields({
                   {u.name}
                 </SelectItem>
               ))}
-              <SelectItem value={COMMON_AREA}>Common area</SelectItem>
+              <SelectItem value={COMMON_AREA}>Shared Area</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -420,7 +420,7 @@ export interface AdminNewRequestDialogProps {
  * Admin "New request" (Figma 28:58861, spec §5). Replaces the old 11-field
  * "New work order" create dialog. Unit first: choosing a unit fills in its
  * current tenant. Assigning, prices, vendor and notes happen on the request
- * page afterwards. Phone: full screen with a sticky "Create request" bar.
+ * page afterwards. Phone: full screen with a sticky "Submit Maintenance Request" bar.
  */
 export function AdminNewRequestDialog({
   open,
@@ -655,7 +655,7 @@ export function AdminNewRequestDialog({
                 <div className="flex items-start gap-3 border-b border-border px-4 py-3 md:border-0 md:px-5 md:pb-0 md:pt-5">
                   <div className="min-w-0 flex-1 space-y-1 pt-2 md:pt-0">
                     <DialogPrimitive.Title className="lg-section">
-                      New request
+                      Request Maintenance
                     </DialogPrimitive.Title>
                     <DialogPrimitive.Description className="text-sm leading-5 text-muted-foreground">
                       For a problem reported by phone, by email or in person.
@@ -757,7 +757,7 @@ export function AdminNewRequestDialog({
                     className="h-11 flex-1 px-4 md:h-7 md:flex-none md:px-2"
                     disabled={saving}
                   >
-                    {saving ? "Creating…" : "Create request"}
+                    {saving ? "Submitting…" : "Submit Maintenance Request"}
                   </Button>
                 </div>
               </form>

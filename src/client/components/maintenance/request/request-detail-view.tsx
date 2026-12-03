@@ -71,9 +71,9 @@ import { TenantFixCheck, tenantFixState, tenantFixSummary } from "./tenant-fix-c
  */
 export function landlordRequestShellTitle(requestNumber?: string) {
   const crumb = requestNumber
-    ? `Landlord portal / Maintenance / ${requestNumber}`
-    : "Landlord portal / Maintenance";
-  return <LandlordPortalTitle crumb={crumb} mobileLabel={requestNumber ?? "Maintenance"} />;
+    ? `Landlord Portal / Maintenance Requests / ${requestNumber}`
+    : "Landlord Portal / Maintenance Requests";
+  return <LandlordPortalTitle crumb={crumb} mobileLabel={requestNumber ?? "Maintenance Requests"} />;
 }
 
 /**
@@ -138,7 +138,7 @@ export interface RequestDetailViewProps {
   onConfirmFixed?: () => void;
   /** Tenant, completed request: "Still a problem" (opens the note dialog). */
   onStillProblem?: () => void;
-  /** Landlord: "Message the office about this request". */
+  /** Landlord: "Message the Landlord Gopher Team" (about this request). */
   onMessageOffice?: () => void;
   /** Back label when the page was opened from somewhere else (`?from=`). */
   backLabel?: string;
@@ -342,7 +342,7 @@ export function RequestDetailView({
               onMessageOffice ? (
                 <Button variant="secondary" size="touch" className="md:h-8 md:px-3" onClick={onMessageOffice}>
                   <MessageSquare aria-hidden />
-                  Message the office about this request
+                  Message the Landlord Gopher Team
                 </Button>
               ) : null
             }
@@ -376,7 +376,7 @@ export function RequestDetailView({
             <RequestDetailsCard
               order={order}
               assignee={assignee}
-              assigneeRole={assigneeStaff?.job_title?.trim() || "Maintenance"}
+              assigneeRole={assigneeStaff?.job_title?.trim() || "Maintenance Technician"}
               status={status}
               completed={completed}
               billed={role === "landlord" ? landlordBilledLabel(order) : null}
@@ -403,8 +403,9 @@ export function RequestDetailView({
               formatWhen={formatActivityStamp}
               composer={composer}
               readOnlyNote={
-                canSend && completed ? "This request is completed. Messages are closed." : undefined
+                canSend && completed ? "Messaging unavailable in this request" : undefined
               }
+              requestLabel={`${order.title} ${number}`.trim()}
               onReopen={completed ? onReopen : undefined}
               reopenBusy={busy}
               composerOnPhone={false}

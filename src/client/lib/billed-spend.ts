@@ -16,7 +16,8 @@ export type BilledSpend = {
   year: number;
 };
 
-export const BILLED_LABEL = "Billed";
+/** Visible name of the sum (terminology D12): "Completed Maintenance Total". */
+export const BILLED_LABEL = "Completed Maintenance Total";
 
 type BilledOrder = Pick<WorkOrder, "status" | "landlord_price" | "completed_at" | "created_at">;
 
@@ -68,7 +69,7 @@ export type BilledSpendText = {
   yearAmount: string;
   /** "$120 this month · $120 this year" */
   both: string;
-  /** "Billed: $120 this month · $120 this year" */
+  /** "Completed Maintenance Total: $120 this month · $120 this year" */
   line: string;
 };
 

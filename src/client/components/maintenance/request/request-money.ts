@@ -12,7 +12,7 @@ export function formatPrice(amount: number): string {
 
 /**
  * Cost value for the viewer (mirrors the price-table RLS):
- * admin "Worker $42 · Landlord $55.50" (only parts that are set);
+ * admin "Technician Pay $42 · Landlord Price $55.50" (only parts that are set; D12);
  * worker "$42"; landlord "$55.50"; null when nothing is recorded.
  * The landlord's value is shown only once it is a real bill (landlordBilledLabel).
  */
@@ -24,8 +24,8 @@ export function costLabelFor(
   if (cost === "landlord") return order.landlord_price != null ? formatPrice(order.landlord_price) : null;
   if (cost === "both") {
     const parts = [
-      order.worker_price != null ? `Worker ${formatPrice(order.worker_price)}` : "",
-      order.landlord_price != null ? `Landlord ${formatPrice(order.landlord_price)}` : "",
+      order.worker_price != null ? `Technician Pay ${formatPrice(order.worker_price)}` : "",
+      order.landlord_price != null ? `Landlord Price ${formatPrice(order.landlord_price)}` : "",
     ].filter(Boolean);
     return parts.length ? parts.join(" · ") : null;
   }
@@ -33,7 +33,7 @@ export function costLabelFor(
 }
 
 /**
- * Landlord "Billed $55": the landlord price is what Landlord Gopher bills,
+ * Landlord "Completed Maintenance Amount $55" (D12): the landlord price is what Landlord Gopher bills,
  * but until the job is completed it is only the office's estimate (set when
  * the job is offered or assigned), so a New or in-progress request shows no
  * cost at all rather than a number that may change.

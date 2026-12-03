@@ -31,7 +31,7 @@ function inlineStamp(iso: string | null | undefined): string {
 
 /**
  * Context line under a request title on the property and unit pages.
- * Property page: "Unit 1A · Reported today 2:14 pm" or "Common area · …".
+ * Property page: "Unit 1A · Reported today 2:14 pm" or "Shared Area · …".
  * Unit page (showPlace false): "Reported Fri, Nov 13".
  * Completed rows say when the job was fixed when that date is known.
  */
@@ -42,7 +42,7 @@ export function requestRowContext(
   const parts: string[] = [];
   if (opts?.showPlace !== false) {
     const unit = order.unit_name?.trim();
-    if (order.unit_id == null) parts.push("Common area");
+    if (order.unit_id == null) parts.push("Shared Area");
     else parts.push(unit ? (/^unit\b/i.test(unit) ? unit : `Unit ${unit}`) : "Unit");
   }
   if (!isOpenRequest(order) && order.completed_at) {

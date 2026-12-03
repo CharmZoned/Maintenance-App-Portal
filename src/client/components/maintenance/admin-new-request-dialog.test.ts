@@ -84,7 +84,7 @@ describe("newRequestPayload", () => {
     });
   });
 
-  it("maps Common area and No tenant to null, and never sends staff-only fields", () => {
+  it("maps Shared Area and No tenant to null, and never sends staff-only fields", () => {
     const payload = newRequestPayload({
       ...filled,
       unitChoice: COMMON_AREA,

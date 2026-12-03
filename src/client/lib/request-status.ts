@@ -189,24 +189,24 @@ export function staffQueueTab(status: WorkOrderStatus, assigned: boolean): "need
   return "active";
 }
 
-export type JobSection = "To handle" | "Upcoming" | "Job offers" | "On hold" | "Recently completed";
+export type JobSection = "To handle" | "Upcoming" | "Available Jobs" | "On hold" | "Recently completed";
 
-/** Display order of the My jobs sections. */
-export const JOB_SECTIONS: readonly JobSection[] = ["To handle", "Upcoming", "Job offers", "On hold", "Recently completed"];
+/** Display order of the My Jobs sections. */
+export const JOB_SECTIONS: readonly JobSection[] = ["To handle", "Upcoming", "Available Jobs", "On hold", "Recently completed"];
 
 /**
  * My jobs bucketing (Figma Worker / U7).
  * Past-day and unscheduled open work stay under To handle; future calendar days → Upcoming.
  * `in_progress` stays under To handle even when scheduled later.
  * A job offered to the worker pool but not accepted yet (open, nobody assigned)
- * is not one of the worker's jobs: it goes under "Job offers".
+ * is not one of the worker's jobs: it goes under "Available Jobs" (D22).
  */
 export function jobSectionFor(
   order: Pick<WorkOrder, "status" | "scheduled_at"> & { assigned_staff_id?: number | null },
   now: Date,
 ): JobSection {
   if (order.status === "closed") return "Recently completed";
-  if (order.status === "open" && order.assigned_staff_id === null) return "Job offers";
+  if (order.status === "open" && order.assigned_staff_id === null) return "Available Jobs";
   if (order.status === "on_hold") return "On hold";
   if (order.status === "in_progress") return "To handle";
   if (order.scheduled_at) {
@@ -417,12 +417,22 @@ export type PriorityLevel = "Emergency" | "High";
 /**
  * Words for every stored priority. DB 'urgent' is ALWAYS "Emergency" — never
  * "Urgent" — so a request never says Emergency in one place and Urgent in another.
+ * DB 'high' reads "High Priority" (terminology D09).
  */
 export const PRIORITY_LABEL: Record<WorkOrderPriority, string> = {
   low: "Low",
   normal: "Normal",
-  high: "High",
+  high: "High Priority",
   urgent: "Emergency",
+};
+
+/**
+ * Visible words for a priority badge level (D09). The level keys stay
+ * "Emergency" / "High"; screens show these labels.
+ */
+export const PRIORITY_LEVEL_LABEL: Record<PriorityLevel, string> = {
+  Emergency: PRIORITY_LABEL.urgent,
+  High: PRIORITY_LABEL.high,
 };
 
 /** Options for a priority picker (stored value + shared label). */

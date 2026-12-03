@@ -74,8 +74,8 @@ function render(state: Partial<AppStateValue> = {}) {
 describe("LandlordReportIssuePage", () => {
   it("renders the LRI form chrome and fields", () => {
     const html = render();
-    expect(html).toContain("Report an issue");
-    expect(html).toContain("New request");
+    expect(html).toContain("Request Maintenance");
+    expect(html).toContain("Maintenance Requests");
     expect(html).toContain("Tell Landlord Gopher what needs fixing");
     expect(html).toContain("Property");
     expect(html).toContain("Where is the issue?");
@@ -84,7 +84,7 @@ describe("LandlordReportIssuePage", () => {
     expect(html).toContain("Description");
     expect(html).toContain("Photos");
     expect(html).toContain("Is this an emergency?");
-    expect(html).toContain("Send request");
+    expect(html).toContain("Submit Maintenance Request");
     expect(html).toContain("What happens next");
     expect(html).toContain("Need to talk it through?");
   });
@@ -212,13 +212,13 @@ describe("LandlordReportIssuePage submit", () => {
   }
 
   async function send() {
-    await click(button("Send request"));
+    await click(button("Submit Maintenance Request"));
   }
 
   it("occupied unit: contact the tenant first (permission_to_enter false), emergency → urgent", async () => {
     await paint();
     await chooseWhere("Unit 1A");
-    expect(body()).toContain("Tenant should be contacted to arrange entry");
+    expect(body()).toContain("Schedule Entry with Tenant");
     await fillCore();
     const yes = [...document.querySelectorAll<HTMLInputElement>('input[name="landlord-emergency"]')].find(
       (input) => input.value === "yes",
@@ -252,7 +252,7 @@ describe("LandlordReportIssuePage submit", () => {
   it("vacant unit: no tenant to contact, so permission_to_enter is true", async () => {
     await paint();
     await chooseWhere("Unit 1B");
-    expect(body()).not.toContain("Tenant should be contacted to arrange entry");
+    expect(body()).not.toContain("Schedule Entry with Tenant");
     await fillCore();
     await send();
     expect(submitLandlordRequest.mock.calls[0][0]).toMatchObject({
@@ -265,7 +265,7 @@ describe("LandlordReportIssuePage submit", () => {
   it("common area: unit_id null, permission_to_enter true, one location choice", async () => {
     await paint();
     expect(body()).not.toContain("Whole property");
-    await chooseWhere("Common area");
+    await chooseWhere("Shared Area");
     await fillCore();
     await send();
     expect(submitLandlordRequest.mock.calls[0][0]).toMatchObject({
@@ -304,7 +304,7 @@ describe("LandlordReportIssuePage submit", () => {
   it("photo failure can continue without photos, still without a second request", async () => {
     uploadMaintenancePhoto.mockRejectedValue(new Error("storage down"));
     await paint();
-    await chooseWhere("Common area");
+    await chooseWhere("Shared Area");
     await fillCore();
     await addPhoto("hall.png");
     await send();

@@ -11,6 +11,6 @@ describe("downloadLandlordDocument", () => {
         throw new Error("Object not found");
       }),
     ).rejects.toThrow(DOCUMENT_UNAVAILABLE);
-    expect(DOCUMENT_UNAVAILABLE).toBe("This file isn't available right now. Message the office.");
+    expect(DOCUMENT_UNAVAILABLE).toBe("This file isn't available right now. Message the Landlord Gopher Team.");
   });
 });

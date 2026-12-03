@@ -158,7 +158,7 @@ export function RequestErrorState({ message = REQUEST_LOAD_ERROR, onRetry, backL
 }
 
 export interface RequestNotAvailableStateProps {
-  /** "Maintenance" / "My jobs" / "Requests" — from backLinkFor(role). */
+  /** "Maintenance Requests" / "My Jobs" — from backLinkFor(role). */
   backLabel: string;
   onBack: () => void;
   /** Role-specific primary ("Go to Dashboard" …) from notAvailableActionFor(role). */

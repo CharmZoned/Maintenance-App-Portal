@@ -16,21 +16,22 @@ import type { RequestSectionVisibility, RequestViewerRole } from "./role-visibil
  * Actions card (Figma "UPGRADED — Request" admin frame 25:1219, worker frames
  * 28:26141 / 28:26677; spec §2.5).
  *
- * Admin, top to bottom: the ONE main status control (New: primary "Assign and
- *   schedule" with a secondary "Change status ▾" under it; Assigned / In progress
- *   / On hold: primary "Change status ▾"; Completed: secondary "Change status ▾"),
- *   a divider, Vendor and Cost as values with a tap-to-edit link, a divider,
- *   then "Edit details" and "Delete".
- * Worker: one primary that advances the job (Start work → Mark completed, or
- *   Resume work when on hold), "Put on hold" under it, then the worker price
+ * Admin, top to bottom: the ONE main status control (New: primary "Assign
+ *   Technician and Schedule Visit" with a secondary "Change status ▾" under it;
+ *   Assigned / In progress / On hold: primary "Change status ▾"; Completed:
+ *   secondary "Change status ▾"), a divider, Vendor ("Select Vendor") and
+ *   Maintenance Amounts as values with a tap-to-edit link, a divider, then
+ *   "Edit details" and "Delete".
+ * Worker: one primary that advances the job (Start work → Mark Completed, or
+ *   Resume work when on hold), "Put on hold" under it, then Technician Pay
  *   (read-only: only an admin sets prices). No reassign, reschedule, vendor,
  *   edit or delete.
  * Tenant / landlord: no card (sectionsForRole(role).actionsPanel === false).
  *
  * This card only reports intent. The page opens the small dialogs:
  *   - onChangeStatus("on_hold")  → Put on hold (reason + follow-up date)
- *   - onChangeStatus("closed")   → Mark completed ("What fixed it?")
- *   - onChangeStatus("scheduled") with no assignee / date → Assign and schedule
+ *   - onChangeStatus("closed")   → Mark Completed ("Work Summary")
+ *   - onChangeStatus("scheduled") with no assignee / date → Assign Technician and Schedule Visit
  *   - onDelete                    → the "Delete this request?" confirm
  *
  * Phone (< 768px): the page shows the primary in a sticky bottom bar, so this
@@ -58,11 +59,11 @@ export function workerPrimaryAction(status: RequestStatus): WorkerAction | null 
 
 export const WORKER_ACTION_LABEL: Record<WorkerAction, string> = {
   start: "Start work",
-  complete: "Mark completed",
+  complete: "Mark Completed",
   resume: "Resume work",
 };
 
-/** Stored status each worker action asks for ("closed" opens the Mark completed dialog). */
+/** Stored status each worker action asks for ("closed" opens the Mark Completed dialog). */
 export const WORKER_ACTION_TARGET: Record<WorkerAction, WorkOrderStatus> = {
   start: "in_progress",
   complete: "closed",
@@ -84,11 +85,11 @@ export interface RequestActionsPanelProps {
    */
   dbStatus: WorkOrderStatus;
   busy?: boolean;
-  /** Admin: vendor name, or null for "None" / "Add vendor". Shown only when visibility.vendor. */
+  /** Admin: vendor name, or null for "None" / "Select Vendor". Shown only when visibility.vendor. */
   vendorLabel?: string | null;
-  /** Price text for this viewer ("Worker $42 · Landlord $55.50" / "$42"), or null. See formatMoney. */
+  /** Price text for this viewer ("Technician Pay $42 · Landlord Price $55.50" / "$42"), or null. See formatMoney. */
   costLabel?: string | null;
-  /** Admin: open Assign and schedule (person + date). */
+  /** Admin: open Assign Technician and Schedule Visit (person + date). */
   onAssign?: () => void;
   /** Admin Change status OR worker buttons: target stored status. */
   onChangeStatus?: (next: WorkOrderStatus) => void;
@@ -180,7 +181,7 @@ function WorkerActions({
       {visibility.cost ? (
         <>
           <Divider />
-          <ValueRow label="Cost" value={costLabel || "Not recorded"} />
+          <ValueRow label="Technician Pay" value={costLabel || "Not recorded"} />
         </>
       ) : null}
     </>
@@ -215,9 +216,9 @@ function AdminActions({
   return (
     <>
       {assignFirst ? (
-        // Phone: the sticky bar carries "Assign and schedule".
+        // Phone: the sticky bar carries "Assign Technician and Schedule Visit".
         <Button className="hidden w-full md:inline-flex" disabled={busy} onClick={onAssign}>
-          Assign and schedule
+          Assign Technician and Schedule Visit
         </Button>
       ) : null}
       {onChangeStatus ? (
@@ -241,18 +242,17 @@ function AdminActions({
             <ValueRow
               label="Vendor"
               value={vendorLabel?.trim() || "None"}
-              actionLabel={vendorEditable ? (vendorLabel?.trim() ? "Change" : "Add vendor") : undefined}
-              actionAria={vendorLabel?.trim() ? "Change vendor" : undefined}
+              actionLabel={vendorEditable ? "Select Vendor" : undefined}
               onAction={vendorEditable ? onEditVendor : undefined}
               disabled={busy}
             />
           ) : null}
           {visibility.cost ? (
             <ValueRow
-              label="Cost"
+              label="Maintenance Amounts"
               value={costLabel || "Not recorded"}
-              actionLabel={costEditable ? (costLabel ? "Edit" : "Add cost") : undefined}
-              actionAria={costLabel ? "Edit cost" : undefined}
+              actionLabel={costEditable ? (costLabel ? "Edit" : "Add Amounts") : undefined}
+              actionAria={costLabel ? "Edit Maintenance Amounts" : undefined}
               onAction={costEditable ? onEditCost : undefined}
               disabled={busy}
             />

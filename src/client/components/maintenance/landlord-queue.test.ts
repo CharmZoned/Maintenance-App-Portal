@@ -111,7 +111,7 @@ describe("landlord maintenance queue", () => {
     expect(birch.rows[0]).toMatchObject({
       title: "Boiler making noise",
       priority: null,
-      context: "#MR-000995 · Common area · Birch House · Tue 10 Nov",
+      context: "#MR-000995 · Shared Area · Birch House · Tue 10 Nov",
       status: "On hold",
       statusDetail: "Waiting for part · follow-up Fri 20 Nov",
     });
@@ -120,18 +120,18 @@ describe("landlord maintenance queue", () => {
     expect(maple.subtitle).toBe("12 Maple St, Baltimore · 2 open");
     expect(maple.rows.map((row) => row.title)).toEqual(["Kitchen faucet leaking", "Hallway light out"]);
     expect(maple.rows[0]).toMatchObject({
-      priority: "High priority",
+      priority: "High Priority",
       context: "#MR-001000 · Unit 1A · Reported by Tina Renter · Sat 14 Nov",
       status: "Assigned",
       statusDetail: "Visit Tue 17 Nov",
     });
     expect(maple.rows[1]).toMatchObject({
-      context: "#MR-000998 · Common area · Maple Court · Mon 16 Nov",
+      context: "#MR-000998 · Shared Area · Maple Court · Mon 16 Nov",
       status: "In progress",
       statusDetail: "Started today",
     });
     expect(model.openFooter).toEqual({
-      desktop: "1 request completed this month. See the Completed tab for cost and vendor.",
+      desktop: "1 request completed this month. See the Completed tab for amounts and vendor.",
       phone: "1 completed this month · see Completed tab",
     });
   });
@@ -154,7 +154,7 @@ describe("landlord maintenance queue", () => {
       context: "#MR-000990 · Unit 1B · Reported by Raj Patel · 1 Nov",
     });
     expect(model.completedNotes).toEqual(["Birch House has no completed requests this month."]);
-    expect(model.completedSpendLine).toBe(`Billed: ${formatMoney(180)} this month · ${formatMoney(180)} this year`);
+    expect(model.completedSpendLine).toBe(`Completed Maintenance Total: ${formatMoney(180)} this month · ${formatMoney(180)} this year`);
   });
 
   it("notes properties whose only completed requests are older than this month", () => {
@@ -261,23 +261,23 @@ describe("landlord maintenance queue view", () => {
   it("renders the intro, summary, rows, and view action", () => {
     const html = view();
     expect(html).toContain("Care for your properties");
-    expect(html).toContain("Maintenance");
+    expect(html).toContain("Maintenance Requests");
     expect(html).toContain("Track repairs across your properties and report anything new to Landlord Gopher.");
-    expect(html).toContain("Open requests");
-    expect(html).toContain("Billed");
+    expect(html).toContain("Open Requests");
+    expect(html).toContain("Completed Maintenance Total");
     expect(html).not.toContain("Maintenance spend");
     expect(html).toContain("Kitchen faucet leaking");
-    expect(html).toContain("High priority");
+    expect(html).toContain("High Priority");
     expect(html).toContain("View Kitchen faucet leaking");
     expect(html).toContain("Open · 3");
     expect(html).toContain("1 completed this month · see Completed tab");
-    expect(html).toContain("1 request completed this month. See the Completed tab for cost and vendor.");
-    expect(html).toContain("Report an issue");
+    expect(html).toContain("1 request completed this month. See the Completed tab for amounts and vendor.");
+    expect(html).toContain("Request Maintenance");
   });
 
-  it("omits Report an issue when onReport is not provided", () => {
+  it("omits Request Maintenance when onReport is not provided", () => {
     const html = view({ onReport: undefined });
-    expect(html).not.toContain("Report an issue");
+    expect(html).not.toContain("Request Maintenance");
   });
 
   it("renders the empty, filtered, and error frames", () => {
@@ -285,7 +285,7 @@ describe("landlord maintenance queue view", () => {
     const emptyHtml = view({ model: empty });
     expect(emptyHtml).toContain("No maintenance requests yet.");
     expect(emptyHtml).toContain("Open · 0");
-    expect(emptyHtml).toContain("Report an issue");
+    expect(emptyHtml).toContain("Request Maintenance");
     expect(emptyHtml).not.toContain("Clear filter");
 
     const filtered = buildLandlordQueue({

@@ -45,7 +45,7 @@ export function PhoneActionBar({
     control =
       status === "New" && onAssign ? (
         <Button size="touch" className="w-full" disabled={busy} onClick={onAssign}>
-          Assign and schedule
+          Assign Technician and Schedule Visit
         </Button>
       ) : (
         <RequestStatusMenu current={dbStatus} disabled={busy} onChangeStatus={onChangeStatus}>

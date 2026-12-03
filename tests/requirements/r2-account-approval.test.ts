@@ -194,7 +194,7 @@ describe("[R2] Account approval", () => {
     test("a login with no role cannot be approved until a role is assigned", async () => {
       const login = await roleLessLogin("rory");
       await signInApp("admin");
-      await expect(data.setAccountStatus(login, "approved")).rejects.toThrow(/choose a role before approving/i);
+      await expect(data.setAccountStatus(login, "approved")).rejects.toThrow(/choose a portal role before approving/i);
     });
 
     test("an admin approves a landlord who is linked to a landlord record", async () => {

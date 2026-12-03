@@ -41,9 +41,9 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
   test("Tenant · reports a problem with a photo", async ({ page }, testInfo) => {
     await signIn(page, "tenant");
     await page.goto("/maintenance");
-    await expect(page.getByRole("heading", { name: "Requests" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Maintenance Requests" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Report a problem" }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Request Maintenance" }).filter({ visible: true }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("Unit 1A · Maple Court")).toBeVisible();
     await dialog.locator("#tenant-title").fill(TITLE);
@@ -52,7 +52,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await choose(page, dialog.locator("#tenant-permission"), "Yes, if no one home");
     await dialog.locator("#tenant-photos").setInputFiles(PNG);
     await shot(page, testInfo, "Tenant fills in the request");
-    await dialog.getByRole("button", { name: "Submit", exact: true }).click();
+    await dialog.getByRole("button", { name: "Submit Maintenance Request", exact: true }).click();
 
     await expect(page.getByText(/Request submitted with photos/)).toBeVisible();
     await expect(requestRow(page, TITLE)).toBeVisible();
@@ -62,7 +62,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
   test("Worker · does not see the request before it is assigned", async ({ page }, testInfo) => {
     await signIn(page, "worker");
     await page.goto("/maintenance");
-    await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Jobs" })).toBeVisible();
     await expect(page.getByText(TITLE)).toHaveCount(0);
     await shot(page, testInfo, "Worker's jobs do not include it");
   });
@@ -71,7 +71,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await signIn(page, "admin");
     await page.goto("/maintenance");
     await expect(requestRow(page, TITLE)).toBeVisible();
-    await shot(page, testInfo, "Admin's Needs action list");
+    await shot(page, testInfo, "Admin's Needs Assignment list");
 
     await openFromList(page, TITLE);
     await expect(page.getByRole("heading", { name: TITLE })).toBeVisible();
@@ -81,10 +81,10 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await expect(page.getByText("Request #")).toHaveCount(0);
 
     const openAssignment = () =>
-      page.getByRole("button", { name: "Assign and schedule" }).filter({ visible: true }).first().click();
+      page.getByRole("button", { name: "Assign Technician and Schedule Visit" }).filter({ visible: true }).first().click();
     await openAssignment();
-    const dialog = page.getByRole("dialog", { name: "Assign and schedule" });
-    await expect(dialog.getByText("Add a worker price before assigning this request.")).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Assign Technician and Schedule Visit" });
+    await expect(dialog.getByText("Add technician pay before assigning this request.")).toBeVisible();
     await expect
       .poll(
         async () => {
@@ -101,16 +101,16 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
       await dialog.locator("#assign-date").fill(tomorrow());
     };
     await chooseWorkerAndVisit();
-    await expect(dialog.getByRole("button", { name: "Assign", exact: true })).toBeDisabled();
-    await dialog.getByRole("button", { name: "Add cost", exact: true }).click();
-    const cost = page.getByRole("dialog", { name: "Cost" });
-    await cost.getByLabel("Worker price").fill("140");
+    await expect(dialog.getByRole("button", { name: "Assign Technician and Schedule Visit", exact: true })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Add Technician Pay", exact: true }).click();
+    const cost = page.getByRole("dialog", { name: "Maintenance Amounts" });
+    await cost.getByLabel("Technician Pay").fill("140");
     await cost.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Cost saved.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Maintenance amounts saved.", { exact: true })).toBeVisible();
     await openAssignment();
     await chooseWorkerAndVisit();
     await shot(page, testInfo, "Admin assigns Sam and picks a date");
-    await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+    await dialog.getByRole("button", { name: "Assign Technician and Schedule Visit", exact: true }).click();
 
     await expect(page.getByText(/Sam Fixit assigned for/)).toBeVisible();
     await expect(page.getByText("Assigned", { exact: true }).first()).toBeVisible();
@@ -118,7 +118,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await shot(page, testInfo, "Request is now Assigned");
   });
 
-  test("Worker · opens the job from My jobs and starts work", async ({ page }, testInfo) => {
+  test("Worker · opens the job from My Jobs and starts work", async ({ page }, testInfo) => {
     await signIn(page, "worker");
     await page.goto("/maintenance");
     await requestRow(page, TITLE).click();
@@ -137,9 +137,9 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await expect(page.getByText("Work started.")).toBeVisible();
     await expect(page.getByText("You started work")).toBeVisible();
 
-    // Internal only is off by default: the tenant sees this update.
-    await expect(page.getByRole("switch", { name: "Internal only" })).toHaveAttribute("aria-checked", "false");
-    await page.getByRole("textbox", { name: "Message" }).fill(WORKER_UPDATE);
+    // Internal Message is off by default (a Shared Message): the tenant sees this update.
+    await expect(page.getByRole("switch", { name: "Internal Message" })).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("textbox", { name: "Shared Message" }).fill(WORKER_UPDATE);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText("Message sent.")).toBeVisible();
     await expect(page.getByText(WORKER_UPDATE)).toBeVisible();
@@ -154,7 +154,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await expect(page.getByText("In progress", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Sam Fixit", { exact: false }).first()).toBeVisible();
     await expect(page.getByText(WORKER_UPDATE)).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Internal only" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Internal Message" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open request conversation" })).toHaveCount(0);
 
     await page.getByRole("textbox", { name: "Message" }).fill(TENANT_REPLY);
@@ -170,17 +170,17 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await requestRow(page, TITLE).click();
     await expect(page.getByText(TENANT_REPLY)).toBeVisible();
 
-    await page.getByRole("button", { name: "Mark completed" }).filter({ visible: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Mark completed" });
+    await page.getByRole("button", { name: "Mark Completed" }).filter({ visible: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Mark Completed" });
     await expect(dialog.getByText("Add a photo of the finished work.")).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles({ ...PNG, name: "fixed.png" });
     await expect(dialog.getByRole("img", { name: "Your photo 1" })).toBeVisible();
-    await dialog.getByLabel("What fixed it?").fill(RESOLUTION);
+    await dialog.getByLabel("Work Summary").fill(RESOLUTION);
     await shot(page, testInfo, "Worker records what fixed it");
-    await dialog.getByRole("button", { name: "Mark completed" }).click();
+    await dialog.getByRole("button", { name: "Mark Completed" }).click();
 
     await expect(page.getByText("Marked completed.")).toBeVisible();
-    await expect(page.getByText("This request is completed. Messages are closed.")).toBeVisible();
+    await expect(page.getByText("Messaging unavailable in this request")).toBeVisible();
     await expect(page.getByRole("button", { name: "Open photo 2 of 2" })).toBeVisible();
   });
 
@@ -203,18 +203,18 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await page.goto("/maintenance");
     await page.getByRole("button", { name: "Completed", exact: true }).click();
     await openFromList(page, TITLE);
-    await expect(page.getByText("What fixed it")).toBeVisible();
+    await expect(page.getByText("Work Summary")).toBeVisible();
     await expect(page.getByText(RESOLUTION).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
     await shot(page, testInfo, "Admin reviews the completed job");
   });
 
-  test("Admin · New request picks the unit first, which fills in the tenant", async ({ page }, testInfo) => {
+  test("Admin · Request Maintenance picks the unit first, which fills in the tenant", async ({ page }, testInfo) => {
     await signIn(page, "admin");
     await page.goto("/maintenance");
-    await page.getByRole("button", { name: "New request" }).filter({ visible: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: "New request" });
-    for (const gone of ["Worker price", "Landlord price", "Vendor", "Internal notes"]) {
+    await page.getByRole("button", { name: "Request Maintenance" }).filter({ visible: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Request Maintenance" });
+    for (const gone of ["Technician Pay", "Landlord Price", "Worker price", "Landlord price", "Vendor", "Internal notes"]) {
       await expect(dialog.getByText(gone, { exact: true }), `${gone} is not on the new form`).toHaveCount(0);
     }
     await dialog.locator("#anr-title").fill("Hallway light is out");
@@ -225,7 +225,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await choose(page, dialog.locator("#anr-category"), "Electrical");
     await choose(page, dialog.locator("#anr-priority"), "Emergency");
     await shot(page, testInfo, "Admin fills in the new request");
-    await dialog.getByRole("button", { name: "Create request" }).click();
+    await dialog.getByRole("button", { name: "Submit Maintenance Request" }).click();
 
     await expect(page.getByText("Request created.", { exact: false })).toBeVisible();
     await expect(requestRow(page, "Hallway light is out")).toBeVisible();

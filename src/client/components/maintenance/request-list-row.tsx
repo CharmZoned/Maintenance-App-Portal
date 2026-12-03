@@ -7,6 +7,7 @@ import {
   formatActivityStamp,
   hasScheduledVisit,
   priorityLevel,
+  PRIORITY_LEVEL_LABEL,
   requestNextStep,
   toRequestStatus,
   visitInfo,
@@ -37,7 +38,7 @@ import {
  * to `/maintenance/:id`.
  *
  * Desktop (≥1024): table-like grid with a sortable column header.
- * Tablet (768–1023): same grid without the Assigned to column (the name goes
+ * Tablet (768–1023): same grid without the Assignee column (the name goes
  * back into the next step). Phone (<768): stacked ListRow.
  */
 
@@ -141,7 +142,7 @@ function dateValue(o: WorkOrder, col: RequestDateColumn): string {
 
 /**
  * Next-step words beside the status chip. `withName` is false for the desktop
- * grid, which has its own Assigned to column (spec §6.1). `startedAt` (when the
+ * grid, which has its own Assignee column (spec §6.1). `startedAt` (when the
  * request last moved to In progress) gives "Started today", as on the page.
  */
 export function listNextStep(
@@ -160,7 +161,7 @@ function assigneeFallback(o: WorkOrder, name: string | null): string | null {
 
 // ── Toolbar ─────────────────────────────────────────────────────────
 
-/** Toolbar tab (Needs action / Active / … or Open / Completed). 44px on phone. */
+/** Toolbar tab (Needs Assignment / Active / … or Open / Completed). 44px on phone. */
 export function RequestListTab({
   label,
   active,
@@ -335,7 +336,7 @@ export function RequestListTable({
         <SortHeader label="Request" field="title" sort={sort} onSortChange={onSortChange} />
         {showAssignee ? (
           <SortHeader
-            label="Assigned to"
+            label="Assignee"
             field="assignee"
             sort={sort}
             onSortChange={onSortChange}
@@ -407,7 +408,7 @@ function RequestListRow({
   const ariaLabel = [
     o.title,
     item.context,
-    level ? `${level} priority` : null,
+    level ? PRIORITY_LEVEL_LABEL[level] : null,
     status,
     stepWithName,
     `${DATE_HEADER[dateColumn]} ${lowerFirst(when)}`,
