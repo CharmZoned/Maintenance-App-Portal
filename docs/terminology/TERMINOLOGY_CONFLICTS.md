@@ -681,11 +681,11 @@ The administrator and landlord share the `/rent` route but see different views. 
 
 #### Recommendation
 
-**Rent Ledger / Rent Roll / Payment History**
+**Rent Management / Rent Summary / Tenant Payment History**. These titles identify the office’s posting and verification work, the landlord’s monthly overview and the selected tenant’s history.
 
 #### Alternative and verification
 
-**Rent Management / Rent Summary / Tenant Payment History**
+**Rent Ledger / Rent Roll / Payment History**
 
 Verify the three labels on their normal entry points, including the landlord’s mobile shortcut and the selected-tenant context.
 
@@ -731,13 +731,17 @@ Keep the landlord and administrator totals distinguishable. Verify waived and ov
 
 A portal account is an identity. Rental applications are for prospective tenant screening. Website inquiries are contact records. The records and decisions belong to different tasks.
 
+#### Approved wording
+
+Portal Accounts / Account Approvals / Rental Applications / Inquiries
+
 #### Recommendation
 
-**Portal accounts / Account approvals / Rental applications / Inquiries**. Each label describes a business object or review path.
+**Portal Accounts / Account Approvals / Rental Applications / Inquiries**. Each label describes a business object or review path.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Users / Portal approvals / Rental applicants / Website inquiries. Medium. Keep navigation, reporting, tenancy and permission actions accurate.
+**User Accounts / Access Reviews / Rental Applications / Website Inquiries**. Keep navigation, reporting, tenancy and permission actions accurate.
 
 <a id="d31"></a>
 ### D31 · Staff availability and personal profile
@@ -755,13 +759,17 @@ Other options include Users / Portal approvals / Rental applicants / Website inq
 
 `Staff.active` describes work availability and filters technician recipients when capture looks them up by Staff ID. New-request intake uses the approved-admin lookup, and high-priority and emergency alerts use the scoped property owner lookup. `Staff.gets_request_alerts` is the separate flag displayed in the team directory. The assignment picker uses linked-account rules, retains the current assignee and can include unlinked staff. Account approval is an access state. Active lease describes the lease lifecycle. Auth-profile phone and directory phone are separate values. [Staff recipient lookup](../../supabase/migrations/20261202170200_notification_capture.sql#L115) · [New-request routing](../../supabase/migrations/20261202170200_notification_capture.sql#L241) · [Assignment picker](../../src/client/components/maintenance/request/request-helpers.ts#L53)
 
+#### Approved wording
+
+Taking New Work / Active Lease / Account Phone / Contact Phone
+
 #### Recommendation
 
-**Taking new work / Approved / Active lease / Account phone and Contact phone**. Qualifies the overloaded labels by domain.
+**Taking New Work / Active Lease / Account Phone / Contact Phone**. D05 already approves Approved for portal access. These choices cover team availability, the lease and the two independently stored phone numbers.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Team member availability / Approved access / Current lease / Profile phone and Directory phone. Medium. Do not imply assignment filtering or synchronization without verifying readers and writers.
+**Available for Work / Current Lease / Profile Phone / Directory Phone**. Do not imply assignment filtering or synchronization without verifying readers and writers.
 
 <a id="d32"></a>
 ### D32 · Publishing status, occupancy and readiness
@@ -779,13 +787,17 @@ Other options include Team member availability / Approved access / Current lease
 
 Portal overview uses marketing flags and role/lease logic. Public projection has additional publication gates and a labeled sample fallback. Occupancy and readiness are independent facts.
 
+#### Approved wording
+
+Rental Listings / Marked for Marketing / Sample Listing / Move-In Readiness
+
 #### Recommendation
 
-**Rental listings / Marked for marketing / Sample listing / Move-in readiness**. Keeps public publication claims tied to the evidence each view has.
+**Rental Listings / Marked for Marketing / Sample Listing / Move-In Readiness**. Keeps public publication claims tied to the evidence each view has.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Current listings / Marketed units / Design preview / Readiness. High. Reconcile source conditions and public display before changing publication claims.
+**Available Rentals / Selected for Marketing / Sample Home / Readiness for Move-In**. Reconcile source conditions and public display before changing publication claims.
 
 <a id="d33"></a>
 ### D33 · Public sign-in handoff
@@ -802,13 +814,17 @@ Other options include Current listings / Marketed units / Design preview / Readi
 
 Marketing currently names staff and tenant choices, emitted as intent hints. Portal supports four roles with access controlled independently. The observed website chooser shows unconfigured fallback.
 
+#### Approved wording
+
+Sign in (general, office and tenant links)
+
 #### Recommendation
 
-**Portal sign-in / Office sign-in and Tenant sign-in for scoped links**. Matches the portal action and separates hint copy from eligibility.
+**Portal Sign-In / Office Sign-In / Tenant Sign-In**. Use the general label when links share a destination. Audience labels apply only to links carrying distinct sign-in context.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Sign in / Office portal and Tenant portal or Portal sign-in with a single shared entry. High. Confirm supported entry choices, deployment URL and same-Auth redirects.
+**Sign In / Sign In to the Office Portal / Sign In to the Tenant Portal**. Confirm supported entry choices, deployment URL and same-Auth redirects.
 
 <a id="d34"></a>
 ### D34 · Management inquiry and confirmation
@@ -826,13 +842,17 @@ Other options include Sign in / Office portal and Tenant portal or Portal sign-i
 
 Navigation leads to general management inquiry form. Submission stores a general inquiry. Success confirms receipt or an idempotent repeat.
 
+#### Approved wording
+
+Contact Us About Property Management / Send Inquiry / Inquiry Received
+
 #### Recommendation
 
-**Contact us about management / Send inquiry / Inquiry received**. Names the action and object without implying appointment scheduling or maintenance intake.
+**Contact Us About Property Management / Send Inquiry / Inquiry Received**. Both choices reuse the approved Send Inquiry action from D16. Entry and receipt copy identify the property management inquiry.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Request a management consultation / Submit inquiry / Inquiry submitted or Get help managing your property / Contact Landlord Gopher / We received your inquiry. Medium. Cross-site copy, lead pipeline, confirmation and data validation.
+**Ask About Property Management / Send Inquiry / Inquiry Submitted**. Cross-site copy, lead pipeline, confirmation and data validation.
 
 ## P2 · Align during component and documentation cleanup
 
@@ -852,13 +872,17 @@ Other options include Request a management consultation / Submit inquiry / Inqui
 
 Product brand, repository name, installed short name and company name are different naming contexts.
 
+#### Approved wording
+
+Landlord Gopher (app, browser tab and installed app)
+
 #### Recommendation
 
-**Landlord Gopher for product / full organization name where formal**. Matches established brand and clarifies the role of narrower labels.
+**Landlord Gopher**. Matches established brand and clarifies the role of narrower labels.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Landlord Gopher portal / full organization name or Landlord Gopher / LG Portal only for constrained OS surfaces. Medium. Metadata, installed app evidence, sender name, doc title.
+**Landlord Gopher / LG Portal (short installed name only)**. Medium. Metadata, installed app evidence, sender name, doc title.
 
 <a id="d36"></a>
 ### D36 · Add, create, save and destructive labels
@@ -876,13 +900,17 @@ Other options include Landlord Gopher portal / full organization name or Landlor
 
 Record entry, committing a workflow, saving edits and deleting are separate action types. Shared verbs should reflect the stage of the action.
 
+#### Approved wording
+
+Add Property (open form and submit) / Save Changes (edit) / Delete Property (delete)
+
 #### Recommendation
 
-**Add [record] / Save changes / Delete [record]**. Predictable action words and objects help people scan and confirm.
+**Add [Record] / Create [Record] / Save Changes / Delete [Record]**. Predictable action words and objects help people scan and confirm.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include New [record] / Save / Delete [record] or Create [record] / Save changes / Remove [record], where removal is accurate. Low-to-medium. Verify dialog titles, cancellation, deletion copy and selectors.
+**New [Record] / Create [Record] / Save Changes / Delete [Record]**. Low-to-medium. Verify dialog titles, cancellation, deletion copy and selectors.
 
 <a id="d37"></a>
 ### D37 · Document type, format and share filters
@@ -900,13 +928,17 @@ Other options include New [record] / Save / Delete [record] or Create [record] /
 
 Category is document purpose. Badge mapping summarizes some stored and inferred categories. Format is the file representation. The I shared filter uses role provenance. Tenant Preview opens metadata and download controls.
 
+#### Approved wording
+
+Document Type / File Format / Shared with Me / Shared by Landlords / View Details
+
 #### Recommendation
 
-**Document type / File format / Shared by property owners / View details**. Makes purpose, source and action explicit.
+**Document Type / File Format / Shared with Me / Shared by Landlords / View Details**. Makes purpose, source and action explicit.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Document category / Format / Owner-shared / View document details. Medium. Validate grouping and history before replacing inference or narrowing internal filters.
+**Document Category / Format / Shared with Me / Uploaded by Landlords / View Document Details**. Medium. Validate grouping and history before replacing inference or narrowing internal filters.
 
 <a id="d38"></a>
 ### D38 · Calendar and dated property records
@@ -923,13 +955,17 @@ Other options include Document category / Format / Owner-shared / View document 
 
 Calendar combines job visits, follow-up checkpoints, lease and rent dates, and a prospective occupant's requested move date. Worker calendar scopes work events.
 
+#### Approved wording
+
+Scheduled Visit / Follow-Up Due / Lease Start / Lease End / Rent Due / Desired Move-In Date
+
 #### Recommendation
 
-**Scheduled visit / Follow-up due / Lease start / Lease end / Rent due / Desired move-in date**. Short, descriptive types preserve the event differences inside a shared calendar.
+**Scheduled Visit / Follow-Up Due / Lease Start / Lease End / Rent Due / Desired Move-In Date**. Short, descriptive types preserve the event differences inside a shared calendar.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Visit / Follow-up / Lease begins / Lease ends / Rent due date / Requested move-in. Low-to-medium. Date labels and mobile calendar filters, accessible event summaries.
+**Visit / Follow-Up / Lease Begins / Lease Ends / Rent Due Date / Requested Move-In Date**. Low-to-medium. Date labels and mobile calendar filters, accessible event summaries.
 
 <a id="d39"></a>
 ### D39 · Property, unit and saleable listing labels
@@ -946,13 +982,17 @@ Other options include Visit / Follow-up / Lease begins / Lease ends / Rent due d
 
 Property can contain units. Occupancy describes a unit. Listing is a public projection, with public property types mapped to the shape of a rental.
 
+#### Approved wording
+
+Property / Unit / Shared Area / Rental Listing
+
 #### Recommendation
 
-**Property / Unit / Common area / Rental listing**. Keeps known relationships legible in administrative and public contexts.
+**Property / Unit / Shared Area / Rental Listing**. Keeps known relationships legible in administrative and public contexts.
 
-#### Alternatives and impact
+#### Alternative and verification
 
-Other options include Building or property, as scoped / Rental unit / Shared area / Listing. Medium. Validate ownership, location, lease and availability contexts.
+**Property / Rental Unit / Shared Area / Rental Listing**. Medium. Validate ownership, location, lease and availability contexts.
 
 <a id="d40"></a>
 ### D40 · Repository, technical and historical terminology
@@ -969,6 +1009,10 @@ Other options include Building or property, as scoped / Rental unit / Shared are
 #### Functional finding
 
 Historical docs describe earlier branches or proposed behavior. Current staging mappings use separate price tables, current inbox scope and a current deployment model.
+
+#### Approved convention
+
+Use approved labels in current guides and identify the staging revision checked. Keep original terms searchable in historical documents and add a dated note with the current wording.
 
 #### Recommendation
 

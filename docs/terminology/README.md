@@ -1,10 +1,10 @@
 # Landlord Gopher terminology audit
 
-**Reviewed** · December 2, 2026
+**Reviewed** · December 2, 2026 · Approval records rechecked December 3, 2026
 
 **Source** · `CharmZoned/Maintenance-App-Portal` · `staging` at [`984ba1a`](https://github.com/CharmZoned/Maintenance-App-Portal/commit/984ba1a0cb90cce5e4e0179b33962a00e8a0711a)
 
-**Disposition** · 434 dictionary entries and 40 naming decisions. Twenty-four are approved and 16 are pending. The approved labels were rechecked for Title Case and for consistent naming across roles and screen sizes.
+**Disposition** · 434 dictionary entries and 40 naming decisions. All 40 decisions are approved. The approved labels were rechecked for Title Case and for consistent naming across roles and screen sizes.
 
 The highest-priority decisions concern audience and permissions, maintenance status, pricing and billing, and promises made during sign-up and on the public website. The proposals identify the business meaning of each label and link it to the underlying record or behavior. This pull request adds the review materials under `docs/terminology/`.
 
@@ -52,4 +52,4 @@ The inventory covers distinct business concepts and meaningful copy across norma
 | [Implementation plan](IMPLEMENTATION_PLAN.md) | Sequencing, ownership dependencies, affected files, compatibility risks, regression coverage and drift safeguards |
 | [Machine-readable dictionary](terminology-dictionary.csv) | Filter by term, business category, role, impact or decision status and use stable IDs for future governance |
 
-The next review batch is D25–D29. When an owner approves a term, update its decision and both dictionary formats in the same change. The approved dictionary then becomes the naming reference for design, development, support content and AI-assisted coding.
+All 40 selections are in the decision register with rollout checks in the implementation plan. Use the approved wording within its recorded scope. Dictionary rows marked Pending contain proposals beyond that scope or cover a mix of approved and proposed labels. D40 requires current guides to identify the verified staging revision and historical documents to retain earlier terms with dated notes.
