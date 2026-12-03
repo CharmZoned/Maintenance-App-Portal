@@ -254,7 +254,7 @@ test.describe("[R2] Account approval — screens", () => {
     await expect(page.locator("div.space-y-3 > div", { hasText: "pending@test.local" }).first()).toBeVisible();
     await shot(page, testInfo, "Account approved");
 
-    await theirPage.getByRole("button", { name: "Check again" }).click();
+    await theirPage.getByRole("button", { name: "Check Again" }).click();
     await expect(theirPage.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(theirPage.getByRole("button", { name: /Account menu/i })).toBeVisible();
     await waiting.close();
@@ -308,16 +308,16 @@ test.describe("[R3] Properties and units — screens", () => {
     await nav(page).getByRole("link", { name: /^Properties/ }).click();
     await expect(page).toHaveURL(/\/properties$/);
     await expect(cards).toHaveCount(2);
-    await expect(owners.getByRole("button", { name: /All owners/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(owners.getByRole("button", { name: /All Landlords/ })).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
     await expect(page).toHaveURL(/\/properties\?owner=\d+$/);
     await expect(page.getByRole("list", { name: "Properties owned by Lena Owner" }).getByRole("listitem")).toHaveCount(1);
-    await page.getByRole("button", { name: "Show all owners" }).click();
+    await page.getByRole("button", { name: "Show all landlords" }).click();
     await expect(page).toHaveURL(/\/properties$/);
     await expect(cards).toHaveCount(2);
     await owners.getByRole("button", { name: /Lena Owner/ }).click();
     await expect(page).toHaveURL(/\/properties\?owner=\d+$/);
-    await owners.getByRole("button", { name: /All owners/ }).click();
+    await owners.getByRole("button", { name: /All Landlords/ }).click();
     await expect(page).toHaveURL(/\/properties$/);
     await expect(cards).toHaveCount(2);
 

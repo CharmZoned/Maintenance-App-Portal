@@ -90,7 +90,7 @@ export function PayRentView({
                 )}
               >
                 <span>
-                  {amountMode === "full" ? "Selected · full outstanding balance" : "Full outstanding balance"}
+                  {amountMode === "full" ? "Selected · Full Outstanding Rent" : "Full Outstanding Rent"}
                 </span>
                 <span className="tabular-nums">{formatUsd(summary.outstanding)}</span>
               </button>

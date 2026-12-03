@@ -22,7 +22,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export type LandlordDocumentFileKind = "PDF" | "DOC" | "XLS" | "IMG" | "FILE";
 
 /** Plain-fact badge. Lease and Notice are the named kinds; everything else is Other. */
-export type LandlordDocumentBadge = "Lease" | "Notice" | "Other";
+export type LandlordDocumentBadge = "Lease" | "Addendum" | "Notice" | "Other";
 
 export type LandlordDocumentRowModel = {
   title: string;
@@ -30,7 +30,7 @@ export type LandlordDocumentRowModel = {
   badge: LandlordDocumentBadge;
   /** "Entire Property" or "Unit 1A". */
   scopeLabel: string;
-  /** "Tenant and you" or "You and the Landlord Gopher Team". */
+  /** "Tenants, You and the Landlord Gopher Team" or "You and the Landlord Gopher Team". */
   audienceLabel: string;
   /** "Uploaded by Ada Admin · 10 Feb · 0.4 MB". */
   uploadedLine: string;
@@ -89,7 +89,7 @@ export function documentFileKind(
 /**
  * Prefer the stored `category` column (LD-29 / LP-B2) when it is lease,
  * addendum or notice. "other" is the column default, so it falls back to the
- * title heuristics like a missing category. Addenda are Other so "Lease addendum"
+ * title heuristics like a missing category. Addenda are Addendum so "Lease addendum"
  * is not a Lease. Notice is checked before lease so "Notice of lease
  * termination" stays a Notice. Only "house rules" is a Notice — bare "rules"
  * (community rules, parking rules) stays Other.
@@ -103,7 +103,7 @@ export function documentBadge(
     case "notice":
       return "Notice";
     case "addendum":
-      return "Other";
+      return "Addendum";
     default:
       // "other" is the column default (every pre-LD-29 row and every admin
       // upload that skipped the picker), so it is not a real choice: fall back
@@ -111,7 +111,7 @@ export function documentBadge(
       break;
   }
   const hay = `${doc.title} ${doc.file_name} ${doc.notes ?? ""}`.toLowerCase();
-  if (/\b(addendum|addenda|amendment|rider)\b/.test(hay)) return "Other";
+  if (/\b(addendum|addenda|amendment|rider)\b/.test(hay)) return "Addendum";
   if (/\b(notice|house\s+rules|fire\s+safety|announcement)\b/.test(hay)) return "Notice";
   if (/\b(lease|rental\s+agreement)\b/.test(hay)) return "Lease";
   return "Other";
@@ -134,17 +134,17 @@ export function documentScopeGroupLabel(doc: ScopeDoc, occupantName?: string | n
 
 /**
  * Who else can see the file, in the row's words.
- * Tenant-visible rows read "Tenant and you". Landlord-visible (not tenant)
+ * Tenant-visible rows read "Tenants, You and the Landlord Gopher Team". Landlord-visible (not tenant)
  * rows read "You and the Landlord Gopher Team".
  */
 export function documentAudienceLabel(visibility: DocumentVisibility): string {
   switch (visibility) {
     case "tenant":
-      return "Tenant and you";
+      return "Tenants, You and the Landlord Gopher Team";
     case "landlord":
       return "You and the Landlord Gopher Team";
     case "staff":
-      return "Administrators Only";
+      return "Landlord Gopher Team Only";
     default:
       return "You";
   }

@@ -1840,7 +1840,7 @@ function maintenanceTitle(order: WorkOrder): string {
 function activityPlace(order: WorkOrder, when: string): string {
   const place = order.unit_name?.trim()
     ? [order.property_name, order.unit_name.trim()].filter(Boolean).join(" · ")
-    : [order.property_name, "common area"].filter(Boolean).join(" · ");
+    : [order.property_name, "Shared Area"].filter(Boolean).join(" · ");
   return [place, when].filter(Boolean).join(" · ");
 }
 

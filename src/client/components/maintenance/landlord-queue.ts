@@ -231,7 +231,7 @@ function propertyMeta(
 }
 
 function groupCount(rows: readonly LandlordQueueRow[], tab: LandlordQueueTab): string {
-  const onHold = rows.filter((row) => row.status === "On hold").length;
+  const onHold = rows.filter((row) => row.status === "On Hold").length;
   const completed = rows.filter((row) => row.status === "Completed").length;
   const open = rows.length - onHold - completed;
   if (tab === "completed") return `${completed} completed`;

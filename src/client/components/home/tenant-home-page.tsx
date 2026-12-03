@@ -326,7 +326,7 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
     </header>
     <PropertyCard propertyName={propertyName} unitLabel={unitLabel} addressLabel={addressLabel} propertyManagerLabel={propertyManagerLabel} />
     <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
-      { id: "balance", label: "Balance due", value: rentLoading ? "…" : summary.hasCharges ? summary.balanceLabel : "Unavailable",
+      { id: "balance", label: "Outstanding Rent", value: rentLoading ? "…" : summary.hasCharges ? summary.balanceLabel : "Unavailable",
         detail: rentLoading ? "Loading rent" : summary.hasCharges ? `${summary.statusLabel} · Due ${summary.dueLabel}` : "Rent not connected",
         href: "/payments/ledger", tone: summary.statusLabel === "Overdue" ? "danger" : "default" },
       { id: "requests", label: "Open Requests", value: openCount, detail: openCount ? "Track your repairs" : "All caught up", href: "/maintenance" },
@@ -451,7 +451,7 @@ function RentCard({
       aria-label={loading ? "Loading rent summary" : undefined}
     >
       <h3 className="lg-section text-foreground">
-        Rent &amp; payments
+        Rent &amp; Payments
       </h3>
       {loading ? (
         <div className="mt-3 space-y-3">
@@ -487,7 +487,7 @@ function RentCard({
         </Button>
       </div>
       <p className="mt-3 text-xs leading-[1.125rem] text-muted-foreground">
-        Demo views · no live payments.
+        Preview only · No money is sent from the portal.
       </p>
     </section>
   );

@@ -31,12 +31,12 @@ test.describe("Admin documents and website listings", () => {
     await signIn(page, "admin");
     await page.getByRole("button", { name: "Quick add" }).click();
     const menu = page.getByRole("menu", { name: "Quick add" });
-    await expect(menu.getByRole("menuitem", { name: "Upload document" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Upload Document" })).toBeVisible();
     // A listing starts from a vacant unit (Website listings), so Quick add doesn't offer it.
     await expect(menu.getByRole("menuitem", { name: "New listing" })).toHaveCount(0);
     await shot(page, testInfo, "Quick add menu");
 
-    await menu.getByRole("menuitem", { name: "Upload document" }).click();
+    await menu.getByRole("menuitem", { name: "Upload Document" }).click();
     const dialog = page.getByRole("dialog", { name: "Upload document" });
     await choose(page, dialog.getByRole("combobox", { name: "Property" }), world.property.name);
     await dialog.getByLabel("Title").fill("Pest control schedule");
@@ -52,7 +52,7 @@ test.describe("Admin documents and website listings", () => {
     await page.goto("/documents");
     await expect(page.getByRole("heading", { level: 1, name: "Documents" })).toBeVisible();
     await expect(page.getByText("Pest control schedule", { exact: true })).toBeVisible();
-    await expect(page.getByText("Tenant can see").first()).toBeVisible();
+    await expect(page.getByText("Tenants, Landlord and Administrators").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Download Pest control schedule" })).toBeVisible();
     await expectNoDeveloperCopy(page);
     await shot(page, testInfo, "Admin Documents page");
@@ -64,7 +64,7 @@ test.describe("Admin documents and website listings", () => {
     await signIn(page, "admin");
     await page.goto("/listings");
     await expect(page.getByRole("heading", { level: 1, name: "Rental Listings" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /Vacant to list/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /Vacant to List/ })).toHaveAttribute("aria-selected", "true");
     await expectNoDeveloperCopy(page);
     await shot(page, testInfo, "Vacant to list");
 
@@ -98,7 +98,7 @@ test.describe("Admin documents and website listings", () => {
     await takeDown.getByRole("button", { name: "Take down", exact: true }).click();
     await expect(takeDown).toBeHidden();
     expect(await sql(`select 1 from public.website_listings`)).toEqual([]);
-    await page.getByRole("tab", { name: /Taken down/ }).click();
+    await page.getByRole("tab", { name: /Taken Down/ }).click();
     await expect(page.getByText("Lease signed")).toBeVisible();
     await expectNoDeveloperCopy(page);
     await shot(page, testInfo, "Taken down");

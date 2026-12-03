@@ -21,7 +21,7 @@ import { requestDayInSentence, requestStatusFromDb, type RequestStatus } from "@
  * viewers HERE, so a caller can never render them by mistake. Landlords see
  * the same tenant_visible conversation as tenants (plus status events).
  *
- * Fix for the tenant "History out of order" bug ("Status · In progress" listed
+ * Fix for the tenant "History out of order" bug ("Status · In Progress" listed
  * under the creation date although it happened today): every entry is ordered
  * and stamped by its OWN timestamp (history row created_at, comment
  * created_at). Nothing is grouped under date headings and no date-only value

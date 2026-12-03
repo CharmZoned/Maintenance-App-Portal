@@ -104,7 +104,7 @@ export function NotificationPreferencesCard({
 
   return (
     <section className="rounded-md border border-border bg-card p-4">
-      <h2 className="lg-section">Notification preferences</h2>
+      <h2 className="lg-section">Notification Preferences</h2>
       <p className="mb-2 text-xs text-muted-foreground">
         These settings save to your account and apply on every device. In-app notifications stay on.
         Email and device notifications stay off until you turn them on. Turning a channel on does not send old

@@ -91,7 +91,7 @@ export function AccountPage({
   }
 
   return (
-    <PageShell title="Account settings" meta={`${roleLabel(role)} · ${email}`} section="Account settings">
+    <PageShell title="Account Settings" meta={`${roleLabel(role)} · ${email}`} section="Account Settings">
       <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-6">
         <nav
           aria-label="Account settings sections"
@@ -150,7 +150,7 @@ export function AccountPage({
               className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-text md:hidden"
             >
               <ChevronLeft className="size-4" aria-hidden />
-              Account settings
+              Account Settings
             </button>
             {/* key: switching sections remounts, so each loads its own data fresh. */}
             <div key={active}>{body}</div>

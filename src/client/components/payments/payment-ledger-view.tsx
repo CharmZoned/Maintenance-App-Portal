@@ -312,7 +312,7 @@ function LedgerDetailsPanel({
           disabled
           className="h-11 min-h-11 bg-warning-tint px-3 text-warning shadow-none"
         >
-          Receipt · unavailable
+          Receipt Unavailable
         </Button>
         <Button type="button" variant="outline" className="h-11 min-h-11 bg-card px-3" onClick={onClose}>
           Close details

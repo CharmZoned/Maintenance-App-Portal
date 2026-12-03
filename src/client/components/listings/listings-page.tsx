@@ -72,7 +72,7 @@ function searchText(unit: Unit, propertyById: Map<number, Property>): string {
 }
 
 function readinessLine(unit: Unit): string {
-  return unit.readiness_status === "ready" ? "Ready for move-in" : UNIT_READINESS_LABELS[unit.readiness_status];
+  return UNIT_READINESS_LABELS[unit.readiness_status];
 }
 
 function hasNewerDraft(s: UnitListingStatus): boolean {
@@ -228,9 +228,9 @@ export function ListingsPage({ navigate }: { navigate: (to: string) => void }) {
         <Tabs value={view} onValueChange={(v) => setView(v as View)} className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <TabsList aria-label="Listing views" className="w-full justify-start overflow-x-auto md:w-auto">
-              <TabsTrigger value="vacant">Vacant to list ({overview.vacant.length})</TabsTrigger>
+              <TabsTrigger value="vacant">Vacant to List ({overview.vacant.length})</TabsTrigger>
               <TabsTrigger value="live">Live ({overview.live.length})</TabsTrigger>
-              <TabsTrigger value="taken-down">Taken down ({overview.takenDown.length})</TabsTrigger>
+              <TabsTrigger value="taken-down">Taken Down ({overview.takenDown.length})</TabsTrigger>
             </TabsList>
             <label className="relative block w-full md:w-72">
               <span className="sr-only">Search listings</span>

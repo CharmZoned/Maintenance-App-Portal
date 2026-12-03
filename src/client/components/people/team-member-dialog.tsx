@@ -143,7 +143,7 @@ export function TeamMemberDialog({
               ? hasLogin
                 ? "Changes apply to their existing portal account."
                 : "No portal account yet. They can sign up with this email and appear in Account Approvals."
-              : "Maintenance professionals and office staff who work requests."}
+              : "Technicians, contractors and Landlord Gopher Team members who work maintenance requests."}
           </DialogDescription>
         </DialogHeader>
 
@@ -189,7 +189,7 @@ export function TeamMemberDialog({
         </div>
 
         <fieldset>
-          <legend className="text-sm font-medium text-foreground">Trades / services</legend>
+          <legend className="text-sm font-medium text-foreground">Trades</legend>
           <p className="text-xs mb-2 text-muted-foreground">
             Jobs offered to the team only reach people whose trades match the request.
           </p>
@@ -236,7 +236,12 @@ export function TeamMemberDialog({
               checked={alerts}
               onChange={(e) => setAlerts(e.target.checked)}
             />
-            <span>Gets new-request alerts</span>
+            <span>
+              New Maintenance Request Alerts
+              <span className="text-xs block text-muted-foreground">
+                Marks who should hear about new maintenance requests. Each person chooses email and device notifications in Account.
+              </span>
+            </span>
           </label>
         </div>
 

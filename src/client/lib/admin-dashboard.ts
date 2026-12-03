@@ -316,7 +316,8 @@ export function dashboardChargePeriods(now: Date): string[] {
 
 // ── People: always "Name, role" ────────────────────────────────────
 
-type RoleWord = "admin" | "landlord" | "tenant" | "team" | "vendor" | "applicant";
+/** "applicant" = a person on a Rental Application; "signup" = a portal account with no role yet (D30). */
+type RoleWord = "admin" | "landlord" | "tenant" | "team" | "vendor" | "applicant" | "signup";
 
 interface Person {
   name: string;
@@ -331,7 +332,8 @@ const ROLE_TITLE: Record<RoleWord, string> = {
   tenant: "Tenant",
   team: "Team",
   vendor: "Vendor",
-  applicant: "Applicant",
+  applicant: "Rental Applicant",
+  signup: "New Sign-Up",
 };
 
 /** How an unnamed actor is referred to at the start of a sentence. */
@@ -341,7 +343,8 @@ const ROLE_ANONYMOUS: Record<RoleWord, string> = {
   tenant: "A tenant",
   team: "A team member",
   vendor: "A vendor",
-  applicant: "An applicant",
+  applicant: "A rental applicant",
+  signup: "A new sign-up",
 };
 
 function roleWord(role: string | null | undefined): RoleWord | null {
@@ -359,9 +362,15 @@ function roleWord(role: string | null | undefined): RoleWord | null {
   }
 }
 
+/** Lower-case role words where the token is not the word people read (D30). */
+const ROLE_REF_WORD: Partial<Record<RoleWord, string>> = {
+  applicant: "rental applicant",
+  signup: "new sign-up",
+};
+
 /** "Sam Fixit, team" */
 function personRef(person: Person): string {
-  return `${person.name}, ${person.role}`;
+  return `${person.name}, ${ROLE_REF_WORD[person.role] ?? person.role}`;
 }
 
 /** "Raj Patel · Tenant · 1B" */
@@ -454,8 +463,8 @@ function buildDirectory(sources: AdminDashboardSources): Directory {
         return name ? { name, role: "landlord" } : null;
       }
       default:
-        // No role yet: someone who signed up and is waiting for the office.
-        return email ? { name: email, role: "applicant" } : null;
+        // No role yet: someone who signed up and is waiting for approval.
+        return email ? { name: email, role: "signup" } : null;
     }
   };
 
@@ -650,13 +659,13 @@ const PRIORITY_PREFIX: Partial<Record<WorkOrder["priority"], string>> = {
 
 /** The one thing that moves a request forward, in the imperative. */
 function nextStepFor(wo: WorkOrder): string {
-  if (isUnassigned(wo)) return "Assign a team member";
+  if (isUnassigned(wo)) return "Assign a technician";
   switch (toRequestStatus(wo)) {
-    case "On hold": {
+    case "On Hold": {
       const reason = wo.hold_reason?.trim();
       return reason ? `Follow up: ${oneLine(reason, 60)}` : "Follow up";
     }
-    case "In progress":
+    case "In Progress":
       return "Complete the work";
     case "Completed":
       return "Done";
@@ -665,7 +674,7 @@ function nextStepFor(wo: WorkOrder): string {
   }
 }
 
-/** "In progress → Assign a team member" */
+/** "In Progress → Assign a technician" */
 function statusThenNextStep(wo: WorkOrder): string {
   return `${toRequestStatus(wo)} → ${nextStepFor(wo)}`;
 }
@@ -877,6 +886,7 @@ const WANTS_TO_BE: Record<RoleWord, string | null> = {
   admin: "Wants admin access",
   vendor: null,
   applicant: null,
+  signup: null,
 };
 
 function buildAttention(ctx: Ctx): AttentionModel {
@@ -944,7 +954,7 @@ function buildAttention(ctx: Ctx): AttentionModel {
         icon: "user",
         title: `${accountName(ctx, account)} is waiting for approval`,
         context: joinParts([
-          "Applicant",
+          "New Sign-Up",
           role ? WANTS_TO_BE[role] : null,
           // `null` = not confirmed; `undefined` = the column is not there yet.
           account.email_confirmed_at === null ? "Email not confirmed yet" : null,
@@ -1008,7 +1018,7 @@ function buildAttention(ctx: Ctx): AttentionModel {
           icon: "building",
           // Without the marketing flags we only know the home is vacant.
           title: marketingKnown ? `${name} is vacant and not listed` : `${name} is vacant`,
-          context: joinParts([landlord ? personRef(landlord) : null, "Ready for move-in"]),
+          context: joinParts([landlord ? personRef(landlord) : null, UNIT_READINESS_LABELS.ready]),
           // The design's action opens the property (unit, lease and its
           // "Website listing" link); the Website listings page starts the listing.
           href: ROUTES.property(unit.property_id),
@@ -1146,7 +1156,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
 
     // Only a real visit. A New request (nobody assigned, maybe offered to the
     // pool) can carry a proposed date, but nobody is coming: listing it here
-    // as well as "Assign a team member" double-listed it (its page says
+    // as well as "Assign a technician" double-listed it (its page says
     // "Not scheduled yet").
     const visit = hasScheduledVisit(wo) ? visitInfo(wo, ctx.now) : null;
     if (visit && inWindow(visit.dayKey)) {
@@ -1193,7 +1203,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `assign-${wo.id}`,
         kind: "follow_up",
         day: today,
-        title: "Follow-Up Due · Assign a team member",
+        title: "Follow-Up Due · Assign a technician",
         record,
         details: [who, placeDetail].filter(Boolean),
         actionLabel: "Open request",
@@ -1517,7 +1527,7 @@ function buildActivity(ctx: Ctx): ActivityModel {
     entries.push({
       id: `signup-${account.user_id}`,
       icon: "user",
-      title: `${accountName(ctx, account)}, applicant, asked for portal access`,
+      title: `${accountName(ctx, account)}, new sign-up, asked for portal access`,
       context: joinParts([role ? WANTS_TO_BE[role] : null, whenLabel(moment, today)]),
       href: ROUTES.approvals,
       moment,
@@ -1645,7 +1655,7 @@ function latestRentEvent(ctx: Ctx): string[] | undefined {
 
 function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
   const { sources, today, open, people } = ctx;
-  const counts = { New: 0, Assigned: 0, "In progress": 0, "On hold": 0 };
+  const counts = { New: 0, Assigned: 0, "In Progress": 0, "On Hold": 0 };
   for (const wo of open) {
     const status = toRequestStatus(wo);
     if (status !== "Completed") counts[status] += 1;
@@ -1699,9 +1709,9 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
   return {
     summaryLine: `${open.length} open · ${open.filter(isEmergency).length} emergency · ${open.filter(needsOfficeAction).length} need assignment`,
     countLines: [
-      `New ${counts.New} · Assigned ${counts.Assigned} · In progress ${counts["In progress"]}`,
+      `New ${counts.New} · Assigned ${counts.Assigned} · In Progress ${counts["In Progress"]}`,
       // "Completed" is this month's, so the number stays meaningful as history grows.
-      `On hold ${counts["On hold"]} · Completed ${completedThisMonth} this month`,
+      `On Hold ${counts["On Hold"]} · Completed ${completedThisMonth} this month`,
     ],
     // Spend is what landlords were billed (see `requestCost`) on requests
     // completed in the period. TODO(data-gap): a request completed without a

@@ -63,7 +63,7 @@ describe("landlord document helpers", () => {
     expect(documentBadge(doc({ title: "Boiler service report", file_name: "Boiler service report.pdf" }))).toBe(
       "Other",
     );
-    expect(documentBadge(doc({ title: "Lease addendum", file_name: "Lease addendum.pdf" }))).toBe("Other");
+    expect(documentBadge(doc({ title: "Lease addendum", file_name: "Lease addendum.pdf" }))).toBe("Addendum");
     expect(documentBadge(doc({ title: "Notice of lease termination", file_name: "Notice of lease termination.pdf" }))).toBe(
       "Notice",
     );
@@ -71,7 +71,7 @@ describe("landlord document helpers", () => {
     expect(documentBadge(doc({ title: "Parking rules", file_name: "Parking rules.pdf" }))).toBe("Other");
     expect(documentBadge(doc({ title: "Misc file", file_name: "misc.pdf", category: "lease" }))).toBe("Lease");
     expect(documentBadge(doc({ title: "Misc file", file_name: "misc.pdf", category: "notice" }))).toBe("Notice");
-    expect(documentBadge(doc({ title: "Lease copy", file_name: "lease.pdf", category: "addendum" }))).toBe("Other");
+    expect(documentBadge(doc({ title: "Lease copy", file_name: "lease.pdf", category: "addendum" }))).toBe("Addendum");
     // "other" is the column default on every legacy/admin row — keep the title heuristics.
     expect(documentBadge(doc({ title: "Lease renewal", file_name: "lease.pdf", category: "other" }))).toBe("Lease");
     expect(documentBadge(doc({ title: "House rules", file_name: "rules.pdf", category: "other" }))).toBe("Notice");
@@ -89,13 +89,13 @@ describe("landlord document helpers", () => {
   });
 
   it("writes the shared-with line from visibility", () => {
-    expect(documentAudienceLabel("tenant")).toBe("Tenant and you");
+    expect(documentAudienceLabel("tenant")).toBe("Tenants, You and the Landlord Gopher Team");
     expect(documentAudienceLabel("landlord")).toBe("You and the Landlord Gopher Team");
-    expect(documentAudienceLabel("staff")).toBe("Administrators Only");
-    expect(documentAudienceLine("Entire Property", "Tenant and you", true)).toBe(
-      "Entire Property · Shared With: Tenant and you",
+    expect(documentAudienceLabel("staff")).toBe("Landlord Gopher Team Only");
+    expect(documentAudienceLine("Entire Property", "Tenants, You and the Landlord Gopher Team", true)).toBe(
+      "Entire Property · Shared With: Tenants, You and the Landlord Gopher Team",
     );
-    expect(documentAudienceLine("Entire Property", "Tenant and you", false)).toBe("Shared With: Tenant and you");
+    expect(documentAudienceLine("Entire Property", "Tenants, You and the Landlord Gopher Team", false)).toBe("Shared With: Tenants, You and the Landlord Gopher Team");
   });
 
   it("formats uploaded lines with a weekday only for the past week", () => {
@@ -121,7 +121,7 @@ describe("landlord document helpers", () => {
       fileKind: "PDF",
       badge: "Notice",
       scopeLabel: "Entire Property",
-      audienceLabel: "Tenant and you",
+      audienceLabel: "Tenants, You and the Landlord Gopher Team",
       uploadedLine: "Uploaded by Ada Admin · 10 Feb · 0.4 MB",
     });
 

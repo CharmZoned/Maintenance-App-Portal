@@ -208,7 +208,7 @@ export function AssignMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onAssignAndSchedule} className="min-h-11 cursor-pointer gap-2">
           <CalendarClock {...ICON} size={16} className="shrink-0" />
-          <span className="lg-body-medium">Assign and schedule…</span>
+          <span className="lg-body-medium">Assign Technician and Schedule Visit…</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

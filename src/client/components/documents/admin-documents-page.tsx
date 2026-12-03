@@ -25,8 +25,8 @@ const ALL_PROPERTIES = "all";
 
 const VISIBILITY: Record<DocumentVisibility, { label: string; className: string }> = {
   staff: { label: "Administrators Only", className: "bg-muted text-muted-foreground" },
-  landlord: { label: "Landlord can see", className: "bg-brand-tint text-brand-text" },
-  tenant: { label: "Tenant can see", className: "bg-success-tint text-success" },
+  landlord: { label: "Landlord and Administrators", className: "bg-brand-tint text-brand-text" },
+  tenant: { label: "Tenants, Landlord and Administrators", className: "bg-success-tint text-success" },
 };
 
 function plural(n: number, one: string, many = `${one}s`): string {

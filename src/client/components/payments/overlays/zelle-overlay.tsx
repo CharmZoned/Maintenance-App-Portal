@@ -101,7 +101,7 @@ export function ZelleOverlay({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="zelle-bank-ref">Bank confirmation reference (optional)</Label>
+          <Label htmlFor="zelle-bank-ref">Bank Confirmation Reference (optional)</Label>
           <Input
             id="zelle-bank-ref"
             className="h-11"

@@ -49,12 +49,12 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await dialog.locator("#tenant-title").fill(TITLE);
     await choose(page, dialog.locator("#tenant-category"), "Plumbing");
     await dialog.locator("#tenant-desc").fill(DESCRIPTION);
-    await choose(page, dialog.locator("#tenant-permission"), "Yes, if no one home");
+    await choose(page, dialog.locator("#tenant-permission"), "OK to Enter if No One Is Home");
     await dialog.locator("#tenant-photos").setInputFiles(PNG);
     await shot(page, testInfo, "Tenant fills in the request");
     await dialog.getByRole("button", { name: "Submit Maintenance Request", exact: true }).click();
 
-    await expect(page.getByText(/Request submitted with photos/)).toBeVisible();
+    await expect(page.getByText(/Maintenance request submitted with photos/)).toBeVisible();
     await expect(requestRow(page, TITLE)).toBeVisible();
     await shot(page, testInfo, "Request appears in Requests");
   });
@@ -126,7 +126,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
 
     await expect(page.getByRole("heading", { name: TITLE })).toBeVisible();
     await expect(page.getByText(DESCRIPTION)).toBeVisible();
-    await expect(page.getByText("OK to enter if absent")).toBeVisible();
+    await expect(page.getByText("OK to Enter if No One Is Home")).toBeVisible();
     await expect(page.getByRole("button", { name: "Open photo 1 of 1" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Edit work order" }), "the old form is retired").toHaveCount(0);
     await expect(page.getByRole("button", { name: "Edit details" }), "editing is admin-only").toHaveCount(0);
@@ -151,7 +151,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await page.goto("/maintenance");
     await openFromList(page, TITLE);
 
-    await expect(page.getByText("In progress", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("In Progress", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Sam Fixit", { exact: false }).first()).toBeVisible();
     await expect(page.getByText(WORKER_UPDATE)).toBeVisible();
     await expect(page.getByRole("switch", { name: "Internal Message" })).toHaveCount(0);
@@ -205,7 +205,7 @@ test.describe("[WF1] Maintenance request lifecycle", () => {
     await openFromList(page, TITLE);
     await expect(page.getByText("Work Summary")).toBeVisible();
     await expect(page.getByText(RESOLUTION).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reopen Request" })).toBeVisible();
     await shot(page, testInfo, "Admin reviews the completed job");
   });
 

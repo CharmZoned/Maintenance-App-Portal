@@ -12,7 +12,7 @@ const house: LandlordDocumentRowModel = {
   fileKind: "PDF",
   badge: "Notice",
   scopeLabel: "Entire Property",
-  audienceLabel: "Tenant and you",
+  audienceLabel: "Tenants, You and the Landlord Gopher Team",
   uploadedLine: "Uploaded by Ada Admin · 10 Feb · 0.4 MB",
 };
 
@@ -51,9 +51,9 @@ describe("landlord pattern components", () => {
     expect(html).toContain("House rules.pdf");
     expect(html).toContain("PDF");
     expect(html).toContain("Notice");
-    expect(html).toContain("Entire Property · Shared With: Tenant and you");
+    expect(html).toContain("Entire Property · Shared With: Tenants, You and the Landlord Gopher Team");
     expect(html).toContain("Shared With");
-    expect(html).toContain("Tenant and you");
+    expect(html).toContain("Tenants, You and the Landlord Gopher Team");
     expect(html).toContain("Uploaded by Ada Admin · 10 Feb · 0.4 MB");
     expect(html).toContain("Download House rules.pdf");
     expect(html).toContain("Actions for House rules.pdf");
@@ -69,7 +69,7 @@ describe("landlord pattern components", () => {
         onDownload: () => undefined,
       }),
     );
-    expect(html).toContain("Shared With: Tenant and you");
+    expect(html).toContain("Shared With: Tenants, You and the Landlord Gopher Team");
     expect(html).not.toContain("Entire Property");
   });
 

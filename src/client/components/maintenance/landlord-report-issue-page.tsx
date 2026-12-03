@@ -40,7 +40,7 @@ type WhereChoice = `unit:${number}` | "common";
 type EmergencyChoice = "no" | "yes";
 type DraftPhase = "editing" | "saving" | "failed" | "success";
 
-const SAVE_ERROR = "We couldn’t send your request. Check your connection and try again.";
+const SAVE_ERROR = "We couldn’t submit your maintenance request. Check your connection and try again.";
 
 function photoCountLabel(n: number): string {
   return n === 1 ? "1 photo" : `${n} photos`;
@@ -201,8 +201,8 @@ export function LandlordReportIssuePage({
     setPhase("success");
     setNotice(
       photosSent
-        ? "Request sent with photos. Landlord Gopher will review it shortly."
-        : "Request sent. Landlord Gopher will review it shortly.",
+        ? "Maintenance request submitted with photos. The Landlord Gopher Team will review it."
+        : "Maintenance request submitted. The Landlord Gopher Team will review it.",
     );
   }
 
@@ -217,7 +217,7 @@ export function LandlordReportIssuePage({
 
     const unitId = where?.startsWith("unit:") ? Number(where.slice(5)) : null;
     // Occupied unit: the checkbox decides (checked = contact the tenant first).
-    // Vacant unit or common area: no tenant to call, so workers may enter.
+    // Vacant unit or Shared Area: no tenant to call, so technicians may enter.
     const permissionToEnter = showContactTenant ? !contactTenant : true;
     const priority: WorkOrderPriority = emergency === "yes" ? "urgent" : "normal";
 
@@ -250,7 +250,7 @@ export function LandlordReportIssuePage({
         setPhase("failed");
         const ref = row.request_number?.trim() || `#${row.id}`;
         setSaveError(
-          `Your request ${ref} was saved, but ${photoCountLabel(failed)} didn’t upload. ` +
+          `Your maintenance request ${ref} was submitted, but ${photoCountLabel(failed)} didn’t upload. ` +
             "Try again to add them to the same request, or continue without them.",
         );
         return;
@@ -427,7 +427,7 @@ export function LandlordReportIssuePage({
                     <span className="mt-0.5 block lg-caption text-muted-foreground">
                       {contactTenant
                         ? `On by default. Landlord Gopher will contact ${selectedUnit?.active_tenant_name} to arrange a time.`
-                        : "Workers may enter if nobody is home."}
+                        : "Technicians may enter if no one is home."}
                     </span>
                   </span>
                 </label>

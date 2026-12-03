@@ -16,10 +16,10 @@ import { AdminButton } from "./dashboard-primitives";
  */
 export const QUICK_ADD_ACTIONS = [
   { id: "add-property", label: "Add Property" },
-  { id: "add-tenant", label: "Add tenant" },
-  { id: "record-payment", label: "Record payment" },
-  { id: "upload-document", label: "Upload document" },
-  { id: "new-message", label: "New message" },
+  { id: "add-tenant", label: "Add Tenant" },
+  { id: "record-payment", label: "Record Payment" },
+  { id: "upload-document", label: "Upload Document" },
+  { id: "new-message", label: "New Message" },
 ] as const satisfies readonly { id: string; label: string }[];
 
 export type QuickAddActionId = (typeof QUICK_ADD_ACTIONS)[number]["id"];

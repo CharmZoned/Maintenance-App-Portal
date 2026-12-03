@@ -60,7 +60,7 @@ export function PhoneActionBar({
     if (status === "New" && onAcceptJob) {
       control = (
         <Button size="touch" className="w-full" disabled={busy} onClick={onAcceptJob}>
-          Accept job
+          Accept Job
         </Button>
       );
     } else if (primary) {
