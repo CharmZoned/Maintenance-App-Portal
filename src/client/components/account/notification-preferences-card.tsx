@@ -106,8 +106,8 @@ export function NotificationPreferencesCard({
     <section className="rounded-md border border-border bg-card p-4">
       <h2 className="lg-section">Notification preferences</h2>
       <p className="mb-2 text-xs text-muted-foreground">
-        These settings save to your account and apply on every device. In-app alerts stay on. Email
-        and phone alerts stay off until you turn them on. Turning a channel on does not send old
+        These settings save to your account and apply on every device. In-app notifications stay on.
+        Email and device notifications stay off until you turn them on. Turning a channel on does not send old
         events.
       </p>
       {loading ? (
@@ -131,7 +131,7 @@ export function NotificationPreferencesCard({
                 onChange={(next) => void toggle(row.category, "email", next)}
               />
               <ToggleRow
-                label="Phone"
+                label="Device Notifications"
                 checked={row.push}
                 disabled={savingKey === `${row.category}:push`}
                 onChange={(next) => void toggle(row.category, "push", next)}

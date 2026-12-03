@@ -142,16 +142,16 @@ function messageItem(
   };
 
   if (conversation.kind === "office") {
-    if (viewer.role !== "admin") return { ...base, sentence: "Landlord Gopher sent you a message" };
+    if (viewer.role !== "admin") return { ...base, sentence: "The Landlord Gopher Team sent you a message" };
     const who =
       last.authorRole === "tenant"
         ? "A tenant"
         : last.authorRole === "landlord"
-          ? "An owner"
+          ? "A landlord"
           : last.authorRole === "maintenance"
             ? "A technician"
             : "Someone";
-    return { ...base, sentence: `${who} messaged the office` };
+    return { ...base, sentence: `${who} messaged the Landlord Gopher Team` };
   }
 
   const request = requests.get(conversation.requestId);
@@ -163,31 +163,31 @@ function messageItem(
       const onIt = yours ? `your request ${title}` : `the request ${title} for your home`;
       const who =
         author === "admin"
-          ? "Landlord Gopher"
+          ? "The Landlord Gopher Team"
           : author === "maintenance"
             ? "Your technician"
             : author === "landlord"
-              ? "The owner"
+              ? "The landlord"
               : "Someone in your home";
       return { ...base, sentence: `${who} replied on ${onIt}` };
     }
     case "maintenance": {
       const who =
         author === "admin"
-          ? "Landlord Gopher"
+          ? "The Landlord Gopher Team"
           : author === "tenant"
             ? "The tenant"
             : author === "landlord"
-              ? "The owner"
+              ? "The landlord"
               : "Another technician";
       const mine = request?.assigned_staff_id != null && request.assigned_staff_id === viewer.staffId;
       return { ...base, sentence: `${who} wrote on ${mine ? "your job " : ""}${title}` };
     }
     case "landlord": {
-      // Same office label tenants see — admin authors read as Landlord Gopher.
+      // Same label tenants see — admin authors read as the Landlord Gopher Team.
       const who =
         author === "admin"
-          ? "Landlord Gopher"
+          ? "The Landlord Gopher Team"
           : author === "tenant"
             ? "The tenant"
             : author === "maintenance"
@@ -202,7 +202,7 @@ function messageItem(
           : author === "maintenance"
             ? "The technician"
             : author === "landlord"
-              ? "The owner"
+              ? "The landlord"
               : "Someone";
       return { ...base, sentence: `${who} wrote on ${title}` };
     }
@@ -294,7 +294,7 @@ function urgentItem(
   const priority = request.priority.trim().toLowerCase();
   if (priority !== "urgent" && priority !== "high") return null;
   const place = request.property_id != null ? propertyNames.get(request.property_id) : undefined;
-  const label = priority === "urgent" ? "Emergency request" : "High-priority request";
+  const label = priority === "urgent" ? "Emergency request" : "High Priority request";
   return {
     id: `urgent:${request.id}`,
     sentence: `${label}${place ? ` at ${place}` : ""}: ${quote(request.title)}`,
@@ -314,14 +314,14 @@ function urgentItem(
  */
 const ACTIVITY_SENTENCE: Record<NotificationEventType, string> = {
   "request.created": "A new maintenance request was filed",
-  "request.assigned": "A request was assigned",
-  "visit.scheduled": "A visit was booked",
+  "request.assigned": "A maintenance request was assigned",
+  "visit.scheduled": "A visit was scheduled",
   "visit.rescheduled": "A visit was rescheduled",
-  "work.started": "Work started on a request",
-  "work.completed": "A request was completed",
-  "request.released": "A worker released a job",
-  "request.reopened": "A request was reopened",
-  "request.urgent": "A high-priority request was filed",
+  "work.started": "Work started on a maintenance request",
+  "work.completed": "Work was completed on a maintenance request",
+  "request.released": "A technician released an assignment",
+  "request.reopened": "A maintenance request was reopened",
+  "request.urgent": "A High Priority or Emergency request was filed",
   "office.message": "You have a new message",
   "request.message": "You have a new message on a request",
   "chat.office_message": "You have a new message",
@@ -368,12 +368,12 @@ function activityItem(
   const title = request ? quote(request.title) : row.headline?.trim() || null;
   let sentence = ACTIVITY_SENTENCE[row.event_type];
   if (title) {
-    if (row.event_type === "request.created") sentence = `New request ${title}`;
+    if (row.event_type === "request.created") sentence = `New maintenance request ${title}`;
     else if (row.event_type === "request.assigned") sentence = `${title} was assigned`;
     else if (row.event_type === "visit.rescheduled") sentence = `The visit for ${title} was rescheduled`;
-    else if (row.event_type === "request.released") sentence = `A worker released ${title}`;
+    else if (row.event_type === "request.released") sentence = `A technician released the assignment for ${title}`;
     else if (row.event_type === "request.reopened") sentence = `${title} was reopened`;
-    else if (row.event_type === "request.urgent") sentence = `High-priority request ${title}`;
+    else if (row.event_type === "request.urgent") sentence = `High Priority or Emergency request ${title}`;
   }
   const href = row.conversation_key
     ? messagesThreadHref(row.conversation_key)

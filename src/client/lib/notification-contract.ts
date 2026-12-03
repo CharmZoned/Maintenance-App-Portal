@@ -36,7 +36,7 @@ export type AccountPrefChannel = (typeof ACCOUNT_PREF_CHANNELS)[number];
 
 /** Lock-screen / Web Push copy. Never include names, addresses, messages, or prices. */
 export const PUSH_LOCK_SCREEN_TITLE = "Landlord Gopher";
-export const PUSH_LOCK_SCREEN_BODY = "You have a maintenance update.";
+export const PUSH_LOCK_SCREEN_BODY = "You have a new notification.";
 
 export const PREFERENCE_TABLE = "NotificationPreferences";
 export const ACTIVITY_TABLE = "NotificationActivity";
@@ -94,16 +94,16 @@ export function categoriesForRole(
 
 export const CATEGORY_COPY: Record<NotificationCategory, { title: string; hint: string }> = {
   request_updates: {
-    title: "Request updates",
-    hint: "Visits, work started or finished, and other changes to requests you can already see.",
+    title: "Request Updates",
+    hint: "Visits, work started or completed, and other changes to maintenance requests you can already see.",
   },
   new_messages: {
-    title: "New messages",
+    title: "New Messages",
     hint: "Replies in conversations you can open in Messages.",
   },
   new_requests: {
-    title: "New requests",
-    hint: "Office intake of new requests, or an emergency or high-priority request on a property you own.",
+    title: "New Maintenance Requests",
+    hint: "New maintenance requests for the Landlord Gopher Team, or a new High Priority or Emergency request on a property you own.",
   },
 };
 
@@ -120,22 +120,22 @@ export function categoryCopy(
   if (category === "new_requests") {
     if (role === "landlord") {
       return {
-        title: "Emergency and High requests",
-        hint: "A new Emergency or High priority request on any property you own. These always show in the bell.",
+        title: "High-Priority and Emergency Requests",
+        hint: "A new High Priority or Emergency request on any property you own. These always show in Notifications.",
       };
     }
     if (role === "admin") {
-      return { title: "New requests", hint: "New maintenance requests coming in to the office." };
+      return { title: "New Maintenance Requests", hint: "New maintenance requests submitted to the Landlord Gopher Team." };
     }
   }
   if (category === "request_updates") {
     if (role === "tenant") {
-      return { title: "Request and visit updates", hint: "Visits booked or moved, work started or finished on your requests." };
+      return { title: "Request and Visit Updates", hint: "Visits scheduled or moved, work started or completed on your maintenance requests." };
     }
     if (role === "maintenance") {
       return {
-        title: "Assignments and visits",
-        hint: "Jobs assigned to you, visits booked or moved, and other changes to your jobs.",
+        title: "Assignments and Visits",
+        hint: "Jobs assigned to you, visits scheduled or moved, and other changes to your jobs.",
       };
     }
   }

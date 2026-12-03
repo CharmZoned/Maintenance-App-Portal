@@ -1,58 +1,58 @@
 import type { ClaimedDelivery } from "./types.ts";
 
-const GENERIC_BODY = "You have a maintenance update.";
+const GENERIC_BODY = "You have a new notification.";
 
 const COPY: Record<string, { subject: string; body: string }> = {
   "request.created": {
-    subject: "New maintenance request",
+    subject: "New Maintenance Request",
     body: "A new maintenance request is waiting in Landlord Gopher.",
   },
   "request.assigned": {
-    subject: "Maintenance request assigned",
+    subject: "Maintenance Request Assigned",
     body: "A maintenance request was assigned to you.",
   },
   "visit.scheduled": {
-    subject: "Visit scheduled",
+    subject: "Visit Scheduled",
     body: "A maintenance visit was scheduled.",
   },
   "visit.rescheduled": {
-    subject: "Visit rescheduled",
+    subject: "Visit Rescheduled",
     body: "A maintenance visit time was updated.",
   },
   "work.started": {
-    subject: "Work started",
+    subject: "Work Started",
     body: "Work on a maintenance request has started.",
   },
   "work.completed": {
-    subject: "Work completed",
+    subject: "Work Completed",
     body: "A maintenance request was marked completed.",
   },
   "request.reopened": {
-    subject: "Request reopened",
+    subject: "Maintenance Request Reopened",
     body: "A maintenance request was reopened.",
   },
   "request.released": {
-    subject: "Job released",
-    body: "A worker released a maintenance request.",
+    subject: "Assignment Released",
+    body: "A technician released their assignment on a maintenance request.",
   },
   "request.urgent": {
-    subject: "High-priority maintenance request",
-    body: "A high-priority maintenance request was submitted.",
+    subject: "High-Priority or Emergency Maintenance Request",
+    body: "A new High Priority or Emergency maintenance request was submitted.",
   },
   "office.message": {
-    subject: "New message",
+    subject: "New Message",
     body: "You have a new message.",
   },
   "request.message": {
-    subject: "New message",
+    subject: "New Message",
     body: "You have a new message.",
   },
   "chat.office_message": {
-    subject: "New message",
+    subject: "New Message",
     body: "You have a new message.",
   },
   "chat.request_comment": {
-    subject: "New message",
+    subject: "New Message",
     body: "You have a new message.",
   },
 };

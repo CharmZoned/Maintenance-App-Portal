@@ -203,9 +203,9 @@ export async function listPushDevices(): Promise<PushDeviceRow[]> {
 
 export async function registerThisDevice(userId: string): Promise<void> {
   const key = vapidPublicKey();
-  if (!key) throw new Error("This site is not yet set up to send phone alerts.");
+  if (!key) throw new Error("This site is not yet set up to send device notifications.");
   const registration = await currentRegistration();
-  if (!registration?.pushManager) throw new Error("This browser cannot subscribe to phone notifications.");
+  if (!registration?.pushManager) throw new Error("This browser cannot subscribe to device notifications.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Notifications were not allowed on this device.");
   const sub = await registration.pushManager.subscribe({
@@ -224,7 +224,7 @@ export async function registerThisDevice(userId: string): Promise<void> {
   if (error) {
     await sub.unsubscribe().catch(() => undefined);
     if (isMissingBackend(error)) {
-      throw new Error("Phone notification storage is not available on this environment yet.");
+      throw new Error("Device notification storage is not available on this environment yet.");
     }
     throw new Error(error.message || "Couldn’t save this device.");
   }
@@ -285,7 +285,7 @@ export async function disableThisDevice(): Promise<void> {
 export async function revokeDevice(id: string): Promise<void> {
   const { error } = await pushRpc(PUSH_RPC.revoke, { p_subscription_id: id });
   if (error) {
-    if (isMissingBackend(error)) throw new Error("Phone notification storage is not available on this environment yet.");
+    if (isMissingBackend(error)) throw new Error("Device notification storage is not available on this environment yet.");
     throw new Error(error.message || "Couldn’t remove that device.");
   }
   // Only the id register_push_subscription returned for this browser identifies it.
@@ -391,7 +391,7 @@ export async function sendTestNotification(): Promise<void> {
   const { error } = await pushRpc(PUSH_RPC.sendTest);
   if (error) {
     if (isMissingBackend(error)) {
-      throw new Error("Phone notification storage is not available on this environment yet.");
+      throw new Error("Device notification storage is not available on this environment yet.");
     }
     throw new Error(error.message || "Couldn’t send a test notification.");
   }

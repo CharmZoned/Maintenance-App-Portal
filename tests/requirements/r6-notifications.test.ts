@@ -242,7 +242,7 @@ describe("[R6] Notifications — fake transports must stay distinct from Auth ma
       idempotencyKey: "lg:evt-capture-probe:user:email",
       template: "request.created",
       subject: "Landlord Gopher",
-      text: "You have a maintenance update.",
+      text: "You have a new notification.",
     });
     expect(await outbox()).toHaveLength(before.length);
     expect(capture.email).toEqual([
@@ -252,7 +252,7 @@ describe("[R6] Notifications — fake transports must stay distinct from Auth ma
   });
 
   test("generic lock-screen copy rejects names, addresses, prices, and chat excerpts", () => {
-    expect(() => assertGenericNotificationCopy("You have a maintenance update")).not.toThrow();
+    expect(() => assertGenericNotificationCopy("You have a new notification.")).not.toThrow();
     expect(() => assertGenericNotificationCopy("Emergency at Maple Court")).toThrow(/not generic/);
     expect(() => assertGenericNotificationCopy("Tina wrote: On my way")).toThrow(/not generic/);
     expect(() => assertGenericNotificationCopy("Invoice $120.00")).toThrow(/not generic/);

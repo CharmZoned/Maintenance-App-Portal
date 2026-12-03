@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  */
 export function ConversationUnavailable({
   onBack,
-  backLabel = "Back to messages",
+  backLabel = "Back to Messages",
   className,
 }: {
   onBack: () => void;
@@ -27,8 +27,8 @@ export function ConversationUnavailable({
       </div>
       <h2 className="lg-section text-foreground">That conversation isn’t available</h2>
       <p className="max-w-sm text-sm text-muted-foreground">
-        The link may be old, or the conversation may belong to someone else. Your own conversations are in your
-        inbox.
+        The link may be old, or the conversation may belong to someone else. Your own conversations are in
+        Messages.
       </p>
       <Button type="button" variant="secondary" size="touch" onClick={onBack}>
         {backLabel}

@@ -126,7 +126,7 @@ export function portalAuthorName(
   if (viewer.userId != null && last.authorUserId === viewer.userId) return "You";
   switch (last.authorRole) {
     case "admin":
-      return "Landlord Gopher";
+      return "Landlord Gopher Team";
     case "maintenance":
       return viewer.role === "maintenance" ? "Another technician" : "Technician";
     case "tenant": {
@@ -134,7 +134,7 @@ export function portalAuthorName(
       return first || (viewer.role === "tenant" ? "Your household" : "Tenant");
     }
     case "landlord":
-      return "Owner";
+      return "Landlord";
     default:
       return "Someone";
   }
@@ -228,7 +228,7 @@ export function portalInboxThreads(input: {
             kind: "direct",
             threadUserId: ownId,
             title: input.officeTitle ?? OFFICE_TITLE,
-            preview: "No messages yet. Write to the office any time.",
+            preview: "No messages yet. Write to the Landlord Gopher Team any time.",
             updatedAt: "",
             unread: false,
             empty: true,
@@ -261,7 +261,7 @@ export function portalInboxThreads(input: {
   return threads.sort(compareThreads);
 }
 
-export const OFFICE_TITLE = "Landlord Gopher office";
+export const OFFICE_TITLE = "Landlord Gopher Team";
 
 /**
  * Map OfficeMessages summaries into inbox rows.
@@ -293,7 +293,7 @@ export function threadsFromOfficeSummaries(
       id: officeThreadId(ensure.userId),
       kind: "direct",
       title: ensure.title ?? OFFICE_TITLE,
-      preview: "No messages yet. Write to the office any time.",
+      preview: "No messages yet. Write to the Landlord Gopher Team any time.",
       // No message, so no date: never the epoch.
       updatedAt: "",
       unread: false,
@@ -489,9 +489,9 @@ export function commentSenderLabel(
   const outgoing = Boolean(opts?.currentRole && role === opts.currentRole);
   const pretty =
     role === "admin"
-      ? "Admin"
+      ? "Landlord Gopher Team"
       : role === "maintenance"
-        ? "Maintenance"
+        ? "Maintenance Technician"
         : role === "tenant"
           ? "Tenant"
           : role === "landlord"
@@ -694,9 +694,9 @@ export function officeMessageSenderLabel(
   const outgoing = byUser || byRoleFallback;
   const pretty =
     message.author_role === "admin"
-      ? "Landlord Gopher office"
+      ? "Landlord Gopher Team"
       : message.author_role === "maintenance"
-        ? "Maintenance"
+        ? "Maintenance Technician"
         : message.author_role === "tenant"
           ? "Tenant"
           : message.author_role === "landlord"

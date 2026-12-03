@@ -116,11 +116,11 @@ describe("buildNotifications — the bell, from real events", () => {
         unread: true,
         href: "/messages?thread=wo%3A5",
       },
-      { id: "msg:office:u-tina", sentence: "Landlord Gopher sent you a message", unread: false },
+      { id: "msg:office:u-tina", sentence: "The Landlord Gopher Team sent you a message", unread: false },
     ]);
   });
 
-  it("names the office Landlord Gopher when a landlord reads an admin request reply", () => {
+  it("names the office the Landlord Gopher Team when a landlord reads an admin request reply", () => {
     const fromOffice: InboxConversation = {
       key: "wo:5",
       kind: "request",
@@ -139,7 +139,7 @@ describe("buildNotifications — the bell, from real events", () => {
     expect(items).toMatchObject([
       {
         id: "msg:wo:5",
-        sentence: "Landlord Gopher wrote on “Kitchen tap”",
+        sentence: "The Landlord Gopher Team wrote on “Kitchen tap”",
         detail: "We'll schedule this Thursday.",
         unread: true,
         href: "/messages?thread=wo%3A5",
@@ -147,7 +147,7 @@ describe("buildNotifications — the bell, from real events", () => {
     ]);
   });
 
-  it("names the owner when a landlord writes on a request thread", () => {
+  it("names the landlord when a landlord writes on a request thread", () => {
     const fromOwner: InboxConversation = {
       key: "wo:5",
       kind: "request",
@@ -156,13 +156,13 @@ describe("buildNotifications — the bell, from real events", () => {
       last: { at: H(1), body: "Please keep me posted", authorRole: "landlord", authorUserId: "u-lena", authorTenantId: null, authorStaffId: null },
     };
     expect(build(tina, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
-      "The owner replied on your request “Kitchen tap”",
+      "The landlord replied on your request “Kitchen tap”",
     ]);
     expect(build(sam, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
-      "The owner wrote on your job “Kitchen tap”",
+      "The landlord wrote on your job “Kitchen tap”",
     ]);
     expect(build(admin, { inbox: [fromOwner] }).map((i) => i.sentence)).toEqual([
-      "The owner wrote on “Kitchen tap”",
+      "The landlord wrote on “Kitchen tap”",
     ]);
   });
 
@@ -204,7 +204,7 @@ describe("buildNotifications — the bell, from real events", () => {
     });
     expect(items.map((i) => i.sentence)).toEqual([
       "Emergency request at Maple Court: “Burst pipe”",
-      "High-priority request at Maple Court: “Roof leak”",
+      "High Priority request at Maple Court: “Roof leak”",
       "“Kitchen tap” at Maple Court was completed",
     ]);
   });
@@ -272,7 +272,7 @@ describe("buildNotifications — the bell, from real events", () => {
     ];
     const items = build(admin, { activity });
     expect(items.map((i) => i.id)).toEqual(["event:evt-create"]);
-    expect(items[0]!.sentence).toBe("New request “Kitchen tap”");
+    expect(items[0]!.sentence).toBe("New maintenance request “Kitchen tap”");
     expect(build(lena, { activity }).map((i) => i.id)).toEqual([]);
   });
 
