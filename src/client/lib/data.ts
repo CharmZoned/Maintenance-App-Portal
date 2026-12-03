@@ -1525,7 +1525,7 @@ export async function getMyDirectoryPhone(kind: DirectoryPhoneKind): Promise<str
     if (error) throwSb(error);
     return (data as { mobile_phone: string | null } | null)?.mobile_phone ?? null;
   }
-  if (links?.staff_id == null) throw new Error("Your account is not linked to a staff record.");
+  if (links?.staff_id == null) throw new Error("Your account is not linked to a Team Member record.");
   const { data, error } = await supabase.from("Staff").select("phone").eq("id", links.staff_id).maybeSingle();
   if (error) throwSb(error);
   return (data as { phone: string | null } | null)?.phone ?? null;

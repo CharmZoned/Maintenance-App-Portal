@@ -8,11 +8,11 @@
 const RULES: Array<[RegExp, string | ((m: RegExpMatchArray) => string)]> = [
   [
     /user_roles_subject_matches_role/i,
-    "This role needs a linked record. Pick the Tenant, Landlord or Staff record this login belongs to, or create one from the sign-up.",
+    "This role needs a linked record. Pick the Tenant, Landlord or Team Member record this login belongs to, or create one from the sign-up.",
   ],
   [/user_roles_one_tenant/i, "That Tenant record is already linked to another login."],
   [/user_roles_one_landlord/i, "That Landlord record is already linked to another login."],
-  [/user_roles_one_staff/i, "That Staff record is already linked to another login."],
+  [/user_roles_one_staff/i, "That Team Member record is already linked to another login."],
   [
     /duplicate key.*(tenants|"Tenants")_email/i,
     "A Tenant record with this email already exists. Link it instead of creating a new one.",
@@ -35,11 +35,11 @@ const RULES: Array<[RegExp, string | ((m: RegExpMatchArray) => string)]> = [
   [/Cannot remove the last approved admin/i, "You can't remove the last administrator. Approve another administrator first."],
   [
     /Cannot clear (Staff|Tenant|Landlord) link while approved/i,
-    (m) => `This account is approved, so it must stay linked to a ${m[1]} record. Suspend it first to unlink.`,
+    (m) => `This account is approved, so it must stay linked to a ${m[1] === "Staff" ? "Team Member" : m[1]} record. Suspend it first to unlink.`,
   ],
   [
     /Only admin, maintenance with Staff link, tenant with Tenant link, or landlord with Landlord link can be approved/i,
-    "Link this account to its Tenant, Landlord or Staff record before approving.",
+    "Link this account to its Tenant, Landlord or Team Member record before approving.",
   ],
   [/Assign a role before approving/i, "Choose a portal role before approving."],
   [/^Only admins/i, "Only administrators can do this. Sign in with an administrator account."],

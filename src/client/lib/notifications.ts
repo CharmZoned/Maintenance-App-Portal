@@ -236,7 +236,7 @@ function statusItem(
         kind === "reopened"
           ? `${subject} was reopened`
           : kind === "scheduled"
-            ? `${subject} is booked${day ? ` for ${day}` : ""}`
+            ? `${subject} is scheduled${day ? ` for ${day}` : ""}`
             : kind === "started"
               ? `Work started on ${yours ? "your request" : "the request"} ${title}`
               : `${subject} was completed`;
@@ -249,7 +249,7 @@ function statusItem(
         kind === "reopened"
           ? `Your job ${title} was reopened`
           : kind === "scheduled"
-            ? `You’re booked for ${title}${day ? (day === "today" || day === "yesterday" ? ` ${day}` : ` on ${day}`) : ""}`
+            ? `You’re scheduled for ${title}${day ? (day === "today" || day === "yesterday" ? ` ${day}` : ` on ${day}`) : ""}`
             : kind === "started"
               ? `Your job ${title} was marked started`
               : `Your job ${title} was marked completed`;
@@ -343,7 +343,7 @@ function activityCoveredByExisting(
     case "request.urgent":
       return requestItems.some((item) => item.id === `urgent:${row.request_id}`);
     case "visit.scheduled":
-      return requestItems.some((item) => item.id.startsWith("status:") && /is booked|You’re booked/.test(item.sentence));
+      return requestItems.some((item) => item.id.startsWith("status:") && /is scheduled|You’re scheduled/.test(item.sentence));
     case "work.started":
       return requestItems.some((item) => item.id.startsWith("status:") && /started/.test(item.sentence));
     case "work.completed":
