@@ -15,7 +15,7 @@ export function RequestGroups({
   emptyText,
 }: {
   orders: readonly WorkOrder[];
-  /** Show "Unit 1A" / "Common area" on each row (property page). */
+  /** Show "Unit 1A" / "Shared Area" on each row (property page). */
   showPlace: boolean;
   navigate: (to: string) => void;
   emptyText: string;

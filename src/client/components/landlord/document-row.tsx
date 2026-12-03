@@ -76,7 +76,7 @@ export function LandlordDocumentRow({
         </div>
         <div>
           {showScope ? <p className="lg-body-medium text-foreground">{model.scopeLabel}</p> : null}
-          <p className="lg-caption text-muted-foreground">Shared with</p>
+          <p className="lg-caption text-muted-foreground">Shared With</p>
           <p className="lg-caption text-muted-foreground">{model.audienceLabel}</p>
         </div>
         <div className="row-span-2 self-center justify-self-end">

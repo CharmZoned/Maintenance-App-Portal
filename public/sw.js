@@ -4,7 +4,7 @@
  * message excerpts, or prices.
  */
 const TITLE = "Landlord Gopher";
-const BODY = "You have a maintenance update.";
+const BODY = "You have a new notification.";
 const THREAD = /^(wo:\d+|office:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const DIGITS = /^\d+$/;
 const OFFICE = /^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;

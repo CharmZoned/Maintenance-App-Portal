@@ -278,8 +278,8 @@ describe("stub components render", () => {
         composer: { showInternalToggle: true, onSend: () => undefined },
       }),
     );
-    expect(timeline).toContain("Internal — not visible to tenant or landlord");
-    expect(timeline).toContain("Internal only");
+    expect(timeline).toContain("Internal Message — not visible to tenant or landlord");
+    expect(timeline).toContain("Internal Message");
     expect(timeline).not.toContain("Visible to tenant");
 
     const worker = renderToStaticMarkup(
@@ -304,7 +304,7 @@ describe("stub components render", () => {
     expect(tenant).toBe("");
 
     const missing = renderToStaticMarkup(
-      createElement(RequestNotAvailableState, { backLabel: "My jobs", onBack: () => undefined }),
+      createElement(RequestNotAvailableState, { backLabel: "My Jobs", onBack: () => undefined }),
     );
     expect(missing).toContain("This request isn’t available");
   });

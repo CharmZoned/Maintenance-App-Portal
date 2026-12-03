@@ -87,13 +87,13 @@ const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export const RENT_READONLY_FOOTNOTE =
-  "Rent is read-only here. Landlord Gopher verifies Zelle, check and cash payments.";
+  "Rent is read-only here. The Landlord Gopher Team verifies Zelle, check and cash payments.";
 
 export const RENT_ROLL_FOOTNOTE =
-  "Awaiting verification means the tenant says they sent it. Landlord Gopher confirms it before it counts as paid. Late is shown in words and a warning badge.";
+  "Awaiting payment verification means the tenant says they sent it. The Landlord Gopher Team confirms it before it counts as paid. Overdue is shown in words and a warning badge.";
 
 export const PAYMENT_HISTORY_FOOTNOTE =
-  "Read-only. Payments are recorded and verified by Landlord Gopher. Bank and card details are never shown in full.";
+  "Read-only. Payments are recorded and verified by the Landlord Gopher Team. Bank and card details are never shown in full.";
 
 export function rentHistoryHref(tenantId: number): string {
   return `/rent/history/${tenantId}`;
@@ -149,16 +149,16 @@ export function buildLandlordPropertyRentModel(input: {
   });
 
   return {
-    title: `Rent · ${input.property.name}`,
+    title: `Rent Summary · ${input.property.name}`,
     periodLabel: formatPeriod(input.period),
     kpis: [
       {
-        label: "Expected",
+        label: "Expected Rent",
         value: formatMoney(summary.expected, currency),
         caption: occupied === 1 ? "1 occupied unit" : `${occupied} occupied units`,
       },
       {
-        label: "Collected",
+        label: "Rent Collected",
         value: formatMoney(summary.collected, currency),
         caption:
           summary.expected > 0
@@ -166,12 +166,12 @@ export function buildLandlordPropertyRentModel(input: {
             : "No charges this month",
       },
       {
-        label: "Outstanding",
+        label: "Outstanding Rent",
         value: formatMoney(summary.outstanding, currency),
         caption: summary.outstandingCaption ?? "None outstanding",
       },
       {
-        label: "Awaiting verification",
+        label: "Awaiting Payment Verification",
         value: awaitingKpi.value,
         caption: awaitingKpi.caption,
       },
@@ -225,13 +225,13 @@ export function buildLandlordRentRollModel(input: {
     propertyById,
   });
 
-  const lateCount = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late")).length;
+  const lateCount = rows.filter((r) => !r.vacant && r.status.label.startsWith("Overdue")).length;
   const awaitingCount = awaiting?.length ?? 0;
   const awaitingChargeIds = new Set((awaiting ?? []).map((a) => a.charge_id));
 
   const filter = input.statusFilter ?? "all";
   if (filter === "late") {
-    rows = rows.filter((r) => !r.vacant && r.status.label.startsWith("Late"));
+    rows = rows.filter((r) => !r.vacant && r.status.label.startsWith("Overdue"));
   } else if (filter === "awaiting") {
     rows = rows.filter((r) => r.chargeId != null && awaitingChargeIds.has(r.chargeId));
   }
@@ -249,20 +249,20 @@ export function buildLandlordRentRollModel(input: {
   });
 
   return {
-    eyebrow: "Your rent roll",
-    title: "Rent",
+    eyebrow: "Your rent summary",
+    title: "Rent Summary",
     description: "Who has paid, how they paid and what is still outstanding. Read-only.",
     periodLabel: formatPeriod(input.period),
     tableTitle: `${formatPeriod(input.period)} · ${plural(units.length, "unit")}`,
-    tableHint: "Select a row to see that tenant's payment history.",
+    tableHint: "Select a row to open Tenant Payment History.",
     kpis: [
       {
-        label: "Expected",
+        label: "Expected Rent",
         value: formatMoney(summary.expected, currency),
         caption: occupiedCaption,
       },
       {
-        label: "Collected",
+        label: "Rent Collected",
         value: formatMoney(summary.collected, currency),
         caption:
           summary.expected > 0
@@ -270,12 +270,12 @@ export function buildLandlordRentRollModel(input: {
             : "No charges this month",
       },
       {
-        label: "Outstanding",
+        label: "Outstanding Rent",
         value: formatMoney(summary.outstanding, currency),
         caption: summary.outstandingCaption ?? "None outstanding",
       },
       {
-        label: "Awaiting verification",
+        label: "Awaiting Payment Verification",
         value: awaitingKpi.value,
         caption: awaitingKpi.caption,
       },
@@ -292,7 +292,7 @@ export function filterRentRollRows(
   filter: LandlordRentRollFilter,
   awaitingChargeIds: Set<number>,
 ): LandlordRentRow[] {
-  if (filter === "late") return rows.filter((r) => !r.vacant && r.status.label.startsWith("Late"));
+  if (filter === "late") return rows.filter((r) => !r.vacant && r.status.label.startsWith("Overdue"));
   if (filter === "awaiting") return rows.filter((r) => r.chargeId != null && awaitingChargeIds.has(r.chargeId));
   return rows;
 }
@@ -326,7 +326,7 @@ export function buildLandlordPaymentHistoryModel(input: {
 
   const paidUp = outstanding <= 0 && monthCharges.length > 0;
   const balanceBadge: RentStatusChip | null = paidUp
-    ? { label: "Paid up", tone: "success" }
+    ? { label: "Paid", tone: "success" }
     : outstanding > 0
       ? { label: "Balance due", tone: "warning" }
       : null;
@@ -382,12 +382,12 @@ export function buildLandlordPaymentHistoryModel(input: {
   });
 
   return {
-    eyebrow: "Payment history · read-only",
+    eyebrow: "Tenant Payment History · read-only",
     tenantName: input.tenantName,
     leaseLine: leaseBits.join(" · "),
     kpis: [
       {
-        label: "Balance",
+        label: "Outstanding Rent",
         value: formatMoneyExact(outstanding, currency),
         caption: "",
       },
@@ -397,7 +397,7 @@ export function buildLandlordPaymentHistoryModel(input: {
         caption: `As of ${weekdayLong(toIsoDate(now))} · ${currency}`,
       },
       {
-        label: "Awaiting verification",
+        label: "Awaiting Payment Verification",
         value: awaitingKpi.value,
         caption: awaitingKpi.caption,
       },
@@ -487,7 +487,7 @@ function buildRowsForUnits(input: {
       const status = chargeStatusChip(charge, input.now);
       const remaining = centsToDollars(balanceCents(charge));
       let statusDetail: string | null = null;
-      if (status.label.startsWith("Late") && remaining > 0) {
+      if (status.label.startsWith("Overdue") && remaining > 0) {
         statusDetail = `${formatMoney(remaining, input.currency)} outstanding`;
       } else if (charge.status === "paid" || remaining <= 0) {
         const last = latestPayment(payments);
@@ -497,7 +497,7 @@ function buildRowsForUnits(input: {
       let paidLine = formatMoney(charge.amount_paid, input.currency);
       if (pending.length > 0) {
         const pendingSum = sumDollars(pending.map((p) => p.amount));
-        paidLine = `${paidLine} (+ ${formatMoney(pendingSum, input.currency)} awaiting verification)`;
+        paidLine = `${paidLine} (+ ${formatMoney(pendingSum, input.currency)} awaiting payment verification)`;
       }
 
       return {
@@ -601,7 +601,7 @@ function summarizeCharges(
     awaitingTotal,
     outstandingCaption:
       outstanding > 0 && lateUnit
-        ? `${lateUnit} · ${plural(lateDays, "day")} late`
+        ? `${lateUnit} · ${plural(lateDays, "day")} overdue`
         : outstanding > 0
           ? `${formatCents(outstanding, currency)} still due`
           : null,
@@ -617,12 +617,12 @@ function chargeStatusChip(charge: RentCharge, now: Date): RentStatusChip {
   }
   if (isLate(charge, today)) {
     const days = Math.max(1, daysBetween(charge.due_date, today));
-    return { label: `Late · ${plural(days, "day")}`, tone: "warning" };
+    return { label: `Overdue · ${plural(days, "day")}`, tone: "warning" };
   }
   if (charge.status === "partial" || charge.amount_paid > 0) {
-    return { label: "Partial", tone: "warning" };
+    return { label: "Partially Paid", tone: "warning" };
   }
-  return { label: "Due", tone: "info" };
+  return { label: "Unpaid", tone: "info" };
 }
 
 function isLate(charge: RentCharge, today: string): boolean {
@@ -641,7 +641,7 @@ function howPaidLine(payments: Payment[], awaiting: PaymentAwaitingVerification 
   }
   if (awaiting) {
     parts.push(
-      `${methodLabel(awaiting.method)} · sent ${weekdayShort(awaiting.reported_at)} · awaiting verification`,
+      `${methodLabel(awaiting.method)} · sent ${weekdayShort(awaiting.reported_at)} · awaiting payment verification`,
     );
   }
   return parts.length ? parts.join(" · ") : "—";

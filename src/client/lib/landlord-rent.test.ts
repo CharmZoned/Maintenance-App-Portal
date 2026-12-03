@@ -133,21 +133,21 @@ describe("landlord rent view models", () => {
       period: "2026-11",
     });
 
-    expect(model.title).toBe("Rent · Maple Court");
+    expect(model.title).toBe("Rent Summary · Maple Court");
     expect(model.kpis.map((k) => k.label)).toEqual([
-      "Expected",
-      "Collected",
-      "Outstanding",
-      "Awaiting verification",
+      "Expected Rent",
+      "Rent Collected",
+      "Outstanding Rent",
+      "Awaiting Payment Verification",
     ]);
     expect(model.kpis[0]?.value).toContain("2,900");
     expect(model.kpis[3]?.value).toContain("725");
     expect(model.rows).toHaveLength(2);
     expect(model.rows[0]?.status.label).toBe("Paid");
     expect(model.rows[0]?.howPaid).toContain("ACH");
-    expect(model.rows[1]?.status.label).toMatch(/^Late/);
+    expect(model.rows[1]?.status.label).toMatch(/^Overdue/);
     expect(model.rows[1]?.howPaid).toContain("Zelle");
-    expect(model.rows[1]?.howPaid).toContain("awaiting verification");
+    expect(model.rows[1]?.howPaid).toContain("awaiting payment verification");
     expect(model.rows[1]?.tenantId).toBe(6);
     expect(model.footnote).toContain("read-only");
   });
@@ -275,7 +275,7 @@ describe("landlord rent view models", () => {
     });
     expect(model.tenantName).toBe("Tina Renter");
     expect(model.leaseLine).toContain("Unit 1A");
-    expect(model.balanceBadge?.label).toBe("Paid up");
+    expect(model.balanceBadge?.label).toBe("Paid");
     expect(model.rows).toHaveLength(2);
     expect(model.rows[0]?.periodLabel).toContain("November");
     expect(model.rows[0]?.status.label).toBe("Paid");
@@ -303,13 +303,13 @@ describe("landlord rent view models", () => {
       awaiting: [],
     });
     expect(model.rows).toHaveLength(1);
-    expect(model.rows[0]?.status.label).toMatch(/^Late|^Partial/);
+    expect(model.rows[0]?.status.label).toMatch(/^Overdue|^Partially Paid/);
     expect(model.rows[0]?.status.label).not.toBe("Paid");
     expect(model.rows[0]?.amountLine).toContain("left");
     expect(model.balanceBadge?.label).toBe("Balance due");
   });
 
-  it("shows Partial (not Paid) for a part-paid charge that is not yet late", () => {
+  it("shows Partially Paid (not Paid) for a part-paid charge that is not yet late", () => {
     const partial = charge({
       id: 9,
       period: "2026-12",
@@ -328,7 +328,7 @@ describe("landlord rent view models", () => {
       paymentsByCharge: new Map([[9, [payment({ id: 302, charge_id: 9, amount: 500 })]]]),
       awaiting: [],
     });
-    expect(history.rows[0]?.status.label).toBe("Partial");
+    expect(history.rows[0]?.status.label).toBe("Partially Paid");
     expect(history.rows[0]?.amountLine).toBe("$500.00 paid · $950.00 left");
 
     const roll = buildLandlordRentRollModel({
@@ -340,7 +340,7 @@ describe("landlord rent view models", () => {
       awaiting: [],
       period: "2026-12",
     });
-    expect(roll.rows[0]?.status.label).toBe("Partial");
+    expect(roll.rows[0]?.status.label).toBe("Partially Paid");
     expect(roll.kpis[2]?.value).toBe("$950");
   });
 
@@ -369,10 +369,10 @@ describe("landlord rent view models", () => {
     expect(howPaid).toContain("ACH bank transfer");
     expect(howPaid).toContain("Ref ••0481");
     expect(howPaid).toContain("Zelle · sent");
-    expect(howPaid).toContain("awaiting verification");
+    expect(howPaid).toContain("awaiting payment verification");
     // Collected counts only verified money; the pending Zelle is shown, not summed in.
     expect(model.kpis[1]?.value).toBe("$725");
-    expect(model.rows[0]?.paidLine).toBe("$725 (+ $725 awaiting verification)");
+    expect(model.rows[0]?.paidLine).toBe("$725 (+ $725 awaiting payment verification)");
   });
 
   it("scopes awaiting to the property filter and flags a truncated queue", () => {

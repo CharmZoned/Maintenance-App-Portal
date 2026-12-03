@@ -216,7 +216,7 @@ export function AssignAccountDialog({
         : `Approve as ${ROLE_LABEL[role]}`
       : saving
         ? "Saving…"
-        : `Make ${ROLE_LABEL[role].toLowerCase()}`;
+        : `Make ${ROLE_LABEL[role]}`;
 
   async function submit() {
     if (!user || !ready) return;
@@ -264,19 +264,19 @@ export function AssignAccountDialog({
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="max-w-xl gap-5">
         <DialogHeader>
-          <DialogTitle>{mode === "approve" ? `Approve ${name}` : `Change role for ${name}`}</DialogTitle>
+          <DialogTitle>{mode === "approve" ? `Approve ${name}` : `Change Portal Role for ${name}`}</DialogTitle>
           <DialogDescription>
             {mode === "approve"
               ? "Choose what they are, link them to their record, then approve. They get access as soon as you confirm."
-              : "Choose the role and the record this login belongs to. Their approval status stays as it is."}
+              : "Choose the portal role and the record this account belongs to. Their approval status stays as it is."}
           </DialogDescription>
         </DialogHeader>
 
         <dl className="text-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md bg-muted/60 px-3 py-2.5">
           <dt className="text-muted-foreground">Email</dt>
           <dd className="min-w-0 break-words text-foreground">{user.email ?? "—"}</dd>
-          <dt className="text-muted-foreground">Sign-up</dt>
-          <dd className="text-foreground">{signupClaim(user).replace(/^Signed up as: /, "")}</dd>
+          <dt className="text-muted-foreground">Requested Access</dt>
+          <dd className="text-foreground">{signupClaim(user).replace(/^Requested Access: /, "")}</dd>
           {user.signup_address ? (
             <>
               <dt className="text-muted-foreground">Address</dt>
@@ -286,7 +286,7 @@ export function AssignAccountDialog({
         </dl>
 
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-medium text-foreground">Role</legend>
+          <legend className="mb-2 text-sm font-medium text-foreground">Portal Role</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {ROLE_ORDER.map((r) => (
               <label
@@ -312,7 +312,7 @@ export function AssignAccountDialog({
                 <span className="text-sm font-medium text-foreground">{ROLE_LABEL[r]}</span>
                 {user.intent_role === r ? (
                   <span className="lg-micro w-fit rounded-xs bg-brand-tint px-1.5 py-px text-brand-text">
-                    Their choice
+                    Requested Access
                   </span>
                 ) : null}
                 <span className="text-xs leading-4 text-muted-foreground">{ROLE_HINT[r]}</span>
@@ -322,14 +322,14 @@ export function AssignAccountDialog({
           {role === "admin" ? (
             <p className="text-sm flex items-start gap-1.5 text-warning">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Admins can see and change every record, including tenant screening data.
+              Administrators can see and change every record, including tenant screening data.
             </p>
           ) : null}
         </fieldset>
 
         {needsRecord ? (
           <fieldset className="space-y-3">
-            <legend className="mb-2 text-sm font-medium text-foreground">{recordLabel} record</legend>
+            <legend className="mb-2 text-sm font-medium text-foreground">{recordLabel} Record</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {(
                 [

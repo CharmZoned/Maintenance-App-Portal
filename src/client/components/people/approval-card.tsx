@@ -48,7 +48,7 @@ export function ApprovalCard({
       </div>
       <dl className="text-sm grid gap-1">
         <div className="flex flex-wrap gap-x-1.5">
-          <dt className="sr-only">Role</dt>
+          <dt className="sr-only">Requested Access</dt>
           <dd className="font-medium text-foreground">{signupClaim(user)}</dd>
         </div>
         {user.signup_address ? (
@@ -90,7 +90,7 @@ export function ApprovalCard({
         </Button>
         {onOpenInUsers ? (
           <Button size="default" variant="ghost" disabled={busy} onClick={onOpenInUsers}>
-            Open in Users
+            Open in Portal Accounts
           </Button>
         ) : null}
         {unconfirmed ? (

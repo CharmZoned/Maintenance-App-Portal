@@ -163,10 +163,10 @@ describe("landlord properties view model", () => {
     expect(maple?.chips.map((chip) => chip.label)).toEqual([
       "2 units",
       "2 of 2 occupied",
-      "Rent: 1 late",
+      "Rent: 1 overdue",
       "2 open requests",
     ]);
-    expect(maple?.facts.find((fact) => fact.label === "Rent · November")?.value).toContain("$725 late");
+    expect(maple?.facts.find((fact) => fact.label === "Rent · November")?.value).toContain("$725 overdue");
     expect(maple?.footer).toBe("Units 1A · 1B");
     expect(birch?.chips.map((chip) => chip.label)).toContain("Rent: none due");
     expect(birch?.chips.map((chip) => chip.label)).toContain("Vacant · ready");
@@ -269,7 +269,7 @@ describe("landlord properties view model", () => {
 
     expect(model.tabs.map((tab) => tab.id)).toEqual([...PROPERTY_TABS]);
     expect(model.tabs.some((tab) => tab.id === "rent")).toBe(true);
-    expect(model.kpis.map((kpi) => kpi.label)).toEqual(["Units", "Occupied", "Collected · NOV", "Open requests"]);
+    expect(model.kpis.map((kpi) => kpi.label)).toEqual(["Units", "Occupied", "Rent Collected · NOV", "Open Requests"]);
     expect(model.rent.title).toBe("Rent · November");
     expect(model.rent.headline).toContain("collected");
     expect(model.attention.some((item) => item.kind === "rent" && item.title.includes("Raj Patel"))).toBe(true);
@@ -318,7 +318,7 @@ describe("landlord properties view model", () => {
     ]);
     expect(maple?.rentStatus).toBeNull();
     expect(maple?.facts.find((fact) => fact.label === "Rent · November")?.value).toBe("Details didn't load");
-    expect(maple?.facts.find((fact) => fact.label === "Open requests")?.value).toBe("Details didn't load");
+    expect(maple?.facts.find((fact) => fact.label === "Open Requests")?.value).toBe("Details didn't load");
     expect(maple?.footer).toBe("2 units");
     expect(filterPropertyCards(cards, { query: "", rent: "none" })).toEqual([]);
     expect(filterPropertyCards(cards, { query: "", rent: "all" }).map((card) => card.name)).toEqual([
@@ -384,7 +384,7 @@ describe("property rent totals add up in cents (D8)", () => {
       documents: [],
     });
     expect(card?.facts.find((fact) => fact.label === "Rent · November")?.value).toBe(
-      "$0.10 of $0.40 collected · $0.30 late",
+      "$0.10 of $0.40 collected · $0.30 overdue",
     );
   });
 });

@@ -43,36 +43,36 @@ test.describe("[R8] Admin web portal — who sees what", () => {
     await expect(page.getByRole("heading", { level: 1, name: GREETING })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
     const kpis = page.getByRole("list", { name: "Portfolio KPIs" });
-    await expect(kpis.getByText("Open requests")).toBeVisible();
-    await expect(kpis.getByText("Approvals waiting")).toBeVisible();
+    await expect(kpis.getByText("Open Requests")).toBeVisible();
+    await expect(kpis.getByText("Account Approvals")).toBeVisible();
     // Count badges append to a link's text ("People 1 …"), so compare the label line only.
     expect((await navLinks(page)).map((text) => text.split("\n")[0])).toEqual([
       "Dashboard",
-      "Maintenance",
+      "Maintenance Requests",
       "Properties",
-      "Rent",
+      "Rent Management",
       "People",
       "Messages",
       "Documents",
-      "Website listings",
-      "Office settings",
+      "Rental Listings",
+      "Office Settings",
     ]);
     await expect(page.getByRole("link", { name: "Landlord Gopher" })).toBeVisible();
     await shot(page, testInfo, "Admin dashboard");
   });
 
-  test("a worker gets My jobs, Calendar and Messages only (no empty admin shell)", async ({ page }, testInfo) => {
+  test("a worker gets My Jobs, Calendar and Messages only (no empty admin shell)", async ({ page }, testInfo) => {
     await signIn(page, "worker");
-    expect(await navLinks(page)).toEqual(["My jobs", "Calendar", "Messages"]);
+    expect(await navLinks(page)).toEqual(["My Jobs", "Calendar", "Messages"]);
     await expect(page.getByRole("link", { name: "Landlord Gopher" })).toHaveAttribute(
       "href",
       "/maintenance",
     );
-    await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Jobs" })).toBeVisible();
     const links = await navLinks(page);
     expect(links).not.toContain("Users");
     expect(links).not.toContain("Dashboard");
-    expect(links).not.toContain("Rent");
+    expect(links).not.toContain("Rent Management");
     expect(links).not.toContain("Properties");
     await page.goto("/users");
     await expect(page, "admin routes bounce a worker back to assigned jobs").toHaveURL(/\/maintenance$/);
@@ -83,9 +83,9 @@ test.describe("[R8] Admin web portal — who sees what", () => {
     await shot(page, testInfo, "Worker jobs + messages shell");
   });
 
-  test("a tenant gets Home · Requests · Messages · Documents", async ({ page }, testInfo) => {
+  test("a tenant gets Home · Maintenance Requests · Messages · Documents", async ({ page }, testInfo) => {
     await signIn(page, "tenant");
-    expect(await navLinks(page)).toEqual(["Home", "Requests", "Messages", "Documents"]);
+    expect(await navLinks(page)).toEqual(["Home", "Maintenance Requests", "Messages", "Documents"]);
     await expect(page.getByRole("link", { name: "Landlord Gopher" })).toHaveAttribute("href", "/home");
     await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
     await page.goto("/properties");
@@ -95,12 +95,12 @@ test.describe("[R8] Admin web portal — who sees what", () => {
     await shot(page, testInfo, "Tenant portal");
   });
 
-  test("a landlord gets Home · Properties · Maintenance · Messages · Documents", async ({ page }, testInfo) => {
+  test("a landlord gets Home · Properties · Maintenance Requests · Messages · Documents", async ({ page }, testInfo) => {
     await signIn(page, "landlord");
     expect(await navLinks(page)).toEqual([
       "Home",
       "Properties",
-      "Maintenance",
+      "Maintenance Requests",
       "Messages",
       "Documents",
     ]);
@@ -113,7 +113,7 @@ test.describe("[R8] Admin web portal — who sees what", () => {
     await expect(theirProperties.getByRole("heading", { name: "Maple Court", exact: true })).toBeVisible();
     await expect(theirProperties.getByRole("listitem")).toHaveCount(1);
     await expect(page.getByText("Birch House"), "another landlord's property").toHaveCount(0);
-    await expect(page.getByRole("button", { name: "New property" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Property" })).toHaveCount(0);
     await page.goto("/documents");
     await expect(landlordDocumentsHeading(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Upload" })).toHaveCount(0);
@@ -161,7 +161,7 @@ test.describe("[R1] Accounts and login — screens", () => {
     await page.getByLabel("Email").fill("nina@signup.test");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirm Your Email" })).toBeVisible();
     await expect(page.getByText("nina@signup.test")).toBeVisible();
     await shot(page, testInfo, "Sign-up confirmation message");
 
@@ -171,7 +171,7 @@ test.describe("[R1] Accounts and login — screens", () => {
     await expect(
       page.getByRole("heading", { name: "Thanks — we’re reviewing your account" }),
     ).toBeVisible();
-    await expect(page.getByText("An admin must approve your account")).toBeVisible();
+    await expect(page.getByText("An administrator must approve your account")).toBeVisible();
     await shot(page, testInfo, "Verified but waiting for approval");
   });
 
@@ -242,14 +242,14 @@ test.describe("[R2] Account approval — screens", () => {
 
     await signIn(page, "admin");
     await page.goto("/users");
-    await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portal Accounts" })).toBeVisible();
     await page.getByRole("button", { name: /^Pending/ }).click();
     const row = page.locator("div.space-y-3 > div", { hasText: "pending@test.local" }).first();
     await expect(row).toBeVisible();
     await shot(page, testInfo, "Approval queue");
     await row.getByRole("button", { name: "Approve…", exact: true }).click();
     // Pat's sign-up email matched a Staff row, so the dialog arrives pre-linked.
-    await page.getByRole("dialog").getByRole("button", { name: "Approve as Team member" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Approve as Maintenance Technician" }).click();
     await page.getByRole("button", { name: /^Approved/ }).click();
     await expect(page.locator("div.space-y-3 > div", { hasText: "pending@test.local" }).first()).toBeVisible();
     await shot(page, testInfo, "Account approved");
@@ -323,7 +323,7 @@ test.describe("[R3] Properties and units — screens", () => {
 
     // The whole card opens the property; Edit opens the editor instead.
     await page.getByRole("button", { name: "Edit Maple Court" }).click();
-    await expect(page.getByRole("dialog").getByRole("heading", { name: "Edit property" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Edit Property" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/properties$/);
     await page.getByRole("link", { name: "Birch House" }).click();
@@ -333,7 +333,7 @@ test.describe("[R3] Properties and units — screens", () => {
   test("an admin adds a property from the Properties page", async ({ page }, testInfo) => {
     await signIn(page, "admin");
     await page.goto("/properties");
-    await page.getByRole("button", { name: "New property" }).first().click();
+    await page.getByRole("button", { name: "Add Property" }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name").fill("Cedar Row");
     await choose(page, selectUnder(dialog, "Landlord"), /Owner/);
@@ -341,8 +341,8 @@ test.describe("[R3] Properties and units — screens", () => {
     await dialog.getByLabel("City").fill("Baltimore");
     await dialog.getByLabel("State").fill("MD");
     await dialog.getByLabel("Zip").fill("21202");
-    await dialog.getByRole("button", { name: "Create property" }).click();
-    await shot(page, testInfo, "After clicking Create property");
+    await dialog.getByRole("button", { name: "Save Property" }).click();
+    await shot(page, testInfo, "After clicking Save Property");
     await expect(dialog, "the dialog closes when the property is saved").toBeHidden();
     await expect(page.getByRole("heading", { name: "Cedar Row" })).toBeVisible();
   });
@@ -366,7 +366,7 @@ test.describe("[R5] Property documents — screens", () => {
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n% house rules\n"),
     });
-    await choose(page, selectUnder(dialog, "Visibility"), "Tenant (+ landlord + staff)");
+    await choose(page, selectUnder(dialog, "Shared With"), "Tenant (+ Landlord + Administrators)");
     await dialog.getByRole("button", { name: "Upload", exact: true }).click();
     await expect(page.getByText("Document uploaded.")).toBeVisible();
     await expect(page.getByText("House rules", { exact: true })).toBeVisible();

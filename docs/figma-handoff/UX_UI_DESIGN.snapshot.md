@@ -4,6 +4,8 @@
 
 This is the screen-level design brief. It says what each screen is for, what is on it, and how it behaves — enough for an engineer to build it and for the owner to picture it. It does not change scope: everything here traces to a finding in the audit.
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “LG Maintenance Portal” → **Landlord Gopher** (D35); “Work orders” → **Maintenance Requests** (D17); “Timeline” → **Messages** (D23); “Visible to tenant” → **Shared Message** and “Staff only” → **Internal Message** (D10); “Report a problem”, “Report an issue” and “New request” → **Request Maintenance** (D18); “Assign and schedule” → **Assign Technician and Schedule Visit** (D19); “What fixed it?” → **Work Summary** (D20); “Mark all read” → **Mark All as Read** (D25); “Rent ledger” → **Rent Management** (D28); “Needs action” → **Needs Assignment** (D08); “Not invited” → **No Matching Account** (D05); “Common area” → **Shared Area** (D21); “Property owner” → **Landlord** (D02).
+
 ## 1. At a glance
 
 | | Count | Screens |

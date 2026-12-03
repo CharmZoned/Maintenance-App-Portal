@@ -3,7 +3,7 @@ import { formatDate, formatMoney } from "@/lib/utils";
 import { photosInPublishOrder, type ListingFields } from "@/lib/listing-publishing";
 
 /**
- * How a saved draft will look on the marketing site: the Current Listings card
+ * How a saved draft will look on the marketing site: the Rental Listings card
  * and the listing's detail page (cover plus up to two more photos). An
  * approximation for review, not the website's own code.
  */
@@ -49,7 +49,7 @@ export function ListingPreview({
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <section aria-label="Listing card preview" className="flex min-w-0 flex-col gap-2">
-        <h3 className="lg-caption font-medium uppercase tracking-wide text-muted-foreground">Card on Current Listings</h3>
+        <h3 className="lg-caption font-medium uppercase tracking-wide text-muted-foreground">Card on Rental Listings</h3>
         <article className="overflow-hidden rounded-md border border-border bg-card">
           <PhotoBox photo={cover} className="aspect-[4/3]" />
           <div className="flex flex-col gap-1 p-3">

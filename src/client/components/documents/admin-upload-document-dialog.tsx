@@ -139,10 +139,10 @@ export function AdminUploadDocumentDialog({
             <Label>Unit (optional)</Label>
             <Select value={unitId} onValueChange={setUnitId} disabled={!propertyId}>
               <SelectTrigger aria-label="Unit">
-                <SelectValue placeholder="Whole property" />
+                <SelectValue placeholder="Entire Property" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={WHOLE_PROPERTY}>Whole property</SelectItem>
+                <SelectItem value={WHOLE_PROPERTY}>Entire Property</SelectItem>
                 {units.map((u) => (
                   <SelectItem key={u.id} value={String(u.id)}>
                     {u.name}
@@ -170,21 +170,21 @@ export function AdminUploadDocumentDialog({
             />
           </div>
           <div className="grid gap-1.5">
-            <Label>Who can see it</Label>
+            <Label>Shared With</Label>
             {isAdmin ? (
               <Select value={visibility} onValueChange={(v) => setVisibility(v as DocumentVisibility)}>
-                <SelectTrigger aria-label="Who can see it">
+                <SelectTrigger aria-label="Shared With">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="staff">Staff only</SelectItem>
-                  <SelectItem value="landlord">Landlord (+ staff)</SelectItem>
-                  <SelectItem value="tenant">Tenant (+ landlord + staff)</SelectItem>
+                  <SelectItem value="staff">Administrators Only</SelectItem>
+                  <SelectItem value="landlord">Landlord (+ Administrators)</SelectItem>
+                  <SelectItem value="tenant">Tenant (+ Landlord + Administrators)</SelectItem>
                 </SelectContent>
               </Select>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Staff only. An admin can share it more widely after upload.
+                Administrators Only. An administrator can share it more widely after upload.
               </p>
             )}
           </div>

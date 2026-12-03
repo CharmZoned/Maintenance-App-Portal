@@ -350,7 +350,7 @@ describe("RequestTimeline markup", () => {
   const history = [ev("Scheduled", "In Progress", "2026-11-17T08:00:00Z", "maintenance", null, 500)];
   const comments = [msg(1, "2026-11-15T09:00:00Z", "Part on back-order.", { role: "maintenance", staff: 4 }, "internal")];
 
-  it("staff composer has the Internal only switch, not the old checkbox", () => {
+  it("staff composer has the Internal Message switch, not the old checkbox", () => {
     const html = renderToStaticMarkup(
       createElement(RequestTimeline, {
         entries: buildTimeline(wo(), history, comments, people, "admin", opts),
@@ -358,10 +358,10 @@ describe("RequestTimeline markup", () => {
         composer: { showInternalToggle: true, onSend: () => undefined },
       }),
     );
-    expect(html).toContain("Internal — not visible to tenant or landlord");
+    expect(html).toContain("Internal Message — not visible to tenant or landlord");
     expect(html).toContain('role="switch"');
     expect(html).toContain('aria-checked="false"');
-    expect(html).toContain("Internal only");
+    expect(html).toContain('aria-label="Shared Message"');
     expect(html).toContain("Sam Fixit started work");
     expect(html).toContain("bg-warning-tint");
     expect(html).not.toContain("Visible to tenant");

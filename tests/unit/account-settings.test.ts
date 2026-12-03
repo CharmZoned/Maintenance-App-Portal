@@ -166,6 +166,7 @@ describe("notification copy", () => {
     const copy = categoryCopy("new_requests", "landlord");
     expect(copy.title).toContain("Emergency");
     expect(copy.title).not.toMatch(/urgent/i);
-    expect(copy.hint).toMatch(/bell/);
+    expect(copy.title).toBe("High-Priority and Emergency Requests");
+    expect(copy.hint).toMatch(/Notifications/);
   });
 });

@@ -37,8 +37,8 @@ export const INTENT_DEFAULTS = ROLE_HOME;
 
 const INTENT_LABELS: Record<string, string> = {
   tenant: "Tenant sign-in",
-  landlord: "Property owner sign-in",
-  staff: "Staff and admin sign-in",
+  landlord: "Landlord sign-in",
+  staff: "Landlord Gopher Team sign-in",
 };
 
 /** Login page subtitle for website `?intent=` branding (Figma Auth default otherwise). */

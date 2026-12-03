@@ -125,7 +125,7 @@ export function LandlordPropertiesPage({ navigate }: { navigate: (to: string) =>
   const failed = !loading && Boolean(error) && properties.length === 0;
 
   return (
-    <PageShell title={<LandlordPortalTitle crumb="Landlord portal / Properties" />} width="max-w-6xl">
+    <PageShell title={<LandlordPortalTitle crumb="Landlord Portal / Properties" />} width="max-w-6xl">
       <LandlordPageIntro
         eyebrow="Your portfolio"
         title="Properties"
@@ -146,7 +146,7 @@ export function LandlordPropertiesPage({ navigate }: { navigate: (to: string) =>
                 Try again
               </Button>
               <Button type="button" variant="secondary" size="touch" onClick={messageGopher}>
-                Message Landlord Gopher
+                Message the Landlord Gopher Team
               </Button>
             </>
           }

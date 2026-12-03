@@ -273,6 +273,10 @@ The detail composer and inbox composer apply different eligibility checks. A bro
 
 Other options include Request conversation closed, with a separately approved global closure policy or Continue in Messages, with inbox eligibility validated per role. High. Product must resolve messaging policy and completion/reopen parity before making global claims.
 
+#### Amendment
+
+Amended 2026-12-03 to **Messaging unavailable in this request**. D23 uses Messages for request history, so “timeline” is no longer a visible term.
+
 <a id="d12"></a>
 ### D12 · Worker pay, owner price and billed display
 
@@ -367,6 +371,10 @@ Null unit scopes to the whole property. Audience is a separate choice. Admin, sc
 #### Alternatives and impact
 
 Other options include Document audience / Property-wide / Administrators only or Shared with / Entire property / Office administrators. High. Confirm effective policy, owner perspective, units, uploads and audit copy.
+
+#### Amendment
+
+Amended 2026-12-03 to **Administrators Only** for the administrator-only option. D01, D10 and D24 replace office wording with Landlord Gopher Team wording.
 
 <a id="d16"></a>
 ### D16 · Listing and tour inquiry promises
@@ -490,6 +498,10 @@ Recorded completion, evidence and tenant feedback are separate. Eligible tenant 
 #### Alternatives and impact
 
 Other options include Complete work / Work summary / After photo / Tenant feedback. High around reopening and evidence; verify actor and completed timestamps.
+
+#### Amendment
+
+Amended 2026-12-03: the completion action reads **Mark Completed** and **Completed** remains the status badge. Action labels use verbs, as in D18 and D36.
 
 <a id="d21"></a>
 ### D21 · Entry permission and reported location
@@ -911,6 +923,10 @@ Add Property (open form and submit) / Save Changes (edit) / Delete Property (del
 #### Alternative and verification
 
 **New [Record] / Create [Record] / Save Changes / Delete [Record]**. Low-to-medium. Verify dialog titles, cancellation, deletion copy and selectors.
+
+#### Amendment
+
+Amended 2026-12-03: **Add Property** opens the form and **Save Property** submits a new property, mirroring the D18 open/submit split. Save Changes and Delete Property are unchanged.
 
 <a id="d37"></a>
 ### D37 · Document type, format and share filters

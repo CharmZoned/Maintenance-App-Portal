@@ -84,7 +84,7 @@ export function PaymentHistoryStatus({
   if (screen === "error") {
     return (
       <StatusBanner
-        title="We couldn't load this payment history."
+        title="We couldn't load this Tenant Payment History."
         body="Check your connection and try again."
         actions={
           <>
@@ -92,7 +92,7 @@ export function PaymentHistoryStatus({
               Try again
             </Button>
             <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
-              Message Landlord Gopher
+              Message the Landlord Gopher Team
             </Button>
           </>
         }
@@ -101,11 +101,11 @@ export function PaymentHistoryStatus({
   }
   return (
     <StatusBanner
-      title="Payment history isn't available for this tenant."
+      title="Tenant Payment History isn't available for this tenant."
       body="They may not have a lease on one of your properties, or rent has not been recorded yet."
       actions={
         <Button type="button" variant="secondary" size="touch" onClick={() => navigate("/rent")}>
-          Back to rent roll
+          Back to Rent Summary
         </Button>
       }
     />
@@ -200,7 +200,7 @@ export function LandlordPaymentHistoryPage({
     <PageShell
       title={
         <LandlordPortalTitle
-          crumb={model ? `Landlord portal / Home / Rent / ${model.tenantName}` : "Landlord portal / Home / Rent"}
+          crumb={model ? `Landlord Portal / Home / Rent Summary / ${model.tenantName}` : "Landlord Portal / Home / Rent Summary"}
         />
       }
       width="max-w-6xl"
@@ -211,7 +211,7 @@ export function LandlordPaymentHistoryPage({
       </Button>
 
       {screen === "loading" ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Loading payment history">
+        <div className="space-y-4" aria-busy="true" aria-label="Loading Tenant Payment History">
           <div className="h-24 animate-pulse rounded-sm bg-muted" />
           <div className="h-28 animate-pulse rounded-sm bg-muted" />
           <div className="h-64 animate-pulse rounded-sm bg-muted" />
@@ -241,10 +241,10 @@ export function LandlordPaymentHistoryPage({
                     )
                   }
                 >
-                  Message the office about {model.tenantName}
+                  Message the Landlord Gopher Team about {model.tenantName}
                 </Button>
                 <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
-                  Message Landlord Gopher
+                  Message the Landlord Gopher Team
                 </Button>
               </div>
             }
@@ -273,7 +273,7 @@ export function LandlordPaymentHistoryPage({
 
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="lg-section text-foreground">Payment history</h2>
+              <h2 className="lg-section text-foreground">Tenant Payment History</h2>
               <p className="lg-caption text-muted-foreground">Newest first · read-only</p>
             </div>
 

@@ -24,7 +24,7 @@ export const DEMO_ACCOUNTS: Record<DemoRoleKey, DemoAccount> = {
   admin: {
     role: "admin",
     email: "admin@test.local",
-    roleLabel: "Admin",
+    roleLabel: "Administrator",
     name: "Ada Admin",
     blurb: "operations manager",
     audience: "staff",
@@ -48,7 +48,7 @@ export const DEMO_ACCOUNTS: Record<DemoRoleKey, DemoAccount> = {
   maintenance: {
     role: "maintenance",
     email: "worker@test.local",
-    roleLabel: "Maintenance",
+    roleLabel: "Maintenance Technician",
     name: "Sam Fixit",
     blurb: "technician",
     audience: "maintenance",

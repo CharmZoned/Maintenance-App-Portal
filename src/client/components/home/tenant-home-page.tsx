@@ -42,7 +42,7 @@ function summarizeRent(charges: RentCharge[]): RentSummary {
     return {
       balanceLabel: formatMoney(0),
       dueLabel: "—",
-      statusLabel: "Paid up",
+      statusLabel: "Paid",
       hasCharges: true,
     };
   }
@@ -66,7 +66,7 @@ function summarizeRent(charges: RentCharge[]): RentSummary {
   return {
     balanceLabel: formatMoney(balance),
     dueLabel: nextDue ? formatDate(nextDue) : "Not available",
-    statusLabel: overdue ? "Past due" : partial ? "Partial" : "Open",
+    statusLabel: overdue ? "Overdue" : partial ? "Partially Paid" : "Unpaid",
     hasCharges: true,
   };
 }
@@ -107,14 +107,6 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         setHome(ctx);
         setOrders(woList);
 
-        if (ctx?.property_id == null) {
-          setDocCount(0);
-        } else {
-          const count = await countPropertyDocuments(ctx.property_id);
-          if (!cancelled) setDocCount(count);
-        }
-        if (cancelled) return;
-
         // "Updated" covers the whole Home, rent included: stamp only once the
         // ledger has loaded (or when there is no lease to load). After a
         // ledger failure the last full load's time stays.
@@ -138,6 +130,15 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
           setRent(RENT_UNAVAILABLE);
           setRentLoading(false);
           setUpdatedAt(Date.now());
+        }
+
+        // The document count needs only ctx, like the rent read, so it runs alongside it.
+        // Home's reads are then two steps deep (context, then count + rent), not three.
+        if (ctx?.property_id == null) {
+          setDocCount(0);
+        } else {
+          const count = await countPropertyDocuments(ctx.property_id);
+          if (!cancelled) setDocCount(count);
         }
       } catch (err) {
         if (!cancelled) {
@@ -170,7 +171,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
 
   // TODO(data-gap): No dedicated support-contact field — mock until Settings/staff proposal.
   // TODO(data-gap): Property manager not in home context join — unwired, not blank contact fields.
-  const propertyManagerLabel = "Manager contact is not available in the portal yet.";
+  const propertyManagerLabel = "Contact details are not available in the portal yet.";
 
   const addressLabel = home?.property_address?.trim() || "Address not provided";
 
@@ -208,7 +209,7 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         <div className="rounded-lg border border-warning/30 bg-warning-tint px-4 py-4">
           <p className="text-sm font-semibold text-warning">No unit linked yet</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ask your property manager to link your account to a unit. You can still open
+            Ask the Landlord Gopher Team to link your account to a unit. You can still open
             Documents once a property is available.
           </p>
         </div>
@@ -328,12 +329,12 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
     <CompactKpiGrid label="Your home at a glance" onNavigate={navigate} tiles={[
       { id: "balance", label: "Balance due", value: rentLoading ? "…" : summary.hasCharges ? summary.balanceLabel : "Unavailable",
         detail: rentLoading ? "Loading rent" : summary.hasCharges ? `${summary.statusLabel} · Due ${summary.dueLabel}` : "Rent not connected",
-        href: "/payments/ledger", tone: summary.statusLabel === "Past due" ? "danger" : "default" },
-      { id: "requests", label: "Open requests", value: openCount, detail: openCount ? "Track your repairs" : "All caught up", href: "/maintenance" },
+        href: "/payments/ledger", tone: summary.statusLabel === "Overdue" ? "danger" : "default" },
+      { id: "requests", label: "Open Requests", value: openCount, detail: openCount ? "Track your repairs" : "All caught up", href: "/maintenance" },
     ]} />
     <div className="grid grid-cols-[1.25fr_1fr] gap-2">
-      <Button variant="brand" className="min-h-11 whitespace-normal px-2" onClick={onRequest}>Request maintenance</Button>
-      <Button variant="secondary" className="min-h-11 whitespace-normal px-2" onClick={() => navigate("/payments/ledger")}>View ledger</Button>
+      <Button variant="brand" className="min-h-11 whitespace-normal px-2" onClick={onRequest}>Request Maintenance</Button>
+      <Button variant="secondary" className="min-h-11 whitespace-normal px-2" onClick={() => navigate("/payments/ledger")}>View Payment Ledger</Button>
     </div>
     <RentCard rent={rent} loading={rentLoading} onPay={() => navigate("/payments")} onLedger={() => navigate("/payments/ledger")} compact />
     <section aria-labelledby="tenant-maintenance-heading" className="rounded-lg border border-border bg-card p-3">
@@ -366,13 +367,13 @@ function TenantMobileHome({ propertyName, unitLabel, addressLabel, propertyManag
       <Button variant="secondary" className="min-h-11 w-full" onClick={() => navigate("/documents")}>Open documents</Button>
     </CollapsibleSection>
     <CollapsibleSection sectionId="tenant-support" title="Support"
-      summary="Urgent repair? Call the office, don't wait for a portal reply. Immediate danger? Call emergency services first."
+      summary="Urgent Maintenance Help: call the Landlord Gopher Team, don't wait for a portal reply. Immediate danger? Call emergency services first."
       actions={officePhone.configured && officePhone.href ? (
         <a
           href={officePhone.href}
           className="inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-brand-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Call office
+          Call the Landlord Gopher Team
         </a>
       ) : null}>
       <SupportContactNotice variant="list" />
@@ -418,7 +419,7 @@ function PropertyCard({
         <div className="border-t border-border pt-4">
           <div className="flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
             <p className="text-sm font-medium leading-[1.375rem] text-foreground">
-              Property manager
+              Landlord Gopher Team
             </p>
             <p className="text-sm leading-[1.375rem] text-muted-foreground md:text-right">
               {propertyManagerLabel}
@@ -480,10 +481,10 @@ function RentCard({
       )}
       <div className="mt-4 flex gap-2">
         <Button variant="brand" className={cn("h-11 min-h-11 flex-1", compact && "h-auto min-w-0 whitespace-normal px-2 py-2")} onClick={onPay}>
-          Pay rent · preview
+          Preview Rent Payment
         </Button>
         <Button variant="secondary" className={cn("h-11 min-h-11 flex-1", compact && "h-auto min-w-0 whitespace-normal px-2 py-2")} onClick={onLedger}>
-          View ledger
+          View Payment Ledger
         </Button>
       </div>
       <p className="mt-3 text-xs leading-[1.125rem] text-muted-foreground">
@@ -513,7 +514,7 @@ function MaintenanceCard({
       <p className="mt-2 text-sm leading-[1.375rem] text-muted-foreground">{label}</p>
       <div className={cn("mt-4", stretch && "md:mt-auto")}>
         <Button variant="brand" className="h-11 min-h-11 w-full" onClick={onRequest}>
-          Request maintenance
+          Request Maintenance
         </Button>
       </div>
     </section>
@@ -579,7 +580,7 @@ function SupportCard() {
       </h3>
       <div className="mt-4 space-y-1">
         <p className="text-sm font-medium leading-[1.375rem] text-foreground">
-          Landlord Gopher support
+          Landlord Gopher Team
         </p>
         <SupportContactNotice variant="list" />
         <p className="pt-2 text-sm leading-[1.375rem] text-muted-foreground">

@@ -18,15 +18,15 @@ const STATUS_TONE: Record<string, string> = {
   occupied: "bg-success-tint text-success",
 };
 
-/** "Shared with" words for staff; the landlord copy says "you" for the landlord. */
+/** "Shared With" words for administrators; the landlord copy says "you" for the landlord. */
 function staffAudienceLabel(visibility: PropertyDocument["visibility"]): string {
   switch (visibility) {
     case "tenant":
-      return "Tenant, landlord and staff";
+      return "Tenant, landlord and administrators";
     case "landlord":
-      return "Landlord and staff";
+      return "Landlord and administrators";
     default:
-      return "Staff only";
+      return "Administrators Only";
   }
 }
 
@@ -50,7 +50,7 @@ function initials(name: string): string {
  *
  * Unit facts, the current tenant's name (never their contact details), open
  * and completed requests, the unit's documents, and "New request for this
- * unit". Landlords go to "Report an issue" with this unit chosen; admins use
+ * unit". Landlords go to "Request Maintenance" with this unit chosen; admins use
  * the work-order dialog and open the unit's website listing editor. Other
  * staff read only.
  */
@@ -237,7 +237,7 @@ export function UnitPage({
                 navigate(`/listings/${unitId}`);
               }}
             >
-              <Globe className="h-4 w-4" aria-hidden /> Website listing
+              <Globe className="h-4 w-4" aria-hidden /> Rental Listing
             </a>
           </Button>
         ) : null}
@@ -252,7 +252,7 @@ export function UnitPage({
                 : setWoDialogOpen(true)
             }
           >
-            <Plus className="h-4 w-4" aria-hidden /> New request for this unit
+            <Plus className="h-4 w-4" aria-hidden /> Request Maintenance
           </Button>
         ) : null}
         </div>
@@ -262,7 +262,7 @@ export function UnitPage({
         <Fact label="Bedrooms" value={String(unit.bedrooms)} />
         <Fact label="Bathrooms" value={String(unit.bathrooms)} />
         <Fact label="Size" value={unit.sqft ? `${unit.sqft} sqft` : "Not recorded"} />
-        <Fact label="Open requests" value={String(openCount)} tone={openCount > 0 ? "warn" : "default"} />
+        <Fact label="Open Requests" value={String(openCount)} tone={openCount > 0 ? "warn" : "default"} />
       </section>
 
       <section className="flex flex-col gap-3">
@@ -287,7 +287,7 @@ export function UnitPage({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="lg-section">Requests</h2>
+        <h2 className="lg-section">Maintenance Requests</h2>
         <RequestGroups
           orders={orders}
           showPlace={false}

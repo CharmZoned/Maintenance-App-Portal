@@ -23,7 +23,7 @@ export interface RequestHeaderProps {
   nextStep?: string;
   /** Badge only for Emergency / High — from priorityLevel(order.priority). */
   priority: PriorityLevel | null;
-  /** "Unit 1A · Maple Court" (or "Common area · Maple Court"). */
+  /** "Unit 1A · Maple Court" (or "Shared Area · Maple Court"). */
   location: string;
   /** "Tina Renter" / "You". */
   reportedBy: string;
@@ -50,7 +50,7 @@ export interface RequestHeaderProps {
    * Default: the title shows on phone only, as an h2 under the toolbar h1.
    */
   titleIsPageHeading?: boolean;
-  /** Buttons under the location line (landlord: Message the office). */
+  /** Buttons under the location line (landlord: Message the Landlord Gopher Team). */
   actions?: ReactNode;
 }
 

@@ -49,7 +49,7 @@ function job(partial: Partial<WorkOrder> = {}): WorkOrder {
   };
 }
 
-describe("My jobs routes to the one request page", () => {
+describe("My Jobs routes to the one request page", () => {
   it("opens /maintenance/:id with the numeric id", () => {
     expect(jobPath(job({ id: 1006, request_number: "MR-001006" }))).toBe("/maintenance/1006");
   });
@@ -57,7 +57,7 @@ describe("My jobs routes to the one request page", () => {
   it("writes the worker context line", () => {
     expect(jobContextLine(job())).toBe("Maple Court · Unit 1A · Tina Renter · OK to enter if absent");
     expect(jobContextLine(job({ unit_name: null, permission_to_enter: false, tenant_first_name: null, tenant_last_name: null }))).toBe(
-      "Maple Court · Common area",
+      "Maple Court · Shared Area",
     );
   });
 
@@ -102,7 +102,7 @@ describe("My jobs routes to the one request page", () => {
     expect(groups.map((g) => g.label)).toEqual(["To handle", "Upcoming", "On hold", "Recently completed"]);
   });
 
-  it("self-claim on: puts an unaccepted pool offer under Job offers, not Upcoming", () => {
+  it("self-claim on: puts an unaccepted pool offer under Available Jobs, not Upcoming", () => {
     const now = new Date(2026, 10, 24, 12);
     const groups = groupJobs(
       [
@@ -115,11 +115,11 @@ describe("My jobs routes to the one request page", () => {
     );
     expect(groups.map((g) => [g.label, g.items.map((o) => o.id)])).toEqual([
       ["Upcoming", [1]],
-      ["Job offers", [2]],
+      ["Available Jobs", [2]],
     ]);
   });
 
-  it("self-claim off (launch default): no Job offers section at all", () => {
+  it("self-claim off (launch default): no Available Jobs section at all", () => {
     const now = new Date(2026, 10, 24, 12);
     const orders = [
       job({ id: 1, status: "scheduled", scheduled_at: "2099-01-01" }),
@@ -164,7 +164,7 @@ describe("actions panel", () => {
     expect(assigned).not.toContain("Change status");
 
     const working = panel({ role: "maintenance", status: "In progress", dbStatus: "in_progress" });
-    expect(working).toContain("Mark completed");
+    expect(working).toContain("Mark Completed");
     expect(working).toContain("Not recorded");
 
     const held = panel({ role: "maintenance", status: "On hold", dbStatus: "on_hold" });
@@ -177,11 +177,11 @@ describe("actions panel", () => {
 
     const done = panel({ role: "maintenance", status: "Completed", dbStatus: "closed" });
     expect(done).not.toContain("Start work");
-    expect(done).not.toContain("Mark completed");
+    expect(done).not.toContain("Mark Completed");
     expect(done).not.toContain("Put on hold");
   });
 
-  it("admin New: Assign and schedule first, Change status under it, tappable values, edit and delete", () => {
+  it("admin New: Assign Technician and Schedule Visit first, Change status under it, tappable values, edit and delete", () => {
     const html = panel({
       role: "admin",
       status: "New",
@@ -192,12 +192,12 @@ describe("actions panel", () => {
       onEdit: () => undefined,
       onDelete: () => undefined,
     });
-    expect(html.indexOf("Assign and schedule")).toBeGreaterThan(-1);
-    expect(html.indexOf("Change status")).toBeGreaterThan(html.indexOf("Assign and schedule"));
+    expect(html.indexOf("Assign Technician and Schedule Visit")).toBeGreaterThan(-1);
+    expect(html.indexOf("Change status")).toBeGreaterThan(html.indexOf("Assign Technician and Schedule Visit"));
     expect(html).toContain("None");
-    expect(html).toContain("Add vendor");
+    expect(html).toContain("Select Vendor");
     expect(html).toContain("Not recorded");
-    expect(html).toContain("Add cost");
+    expect(html).toContain("Add Amounts");
     expect(html).toContain("Edit details");
     expect(html).toContain("Delete");
     // Only one "Change status" control: no select, no extra status buttons.
@@ -205,21 +205,21 @@ describe("actions panel", () => {
     expect(html).not.toContain("Start work");
   });
 
-  it("admin with values: Change and Edit links", () => {
+  it("admin with values: Select Vendor and Edit links", () => {
     const html = panel({
       role: "admin",
       status: "In progress",
       dbStatus: "in_progress",
       vendorLabel: "Acme Plumbing",
-      costLabel: "Worker $42.00 · Landlord $55.00",
+      costLabel: "Technician Pay $42.00 · Landlord Price $55.00",
       onEditVendor: () => undefined,
       onEditCost: () => undefined,
     });
-    expect(html).not.toContain("Assign and schedule");
+    expect(html).not.toContain("Assign Technician and Schedule Visit");
     expect(html).toContain("Change status");
     expect(html).toContain("Acme Plumbing");
-    expect(html).toContain(">Change<");
-    expect(html).toContain("Worker $42.00 · Landlord $55.00");
+    expect(html).toContain(">Select Vendor<");
+    expect(html).toContain("Technician Pay $42.00 · Landlord Price $55.00");
     expect(html).toContain(">Edit<");
   });
 

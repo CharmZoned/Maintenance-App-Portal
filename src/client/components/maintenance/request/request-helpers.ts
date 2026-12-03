@@ -33,7 +33,7 @@ export function assigneeName(order: Pick<WorkOrder, "assigned_staff_id">, staff:
 }
 
 /**
- * "Unit 1A · Maple Court"; "Common area · Maple Court" when the request has a
+ * "Unit 1A · Maple Court"; "Shared Area · Maple Court" (D21) when the request has a
  * property but no unit; "" when neither is readable (e.g. a pooled job).
  */
 export function placeLabel(order: Pick<WorkOrder, "unit_name" | "property_name">): string {
@@ -41,7 +41,7 @@ export function placeLabel(order: Pick<WorkOrder, "unit_name" | "property_name">
   const property = order.property_name?.trim();
   if (unit && property) return `Unit ${unit} · ${property}`;
   if (unit) return `Unit ${unit}`;
-  if (property) return `Common area · ${property}`;
+  if (property) return `Shared Area · ${property}`;
   return "";
 }
 
@@ -51,7 +51,7 @@ export function dayStamp(iso: string | null | undefined, now: Date = new Date())
 }
 
 /**
- * Who can be picked in "Assign to": staff whose login is an APPROVED worker
+ * Who can be picked as "Assignee": staff whose login is an APPROVED worker
  * account, plus staff with no login at all. Pending / rejected / suspended
  * accounts (e.g. a worker still in the approval queue) and admin logins are
  * left out. The current assignee always stays in the list. Without the
@@ -94,7 +94,7 @@ export function photoAuthor(
     case "tenant":
       return names.tenant || "Tenant";
     case "maintenance":
-      return names.assignee || "Maintenance";
+      return names.assignee || "Maintenance Technician";
     case "landlord":
       return "Landlord";
     default:

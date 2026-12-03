@@ -25,7 +25,7 @@ export function MessageComposer({
 }: {
   disabled?: boolean;
   placeholder?: string;
-  /** Staff/admin: Internal vs Tenant visible (default Internal). */
+  /** Staff/admin: Internal Message vs Shared Message (default Internal Message). */
   showVisibility?: boolean;
   visibility?: CommentVisibility;
   onVisibilityChange?: (v: CommentVisibility) => void;
@@ -114,18 +114,18 @@ export function MessageComposer({
             onValueChange={(v) => onVisibilityChange?.(v as CommentVisibility)}
             disabled={disabled || busy}
           >
-            <SelectTrigger className="h-7 w-[180px]">
+            <SelectTrigger className="h-7 w-[180px]" aria-label="Message audience">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="internal">Internal</SelectItem>
-              <SelectItem value="tenant_visible">Visible to tenant</SelectItem>
+              <SelectItem value="internal">Internal Message</SelectItem>
+              <SelectItem value="tenant_visible">Shared Message</SelectItem>
             </SelectContent>
           </Select>
           <p className="lg-micro text-muted-foreground">
             {visibility === "internal"
-              ? "Staff only — tenants and landlords will not see this."
-              : "Visible to the tenant (and landlord) on this request."}
+              ? "Only the Landlord Gopher Team and the assigned technician can see this."
+              : "Shared with everyone on this request, including the tenant and landlord."}
           </p>
         </div>
       ) : null}

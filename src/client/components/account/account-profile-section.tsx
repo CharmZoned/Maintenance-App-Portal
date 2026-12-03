@@ -24,15 +24,15 @@ export function directoryPhoneKind(role: AppRole, flags = FEATURES): DirectoryPh
 const PHONE_COPY: Record<DirectoryPhoneKind, { label: string; hint: string }> = {
   tenant: {
     label: "Repair contact phone",
-    hint: "Maintenance and the office use this number to arrange repairs and visits.",
+    hint: "Maintenance technicians and the Landlord Gopher Team use this number to arrange repairs and visits.",
   },
   landlord: {
-    label: "Owner contact phone",
-    hint: "The office uses this number to reach you about your properties.",
+    label: "Landlord contact phone",
+    hint: "The Landlord Gopher Team uses this number to reach you about your properties.",
   },
   staff: {
     label: "Work phone",
-    hint: "The office uses this number to reach you about your jobs.",
+    hint: "The Landlord Gopher Team uses this number to reach you about your jobs.",
   },
 };
 
@@ -244,7 +244,7 @@ export function AccountProfileSection({ email, role }: { email: string; role: Ap
         <div className="flex flex-col gap-0.5">
           <p className="text-xs text-muted-foreground">Sign-in email</p>
           <p className="text-sm font-medium [overflow-wrap:anywhere]">{email}</p>
-          <p className="text-xs text-muted-foreground">To change it, message the office.</p>
+          <p className="text-xs text-muted-foreground">To change it, message the Landlord Gopher Team.</p>
         </div>
 
         {phoneKind && phoneCopy ? (
@@ -303,7 +303,7 @@ export function AccountProfileSection({ email, role }: { email: string; role: Ap
             )}
           </div>
         ) : role === "maintenance" ? (
-          <p className="text-xs text-muted-foreground">The office keeps your work phone up to date for now.</p>
+          <p className="text-xs text-muted-foreground">The Landlord Gopher Team keeps your work phone up to date for now.</p>
         ) : null}
 
         {saveError ? (

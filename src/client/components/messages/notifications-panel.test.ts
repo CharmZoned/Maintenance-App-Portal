@@ -64,19 +64,20 @@ describe("landlord notifications panel chrome", () => {
       items: [today, yesterday, { ...today, id: "today-2", sentence: "Hallway light out is in progress." }],
     });
 
-    expect(html).toContain("Landlord portal");
+    expect(html).toContain("Landlord Portal");
     expect(html).toContain("Notifications");
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain('aria-label="Notifications"');
     expect(html).toContain('aria-label="Close"');
     expect(html).toContain('aria-label="Dismiss notifications"');
-    expect(html).toContain("Mark all as read");
+    expect(html).toContain("Mark All as Read");
     expect(html).toContain("Today · 2 updates");
     expect(html).toContain("Yesterday · 1 update");
     expect(html).toContain("Work started on WO-1 · Leaking tap.");
     expect(html).toContain("Today 9:00 AM");
     expect(html).not.toContain("Stub · live push/email");
+    expect(html).not.toContain("Mark all as read");
     expect(html).not.toContain("Mark all read");
   });
 
@@ -107,7 +108,7 @@ describe("landlord notifications panel chrome", () => {
     expect(html).toContain("New updates will appear here.");
     expect(html).toContain(">Close<");
     expect(html).toContain('aria-label="Close"');
-    expect(html).not.toContain("Mark all as read");
+    expect(html).not.toContain("Mark All as Read");
     expect(html).not.toContain("Today ·");
     expect(html).not.toContain("Retry");
   });
@@ -130,7 +131,7 @@ describe("landlord notifications panel chrome", () => {
     const html = markup({ chrome: "landlord", items: [yesterday], loadFailed: true });
     expect(html).toContain("Yesterday · 1 update");
     expect(html).toContain("A tenant has an open request · Gate.");
-    expect(html).toContain("Couldn’t refresh. Showing the last loaded alerts.");
+    expect(html).toContain("Couldn’t refresh. Showing the last loaded notifications.");
     expect(html).not.toContain("You&#x27;re all caught up.");
     expect(html).not.toContain("Retry");
   });
@@ -140,12 +141,12 @@ describe("landlord notifications panel chrome", () => {
       chrome: "landlord",
       items: [{ ...yesterday, unread: false }],
     });
-    expect(html).not.toContain("Mark all as read");
+    expect(html).not.toContain("Mark All as Read");
     expect(html).toContain("Yesterday · 1 update");
     expect(html).toContain('aria-label="Close"');
   });
 
-  it("moves focus to Close after Mark all as read unmounts", async () => {
+  it("moves focus to Close after Mark All as Read unmounts", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -165,7 +166,7 @@ describe("landlord notifications panel chrome", () => {
     });
     await flushFrame();
 
-    const markAll = buttonByText(host, "Mark all as read");
+    const markAll = buttonByText(host, "Mark All as Read");
     expect(markAll).toBeTruthy();
     markAll!.focus();
     expect(document.activeElement).toBe(markAll);
@@ -183,7 +184,7 @@ describe("landlord notifications panel chrome", () => {
     });
     await flushFrame();
 
-    expect(buttonByText(host, "Mark all as read")).toBeUndefined();
+    expect(buttonByText(host, "Mark All as Read")).toBeUndefined();
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Close"]'));
 
     await act(async () => {
@@ -194,12 +195,12 @@ describe("landlord notifications panel chrome", () => {
 
   it("leaves the shared N5 flyout chrome unchanged", () => {
     const html = markup({ items: [today] });
-    expect(html).toContain("Mark all read");
+    expect(html).toContain("Mark All as Read");
     expect(html).toContain(">Close<");
-    expect(html).toContain("These alerts show here in the portal. Email and phone alerts follow your Account settings.");
+    expect(html).toContain("These notifications show here in the portal. Email and device notifications follow your Account settings.");
     expect(html).toContain('aria-label="Dismiss notifications"');
-    expect(html).not.toContain("Landlord portal");
-    expect(html).not.toContain("Mark all as read");
+    expect(html).not.toContain("Landlord Portal");
+    expect(html).not.toContain("Mark all read");
   });
 
   it("does not call a failed N5 load caught up", () => {

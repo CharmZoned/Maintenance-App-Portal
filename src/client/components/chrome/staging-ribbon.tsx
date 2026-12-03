@@ -15,7 +15,7 @@ import type { AppRole } from "@/types.supabase";
 import { cn } from "@/lib/utils";
 
 const RIBBON_OFFSET_VAR = "--staging-ribbon-offset";
-const DEFAULT_TITLE = "LG Maintenance Portal";
+const DEFAULT_TITLE = "Landlord Gopher";
 
 declare const __STAGING_BUILD_ID__: string | undefined;
 declare const __STAGING_GIT_BRANCH__: string | undefined;

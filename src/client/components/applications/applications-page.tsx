@@ -101,8 +101,8 @@ export function ApplicationsPage({ search = "", replace }: DeepLinkProps = {}) {
 
   return (
     <PageShell
-      title="Rental applications"
-      meta="Applicant pipeline — separate from account approval (Users)"
+      title="Rental Applications"
+      meta="Separate from Account Approvals (Portal Accounts)"
       actions={
         <Button
           onClick={() => {
@@ -111,13 +111,13 @@ export function ApplicationsPage({ search = "", replace }: DeepLinkProps = {}) {
           }}
         >
           <Plus className="h-4 w-4" />
-          New application
+          Add Rental Application
         </Button>
       }
     >
       <p className="text-sm text-muted-foreground">
-        Track rental applicants for units. Portal login approval is on the{" "}
-        <span className="font-medium text-foreground">Users</span> page.
+        Track rental applicants for units. Portal account approval is on the{" "}
+        <span className="font-medium text-foreground">Portal Accounts</span> page.
       </p>
 
       <div className="flex flex-wrap gap-2">
@@ -142,8 +142,8 @@ export function ApplicationsPage({ search = "", replace }: DeepLinkProps = {}) {
             {rows.length === 0 ? "No rental applications yet" : "No applications in this filter"}
           </p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Create an applicant record when someone applies for a unit. This is not the account
-            approval queue.
+            Create an applicant record when someone applies for a unit. This is not the Account
+            Approvals queue.
           </p>
           {rows.length === 0 && (
             <Button
@@ -153,7 +153,7 @@ export function ApplicationsPage({ search = "", replace }: DeepLinkProps = {}) {
                 setOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" /> New application
+              <Plus className="h-4 w-4" /> Add Rental Application
             </Button>
           )}
         </div>
@@ -182,7 +182,7 @@ export function ApplicationsPage({ search = "", replace }: DeepLinkProps = {}) {
               {a.email && <p className="text-sm text-muted-foreground">{a.email}</p>}
               {a.phone && <p className="text-sm text-muted-foreground">{a.phone}</p>}
               {a.desired_move_in && (
-                <p className="text-xs text-muted-foreground">Move-in: {a.desired_move_in}</p>
+                <p className="text-xs text-muted-foreground">Desired Move-In Date: {a.desired_move_in}</p>
               )}
             </Card>
           ))}

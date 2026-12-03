@@ -25,7 +25,7 @@ export function FoundationGalleryPage() {
         <div className="flex flex-wrap gap-3">
           <Button>Save</Button>
           <Button variant="brand" size="header">
-            New request
+            Request Maintenance
           </Button>
           <Button variant="secondary">Cancel</Button>
           <Button variant="outline">Sign out</Button>
@@ -40,7 +40,7 @@ export function FoundationGalleryPage() {
           <Badge variant="neutral">Neutral</Badge>
           <Badge variant="info">Info</Badge>
           <Badge variant="success">Paid</Badge>
-          <Badge variant="warning">High</Badge>
+          <Badge variant="warning">High Priority</Badge>
           <Badge variant="destructive">Overdue</Badge>
           <Badge variant="brand">Count</Badge>
         </div>
@@ -93,8 +93,8 @@ export function FoundationGalleryPage() {
 
       <section className="grid gap-4 md:grid-cols-2">
         <EmptyState
-          message="Nothing open. Report a problem if something needs fixing."
-          actionLabel="Report a problem"
+          message="Nothing open. Request maintenance if something needs fixing."
+          actionLabel="Request Maintenance"
           onAction={() => undefined}
         />
         <EmptyState

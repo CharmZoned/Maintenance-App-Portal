@@ -9,15 +9,15 @@ export type PortalStatusKind =
 
 const STYLES: Record<PortalStatusKind, { label: string; className: string }> = {
   not_invited: {
-    label: "Not invited",
+    label: "No Matching Account",
     className: "bg-muted text-muted-foreground",
   },
   pending: {
-    label: "Pending approval",
+    label: "Pending Approval",
     className: "bg-warning-tint text-warning",
   },
   active: {
-    label: "Active",
+    label: "Approved",
     className: "bg-success-tint text-success",
   },
   suspended: {

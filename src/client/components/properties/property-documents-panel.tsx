@@ -14,7 +14,7 @@ import { PROPERTY_DOCUMENT_ACCEPT } from "@/lib/data";
 import type { DocumentVisibility, PropertyDocument, Unit } from "@/types";
 
 const VISIBILITY_LABEL: Record<DocumentVisibility, string> = {
-  staff: "Staff",
+  staff: "Administrators Only",
   landlord: "Landlord",
   tenant: "Tenant",
 };
@@ -67,7 +67,7 @@ export function PropertyDocumentsPanel({
     try {
       const updated = await app.updatePropertyDocumentVisibility(doc.id, visibility);
       setDocs((prev) => prev.map((d) => (d.id === doc.id ? { ...d, ...updated } : d)));
-      app.setNotice(`Visibility set to ${VISIBILITY_LABEL[visibility]}.`);
+      app.setNotice(`Shared With set to ${VISIBILITY_LABEL[visibility]}.`);
     } catch (err) {
       app.setError((err as Error).message);
     }
@@ -132,7 +132,7 @@ export function PropertyDocumentsPanel({
                   <p className="truncate text-xs text-muted-foreground">
                     {[
                       doc.file_name,
-                      doc.unit_name ? `Unit ${doc.unit_name}` : "Whole property",
+                      doc.unit_name ? `Unit ${doc.unit_name}` : "Entire Property",
                       formatBytes(doc.byte_size),
                       formatDate(doc.created_at),
                     ]
@@ -147,11 +147,11 @@ export function PropertyDocumentsPanel({
                     value={doc.visibility}
                     onValueChange={(v) => void changeVisibility(doc, v as DocumentVisibility)}
                   >
-                    <SelectTrigger className="h-7 w-[7.5rem]">
+                    <SelectTrigger className="h-7 w-[11rem]" aria-label={`Shared With: ${doc.title}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="staff">Staff</SelectItem>
+                      <SelectItem value="staff">Administrators Only</SelectItem>
                       <SelectItem value="landlord">Landlord</SelectItem>
                       <SelectItem value="tenant">Tenant</SelectItem>
                     </SelectContent>
@@ -287,10 +287,10 @@ function UploadDocumentDialog({
             <Label>Unit (optional)</Label>
             <Select value={unitId} onValueChange={setUnitId}>
               <SelectTrigger>
-                <SelectValue placeholder="Whole property" />
+                <SelectValue placeholder="Entire Property" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Whole property</SelectItem>
+                <SelectItem value="all">Entire Property</SelectItem>
                 {units.map((u) => (
                   <SelectItem key={u.id} value={String(u.id)}>
                     {u.name}
@@ -300,21 +300,21 @@ function UploadDocumentDialog({
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label>Visibility</Label>
+            <Label>Shared With</Label>
             {app.isAdmin ? (
               <Select value={visibility} onValueChange={(v) => setVisibility(v as DocumentVisibility)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="staff">Staff only</SelectItem>
-                  <SelectItem value="landlord">Landlord (+ staff)</SelectItem>
-                  <SelectItem value="tenant">Tenant (+ landlord + staff)</SelectItem>
+                  <SelectItem value="staff">Administrators Only</SelectItem>
+                  <SelectItem value="landlord">Landlord (+ Administrators)</SelectItem>
+                  <SelectItem value="tenant">Tenant (+ Landlord + Administrators)</SelectItem>
                 </SelectContent>
               </Select>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Staff only. An admin can widen visibility after upload.
+                Administrators Only. An administrator can widen Shared With after upload.
               </p>
             )}
           </div>

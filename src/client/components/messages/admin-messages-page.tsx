@@ -219,7 +219,7 @@ export function AdminMessagesPage({
               const outgoing = m.author_role === "admin";
               return {
                 key: `o-${m.id}`,
-                sender: outgoing ? (m.author_user_id === myUserId ? "You · Admin" : "Admin") : selectedName,
+                sender: outgoing ? (m.author_user_id === myUserId ? "You · Landlord Gopher Team" : "Landlord Gopher Team") : selectedName,
                 body: m.body,
                 at: m.created_at,
                 outgoing,
@@ -320,7 +320,7 @@ export function AdminMessagesPage({
           ...prev,
           {
             key: `o-${created.id}`,
-            sender: "You · Admin",
+            sender: "You · Landlord Gopher Team",
             body: created.body,
             at: created.created_at,
             outgoing: true,
@@ -342,17 +342,24 @@ export function AdminMessagesPage({
         ? "Couldn’t load"
         : unreadCount > 0
           ? `${unreadCount} unread`
-          : "Inbox";
+          : "All caught up";
 
   const threadPane = selected ? (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <section
+      aria-label={
+        selected.kind === "request"
+          ? `Messages about ${selected.title}${selected.counterpart ? ` with ${selected.counterpart}` : ""}`
+          : `Messages with ${selected.counterpart ?? selected.title}`
+      }
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="flex h-[100px] shrink-0 items-center gap-2 border-b border-border px-4 md:px-5">
         <button
           type="button"
           className="-ml-2 inline-flex min-h-11 min-w-11 items-center px-2 text-sm font-medium text-foreground md:hidden"
           onClick={closeMobileThread}
         >
-          ← Back
+          ← Back to Messages
         </button>
         <div className="min-w-0 flex-1">
           <h2 className="lg-section truncate">{selected.counterpart ?? selected.title}</h2>
@@ -387,7 +394,7 @@ export function AdminMessagesPage({
           <EmptyState
             message={
               selected.kind === "request"
-                ? "No comments on this request yet. Send the first update."
+                ? "No messages on this maintenance request yet. Send the first update."
                 : "No messages in this conversation yet."
             }
           />
@@ -423,7 +430,7 @@ export function AdminMessagesPage({
         onVisibilityChange={setCommentVisibility}
         onSend={send}
       />
-    </div>
+    </section>
   ) : unavailable ? (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
       <ConversationUnavailable onBack={closeMobileThread} />
@@ -463,7 +470,8 @@ export function AdminMessagesPage({
         <EmptyState message="No conversations yet. Messages from tenants, landlords and your team, and comments on maintenance requests, will show up here." />
       ) : (
         <div className="-mx-[var(--page-gutter,1.5rem)] -mb-6 -mt-2 flex min-h-[calc(100vh-var(--page-content-top,8rem))] border-t border-border md:min-h-[calc(100vh-var(--page-content-top,7rem))]">
-          <div
+          <section
+            aria-label="Message list"
             className={
               mobileThread && (selected || unavailable)
                 ? "hidden w-full md:block md:w-[420px] md:shrink-0 md:border-r md:border-border"
@@ -473,7 +481,7 @@ export function AdminMessagesPage({
             {threads.map((t) => (
               <MessageThreadRow key={t.id} thread={t} selected={t.id === selectedId} onSelect={() => openThread(t)} />
             ))}
-          </div>
+          </section>
           <div
             className={
               mobileThread && (selected || unavailable)

@@ -194,7 +194,7 @@ export function AwaitingVerificationSection({
   const heading = (count?: number) => (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold outline-none">
-        Awaiting verification
+        Awaiting Payment Verification
       </h2>
       {count ? (
         <span className="badge-tone tone-warning tabular-nums" aria-label={`${count} waiting`}>
@@ -319,9 +319,9 @@ export function AwaitingVerificationSection({
                     variant="outline"
                     className="self-start max-sm:h-9 max-sm:px-3 sm:self-center"
                     onClick={() => setTarget(payment)}
-                    aria-label={`Verify ${amount} Zelle from ${payer ?? "a tenant"}`}
+                    aria-label={`Confirm Payment Received: ${amount} Zelle from ${payer ?? "a tenant"}`}
                   >
-                    Verify
+                    Confirm Payment Received
                   </Button>
                 ) : null}
               </li>
@@ -466,7 +466,7 @@ function VerifyZelleDialog({
             ) : error ? (
               "Try again"
             ) : (
-              "Confirm payment"
+              "Confirm Payment Received"
             )}
           </Button>
         </AlertDialogFooter>

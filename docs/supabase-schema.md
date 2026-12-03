@@ -8,6 +8,8 @@
 
 Shared with the marketing site (`LandlordGopherWebsite`). Website uses service-role inserts into `inquiries` only — do not add anon policies that expose inquiries.
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Chat” → **Messages** (D23); “work order” → **Maintenance Request** (D17); “worker price” → **Technician Pay** and “billed” → **Completed Maintenance Amount** (D12); “staff notes” → **Landlord Gopher Notes** (D10). Table, column and RPC names are unchanged.
+
 ---
 
 ## Enums

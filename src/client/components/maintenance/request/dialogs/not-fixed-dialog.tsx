@@ -23,7 +23,7 @@ export function NotFixedDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Still a problem?"
-      description="We'll reopen the request and let the office and the worker know."
+      description="We'll reopen the request and let the Landlord Gopher Team and the technician know."
       label="What's still wrong?"
       hint="A sentence is enough, e.g. “Still dripping under the sink.”"
       value={note}

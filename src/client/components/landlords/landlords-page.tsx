@@ -25,7 +25,7 @@ export function LandlordsPage() {
             }}
           >
             <Plus className="h-4 w-4" />
-            New landlord
+            Add Landlord
           </Button>
         ) : null
       }
@@ -44,7 +44,7 @@ export function LandlordsPage() {
               setOpen(true);
             }}
           >
-            <Plus className="h-4 w-4" /> New landlord
+            <Plus className="h-4 w-4" /> Add Landlord
           </Button>
         </div>
       ) : (

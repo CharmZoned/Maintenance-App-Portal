@@ -90,12 +90,12 @@ describe("billedSpend", () => {
 });
 
 describe("billedSpendText", () => {
-  it("labels the figure Billed, the same way on every page", () => {
+  it("labels the figure Completed Maintenance Total, the same way on every page", () => {
     const text = billedSpendText({ month: 120, year: 1240 });
-    expect(BILLED_LABEL).toBe("Billed");
+    expect(BILLED_LABEL).toBe("Completed Maintenance Total");
     expect(text.month).toBe(`${formatMoney(120)} this month`);
     expect(text.year).toBe(`${formatMoney(1240)} this year`);
-    expect(text.line).toBe(`Billed: ${formatMoney(120)} this month · ${formatMoney(1240)} this year`);
+    expect(text.line).toBe(`Completed Maintenance Total: ${formatMoney(120)} this month · ${formatMoney(1240)} this year`);
   });
 
   it("states zero instead of hiding the figure", () => {

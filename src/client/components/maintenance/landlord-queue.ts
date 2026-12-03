@@ -17,7 +17,8 @@ import { formatVisit, hasScheduledVisit, parseWhenDate, toRequestStatus } from "
  *
  * TODO(data-gap): list rows have `assigned_staff_id` but no staff name, so
  * the status line cannot say "Sam Fixit". There is no common-area flag: a
- * request with no unit reads "Common area", matching the request page. The Billed figure
+ * request with no unit reads "Shared Area", matching the request page. The
+ * Completed Maintenance Total figure
  * comes from `billedSpend` (lib/billed-spend), shared with Home and the
  * property page.
  */
@@ -39,7 +40,7 @@ export type LandlordQueueCounts = {
   emergency: number;
 };
 
-export type LandlordQueuePriority = "High priority" | "Emergency";
+export type LandlordQueuePriority = "High Priority" | "Emergency";
 
 export type LandlordQueueRow = {
   id: number;
@@ -84,7 +85,7 @@ export type LandlordQueueModel = {
   spendCompactDetail: string;
   /** "3 open · 0 emergency · 1 on hold" */
   phoneHeadline: string;
-  /** "Billed: $180 this month · $1,240 this year" */
+  /** "Completed Maintenance Total: $180 this month · $1,240 this year" */
   phoneSpend: string;
   completedSpendLine: string;
   groups: LandlordQueueGroup[];
@@ -255,7 +256,7 @@ function rowModel(order: WorkOrder, propertyName: string, now: Date): LandlordQu
 
 function priorityLabel(priority: WorkOrderPriority): LandlordQueuePriority | null {
   if (priority === "urgent") return "Emergency";
-  if (priority === "high") return "High priority";
+  if (priority === "high") return "High Priority";
   return null;
 }
 
@@ -277,10 +278,10 @@ function requestRef(order: Pick<WorkOrder, "id" | "request_number">): string {
 
 function locationLabel(order: WorkOrder): string {
   const unit = order.unit_name?.trim();
-  // No unit = common area / whole property (one choice on every create form),
-  // labelled like the request page's placeLabel.
-  if (!unit) return "Common area";
-  if (/^common(\s+area)?$/i.test(unit)) return "Common area";
+  // No unit = shared area / whole property (one choice on every create form),
+  // labelled like the request page's placeLabel ("Shared Area", D21).
+  if (!unit) return "Shared Area";
+  if (/^common(\s+area)?$/i.test(unit)) return "Shared Area";
   return `Unit ${unit}`;
 }
 
@@ -317,7 +318,7 @@ function openFooter(completedThisMonth: number): LandlordQueueFooter | null {
   if (completedThisMonth <= 0) return null;
   const noun = completedThisMonth === 1 ? "request" : "requests";
   return {
-    desktop: `${completedThisMonth} ${noun} completed this month. See the Completed tab for cost and vendor.`,
+    desktop: `${completedThisMonth} ${noun} completed this month. See the Completed tab for amounts and vendor.`,
     phone: `${completedThisMonth} completed this month · see Completed tab`,
   };
 }

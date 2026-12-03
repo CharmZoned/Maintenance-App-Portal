@@ -35,7 +35,7 @@ export function PaymentsTabToggle({
         aria-current={active === "pay" ? "page" : undefined}
         onClick={onPay}
       >
-        Pay rent
+        Preview Rent Payment
       </Button>
       <Button
         type="button"
@@ -44,7 +44,7 @@ export function PaymentsTabToggle({
         aria-current={active === "ledger" ? "page" : undefined}
         onClick={onLedger}
       >
-        Payment ledger
+        Payment Ledger
       </Button>
     </div>
   );

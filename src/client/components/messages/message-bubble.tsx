@@ -47,7 +47,7 @@ export function MessageBubble({
                 : "bg-brand-tint text-brand-text",
             )}
           >
-            {visibility === "internal" ? "Internal" : "Tenant visible"}
+            {visibility === "internal" ? "Internal Message" : "Shared Message"}
           </span>
         ) : null}
       </div>

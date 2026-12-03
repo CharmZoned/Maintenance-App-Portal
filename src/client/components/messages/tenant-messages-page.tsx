@@ -14,7 +14,7 @@ import { messagesLoadScenarioFromSearch } from "@/lib/tenant-messages-mock";
 
 /**
  * Tenant Messages — Figma M/T/D inbox + conversation, backed by:
- * - OfficeMessages (one direct thread with the Landlord Gopher office)
+ * - OfficeMessages (one direct thread with the Landlord Gopher Team)
  * - MaintenanceRequestComments on the tenant's requests (tenant-visible only)
  *
  * Read state, deep links and sending live in `usePortalInbox`, shared with the
@@ -66,7 +66,7 @@ export function TenantMessagesPage({
         onClick={inbox.closeThread}
         className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm font-medium text-brand-text hover:underline"
       >
-        ← Back to inbox
+        ← Back to Messages
       </button>
       <h2 className="lg-section text-foreground">Messages</h2>
     </header>
@@ -74,11 +74,15 @@ export function TenantMessagesPage({
 
   const inboxCard = (
     <section
-      aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox, all caught up"}
+      aria-label={
+        unread > 0
+          ? `Message list, ${unread} unread ${unread === 1 ? "conversation" : "conversations"}`
+          : "Message list, all caught up"
+      }
       className="overflow-hidden rounded-lg border border-border bg-card"
     >
       <div className="flex items-center justify-between gap-3 px-5 py-5">
-        <h3 className="lg-section text-foreground">Inbox</h3>
+        <h3 className="lg-section text-foreground">Messages</h3>
         <p className="text-xs text-brand-text" aria-hidden={unread > 0 ? undefined : true}>
           {unread > 0 ? `${unread} unread` : "All caught up"}
         </p>
@@ -135,9 +139,9 @@ export function TenantMessagesPage({
         })}
       </ul>
       <div className="space-y-1 px-5 py-5">
-        <p className="text-sm font-medium text-foreground">Property office</p>
+        <p className="text-sm font-medium text-foreground">Landlord Gopher Team</p>
         <p className="text-sm text-muted-foreground">
-          Message Landlord Gopher directly, or open a request thread.
+          Message the Landlord Gopher Team directly, or open the messages on a maintenance request.
         </p>
       </div>
     </section>
@@ -156,7 +160,7 @@ export function TenantMessagesPage({
     <ErrorRetry message={inbox.threadError} onRetry={inbox.retryThread} />
   ) : isDirect ? (
     inbox.officeMessages.length === 0 ? (
-      <EmptyState message="No messages yet. Say hello to the office." />
+      <EmptyState message="No messages yet. Say hello to the Landlord Gopher Team." />
     ) : (
       inbox.officeMessages.map((m) => {
         const { label, outgoing } = officeMessageSenderLabel(m, {
@@ -185,7 +189,7 @@ export function TenantMessagesPage({
       })
     )
   ) : inbox.comments.length === 0 ? (
-    <EmptyState message="No messages on this request yet. Send the first update." />
+    <EmptyState message="No messages on this maintenance request yet. Send the first update." />
   ) : (
     inbox.comments.map((c) => {
       const { label, outgoing } = commentSenderLabel(c, { currentRole: "tenant" });
@@ -207,7 +211,10 @@ export function TenantMessagesPage({
       <ConversationUnavailable onBack={inbox.closeThread} />
     </section>
   ) : selected ? (
-    <section aria-label={`Conversation ${selected.title}`} className={conversationPaneClass}>
+    <section
+      aria-label={isDirect ? `Messages with ${selected.title}` : `Messages about ${selected.title}`}
+      className={conversationPaneClass}
+    >
       <div className="shrink-0 space-y-3 border-b border-border px-5 py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <h3 className="lg-section text-foreground">{selected.title}</h3>
@@ -224,7 +231,7 @@ export function TenantMessagesPage({
           ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          {isDirect ? "You · Landlord Gopher office" : "You · the office and your technician"}
+          {isDirect ? "You · Landlord Gopher Team" : "You · the Landlord Gopher Team and your technician"}
         </p>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
@@ -235,7 +242,7 @@ export function TenantMessagesPage({
         <MessageComposer
           resetKey={selected.id}
           initialValue={inbox.draft}
-          placeholder={isDirect ? "Message the office…" : "Write a message…"}
+          placeholder={isDirect ? "Message the Landlord Gopher Team…" : "Write a message…"}
           onSend={async (body, visibility) => {
             if (isDirect) await inbox.sendOnOffice(body);
             else await inbox.sendOnRequest(body, visibility);
@@ -250,7 +257,7 @@ export function TenantMessagesPage({
   );
 
   return (
-    <PageShell title="Messages" meta={state === "ready" && unread > 0 ? `${unread} unread` : "Inbox"} width="max-w-none">
+    <PageShell title="Messages" meta={state === "ready" ? (unread > 0 ? `${unread} unread` : "All caught up") : undefined} width="max-w-none">
       {state === "loading" ? (
         <div className="space-y-3" aria-busy="true" aria-label="Loading messages">
           {hero}
@@ -266,7 +273,7 @@ export function TenantMessagesPage({
       ) : conversations.length === 0 && !unavailable ? (
         <div className="space-y-6">
           {hero}
-          <EmptyState message="No conversations yet. When you message the office or open a request, threads show up here." />
+          <EmptyState message="No conversations yet. When you message the Landlord Gopher Team or submit a maintenance request, they show up here." />
           <p className="text-center text-xs text-muted-foreground">
             Private by membership. Request threads are limited to authorized participants.
           </p>

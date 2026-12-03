@@ -123,7 +123,7 @@ export function LeasesPage({
       actions={
         app.canMutatePortfolio && leases.length > 0 ? (
           <Button onClick={() => { setEditing(undefined); setDialogOpen(true); }}>
-            <Plus className="h-4 w-4" /> New lease
+            <Plus className="h-4 w-4" /> Add Lease
           </Button>
         ) : null
       }
@@ -132,7 +132,7 @@ export function LeasesPage({
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <Tabs value={filter} onValueChange={(v) => setFilter(v as LeaseStatus | "all")}>
             <TabsList>
-              <TabsTrigger value="active">Active</TabsTrigger>
+              <TabsTrigger value="active">Active Leases</TabsTrigger>
               <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
               <TabsTrigger value="ended">Ended</TabsTrigger>
               <TabsTrigger value="all">All</TabsTrigger>
@@ -153,7 +153,7 @@ export function LeasesPage({
             <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{leases.length === 0 ? "Create your first lease to start collecting rent." : "Try a different filter."}</p>
             {leases.length === 0 && app.canMutatePortfolio && (
               <Button className="mt-2" onClick={() => { setEditing(undefined); setDialogOpen(true); }}>
-                <Plus className="mr-1 h-4 w-4" /> New lease
+                <Plus className="mr-1 h-4 w-4" /> Add Lease
               </Button>
             )}
           </div>
@@ -207,7 +207,7 @@ export function LeasesPage({
                       <TableCell className="text-right tabular-nums">{formatMoney(l.monthly_rent, app.settings.currency)}/mo</TableCell>
                       <TableCell>
                         <Badge variant={(STATUS_TONE[l.status] ?? "secondary") as never} className={cn("capitalize")}>
-                          {l.status}
+                          {l.status === "active" ? "Active Lease" : l.status}
                         </Badge>
                       </TableCell>
                     </TableRow>

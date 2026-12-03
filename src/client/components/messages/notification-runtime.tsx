@@ -97,12 +97,12 @@ export function NotificationRuntime({
   return (
     <div
       role="region"
-      aria-label="Enable phone notifications"
+      aria-label="Enable Device Notifications"
       className="pointer-events-auto fixed inset-x-4 bottom-4 z-[55] mx-auto flex max-w-[520px] flex-col gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm shadow-float"
     >
-      <p className="font-medium text-foreground">Enable phone notifications?</p>
+      <p className="font-medium text-foreground">Enable Device Notifications?</p>
       <p className="text-xs text-muted-foreground">
-        Get a lock-screen alert when the website is closed. Previews stay generic — no names or
+        Get a lock-screen notification when the website is closed. Previews stay generic — no names or
         addresses. You can finish setup on Account any time.
       </p>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}

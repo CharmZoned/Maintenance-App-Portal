@@ -329,7 +329,7 @@ export function App() {
     return withStagingChrome(
       <BlockedPage
         title="Your account isn’t set up yet"
-        message="You’re signed in, but no portal role is linked yet. Message us and we’ll sort it out. Admins can assign a role on the Users page."
+        message="You’re signed in, but no portal role is linked yet. Message us and we’ll sort it out. Administrators can assign a portal role on the Portal Accounts page."
         onRetry={() => void auth.retryRole()}
         retryLabel="Check again"
         onLogout={() => void auth.logout()}
@@ -346,28 +346,28 @@ export function App() {
           ? {
               title: "Thanks — we’re reviewing your account",
               message:
-                "You’ve confirmed your email. We’ll be in touch within one business day once your account is approved. An admin must approve your account before you can use the portal.",
+                "You’ve confirmed your email. We’ll be in touch within one business day once your account is approved. An administrator must approve your account before you can use the portal.",
             }
           : {
-              title: "Confirm your email",
+              title: "Confirm Your Email",
               message:
-                "Check your email for a confirmation link. After you verify, we’ll review your account within one business day. An admin must approve your account before you can use the portal.",
+                "Check your email for a confirmation link. After you verify, we’ll review your account within one business day. An administrator must approve your account before you can use the portal.",
             }
         : status === "suspended"
           ? {
               title: "Your access is paused",
               message:
-                "This account has been suspended. Contact Landlord Gopher if you need access restored.",
+                "This account has been suspended. Contact the Landlord Gopher Team if you need access restored.",
             }
           : status === "rejected"
             ? {
                 title: "We couldn’t approve this account",
                 message:
-                  "If you think this is a mistake, reply to the email we sent or contact Landlord Gopher and we’ll take another look.",
+                  "If you think this is a mistake, reply to the email we sent or contact the Landlord Gopher Team and we’ll take another look.",
               }
             : {
                 title: "Account not approved",
-                message: `Your account status is “${status}”. Contact an admin if you believe this is a mistake. After they change your status, use Check again.`,
+                message: `Your account status is “${status}”. Contact an administrator if you believe this is a mistake. After they change your status, use Check again.`,
               };
     return withStagingChrome(
       <BlockedPage
@@ -384,16 +384,16 @@ export function App() {
     const role = auth.gate.role.role;
     const hint =
       role === "landlord" && auth.gate.role.landlord_id == null
-        ? "Ask an admin to link your Landlord row, then use Check again."
+        ? "Ask an administrator to link your Landlord Record, then use Check again."
         : role === "tenant" && auth.gate.role.tenant_id == null
-          ? "Ask an admin to link your Tenant row, then use Check again."
+          ? "Ask an administrator to link your Tenant record, then use Check again."
           : role === "maintenance" && auth.gate.role.staff_id == null
-            ? "Ask an admin to link a Staff row, then use Check again."
-            : "This portal is for admin, maintenance staff, linked tenants, or linked landlords.";
+            ? "Ask an administrator to link your Team Member record, then use Check again."
+            : "This portal is for administrators, maintenance technicians, linked tenants and linked landlords.";
     return withStagingChrome(
       <BlockedPage
         title="Your account isn’t set up yet"
-        message={`Signed in as ${role}. ${hint}`}
+        message={`Signed in as ${roleLabel(role)}. ${hint}`}
         onRetry={() => void auth.retryRole()}
         retryLabel="Check again"
         onLogout={() => void auth.logout()}
@@ -479,8 +479,8 @@ export function App() {
               route.name !== "payments-ledger" &&
               route.name !== "account" && (
                 <Placeholder
-                  title="Tenant portal"
-                  message="Use Requests to submit and track maintenance."
+                  title="Tenant Portal"
+                  message="Use Maintenance Requests to submit and track maintenance."
                 />
               )}
           </>
@@ -526,7 +526,7 @@ export function App() {
             )}
             {!isLandlordAllowedRoute(route) && (
               <Placeholder
-                title="Landlord portal"
+                title="Landlord Portal"
                 message="That page isn’t part of your portal. Use the menu to view your properties, maintenance, messages and documents."
               />
             )}
@@ -563,7 +563,7 @@ export function App() {
               route.name !== "messages" &&
               route.name !== "calendar" &&
               route.name !== "account" && (
-                <Placeholder title="My jobs" message="Use My jobs or Messages from the menu." />
+                <Placeholder title="My Jobs" message="Use My Jobs or Messages from the menu." />
               )}
           </>
         ) : (
@@ -585,13 +585,13 @@ export function App() {
               (isAdmin ? (
                 <ListingsPage navigate={navigate} />
               ) : (
-                <Placeholder title="Admins only" message="Website listings are managed by admins." />
+                <Placeholder title="Administrators Only" message="Rental listings are managed by administrators." />
               ))}
             {route.name === "listing" &&
               (isAdmin ? (
                 <ListingEditorPage key={route.unitId} unitId={route.unitId} navigate={navigate} />
               ) : (
-                <Placeholder title="Admins only" message="Website listings are managed by admins." />
+                <Placeholder title="Administrators Only" message="Rental listings are managed by administrators." />
               ))}
             {route.name === "account" && (
               <AccountPage
@@ -631,8 +631,8 @@ export function App() {
                 <ApplicationsPage search={search} replace={replace} />
               ) : (
                 <Placeholder
-                  title="Admins only"
-                  message="Rental applications include applicant income and other PII — admins only."
+                  title="Administrators Only"
+                  message="Rental applications include applicant income and other PII — administrators only."
                 />
               ))}
             {route.name === "users" &&
@@ -640,8 +640,8 @@ export function App() {
                 <UsersPage search={search} navigate={navigate} />
               ) : (
                 <Placeholder
-                  title="Admins only"
-                  message="The Users approval queue is restricted to admins."
+                  title="Administrators Only"
+                  message="Portal accounts and account approvals are restricted to administrators."
                 />
               ))}
             {route.name === "settings" &&
@@ -649,8 +649,8 @@ export function App() {
                 <SettingsPage navigate={navigate} />
               ) : (
                 <Placeholder
-                  title="Admins only"
-                  message="Office settings are restricted to admins."
+                  title="Administrators Only"
+                  message="Office Settings are restricted to administrators."
                 />
               ))}
             {(route.name === "not-found" || route.name === "report-issue") && (

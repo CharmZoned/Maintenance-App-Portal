@@ -68,7 +68,7 @@ function parsePrefills(search: string): { propertyId: number | null; unitId: num
 }
 
 /**
- * Landlord Report an issue (Figma LRI). Full page — property + where pickers,
+ * Landlord Request Maintenance (Figma LRI "Report an issue"; terminology D18). Full page — property + where pickers,
  * then the same core fields as tenant submit. Photos upload after insert via
  * `uploadMaintenancePhoto` (RLS: the landlord's own Open, unassigned draft).
  *
@@ -283,8 +283,8 @@ export function LandlordReportIssuePage({
     <PageShell
       title={
         <LandlordPortalTitle
-          crumb="Landlord portal / Maintenance / Report an issue"
-          mobileLabel="Report an issue"
+          crumb="Landlord Portal / Maintenance Requests / Request Maintenance"
+          mobileLabel="Request Maintenance"
         />
       }
       titleIsPageHeading={false}
@@ -295,12 +295,12 @@ export function LandlordReportIssuePage({
           onClick={goBack}
           className="hidden w-fit rounded-sm px-2 py-2.5 lg-body-medium text-brand-text md:inline-flex"
         >
-          ‹ Maintenance
+          ‹ Maintenance Requests
         </button>
 
         <LandlordPageIntro
-          eyebrow="New request"
-          title="Report an issue"
+          eyebrow="Maintenance Requests"
+          title="Request Maintenance"
           description="Tell Landlord Gopher what needs fixing. We’ll assign someone and keep you posted."
         />
 
@@ -422,7 +422,7 @@ export function LandlordReportIssuePage({
                   />
                   <span className="min-w-0">
                     <span className="block lg-body-medium text-foreground">
-                      Tenant should be contacted to arrange entry
+                      Schedule Entry with Tenant
                     </span>
                     <span className="mt-0.5 block lg-caption text-muted-foreground">
                       {contactTenant
@@ -634,7 +634,7 @@ export function LandlordReportIssuePage({
                     className="w-full sm:w-[180px]"
                     disabled={saving || properties.length === 0}
                   >
-                    {saving ? "Sending…" : phase === "failed" ? "Try again" : "Send request"}
+                    {saving ? "Submitting…" : phase === "failed" ? "Try again" : "Submit Maintenance Request"}
                   </Button>
                 </div>
               </div>
@@ -718,7 +718,7 @@ function WhereGrid({
     })),
     {
       id: "common",
-      title: "Common area",
+      title: "Shared Area",
       subtitle: "Hallways, outside, roof, heating — anything not in one unit",
     },
   ];

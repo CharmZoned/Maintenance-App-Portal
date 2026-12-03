@@ -119,7 +119,7 @@ describe("[WF6] Notification classification fixtures", () => {
     await signInApp("tenant");
     const viewer = await currentNotificationViewer();
     const items = (await loadNotifications(viewer!)).items.filter((i) => i.href === `/maintenance/${id}`);
-    expect(items.some((i) => i.id.startsWith("status:") && /is booked/.test(i.sentence))).toBe(true);
+    expect(items.some((i) => i.id.startsWith("status:") && /is scheduled/.test(i.sentence))).toBe(true);
   });
 
   test("Release from Scheduled: Open history exists; tenant bell has no release item today", async () => {

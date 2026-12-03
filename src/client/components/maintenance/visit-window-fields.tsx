@@ -58,7 +58,7 @@ export function VisitWindowFields({
         />
       </div>
       <ChoiceGroup
-        label="Arrival window"
+        label="Arrival Window"
         name={`${idPrefix}-window`}
         value={value.window}
         onChange={(window) => onChange({ ...value, window })}

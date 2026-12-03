@@ -17,7 +17,7 @@ export interface RequestSectionVisibility {
   actionsPanel: boolean;
   /** Internal notes and office-only events in the timeline. */
   internalNotes: boolean;
-  /** "Internal only" switch on the composer (staff only). */
+  /** "Internal Message" switch on the composer (staff only). */
   internalToggle: boolean;
   /** Vendor value (admin only: Vendors is admin-only under RLS since 20261119090000). */
   vendor: boolean;
@@ -31,7 +31,7 @@ export interface RequestSectionVisibility {
   addPhotos: boolean;
   /** Edit details / Delete under the actions panel. */
   editAndDelete: boolean;
-  /** Worker status buttons: Start work / Put on hold / Mark completed. */
+  /** Worker status buttons: Start work / Put on hold / Mark Completed. */
   workerStatusActions: boolean;
   /** Admin "Change status" main control. */
   changeStatus: boolean;
@@ -179,17 +179,18 @@ export function viewerRoleFrom(app: {
 }
 
 /**
- * Back link per role ("‹ My jobs" for workers). Every role's list lives at
- * /maintenance (the worker shell renders My jobs there; there is no /my-jobs route).
+ * Back link per role ("‹ My Jobs" for workers). Every role's list lives at
+ * /maintenance (the worker shell renders My Jobs there; there is no /my-jobs route).
+ * Labels match the nav and page titles (terminology D17).
  */
 export function backLinkFor(role: RequestViewerRole): { label: string; to: string } {
   switch (role) {
     case "tenant":
-      return { label: "Requests", to: "/maintenance" };
+      return { label: "Maintenance Requests", to: "/maintenance" };
     case "maintenance":
-      return { label: "My jobs", to: "/maintenance" };
+      return { label: "My Jobs", to: "/maintenance" };
     default:
-      return { label: "Maintenance", to: "/maintenance" };
+      return { label: "Maintenance Requests", to: "/maintenance" };
   }
 }
 
@@ -230,14 +231,14 @@ export function backLinkFromSearch(
 
 /**
  * Primary button on the "This request isn't available" state (spec §3):
- * admin → Dashboard, worker → My jobs, tenant / landlord → Home.
+ * admin → Dashboard, worker → My Jobs, tenant / landlord → Home.
  */
 export function notAvailableActionFor(role: RequestViewerRole): { label: string; to: string } {
   switch (role) {
     case "admin":
       return { label: "Go to Dashboard", to: "/" };
     case "maintenance":
-      return { label: "Go to My jobs", to: "/maintenance" };
+      return { label: "Go to My Jobs", to: "/maintenance" };
     default:
       return { label: "Go to Home", to: "/home" };
   }

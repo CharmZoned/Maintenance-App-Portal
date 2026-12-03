@@ -129,7 +129,7 @@ export function NotificationsPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // Mark all as read unmounts its button. Move focus to Close so it does not
+  // Mark All as Read unmounts its button. Move focus to Close so it does not
   // fall through to document.body while the dialog stays open.
   useEffect(() => {
     if (!open || chrome !== "landlord") {
@@ -177,7 +177,7 @@ export function NotificationsPanel({
           aria-label="Notifications"
         >
           <div className="relative shrink-0 px-6 pt-7">
-            <LandlordScopeHeading label="Landlord portal" />
+            <LandlordScopeHeading label="Landlord Portal" />
             <div className="mt-4 pr-12">
               <h2 className="lg-section text-foreground">Notifications</h2>
             </div>
@@ -200,7 +200,7 @@ export function NotificationsPanel({
                 onClick={onMarkAllRead}
                 className="mt-[18px] w-[180px] border-2 border-ring text-muted-foreground"
               >
-                Mark all as read
+                Mark All as Read
               </Button>
             ) : null}
           </div>
@@ -242,7 +242,7 @@ export function NotificationsPanel({
             <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
               {loadFailed ? (
                 <p className="pt-4 text-xs text-muted-foreground" role="status">
-                  Couldn’t refresh. Showing the last loaded alerts.
+                  Couldn’t refresh. Showing the last loaded notifications.
                 </p>
               ) : null}
               {groups.map((group) => (
@@ -284,13 +284,13 @@ export function NotificationsPanel({
             <SkeletonRow />
           </div>
         ) : (
-          <EmptyState message="You're all caught up. Alerts for request updates will land here." />
+          <EmptyState message="You're all caught up. Notifications for request updates will land here." />
         )
       ) : (
         <>
           {loadFailed ? (
             <p className="px-4 py-2 text-xs text-muted-foreground" role="status">
-              Couldn’t refresh. Showing the last loaded alerts.
+              Couldn’t refresh. Showing the last loaded notifications.
             </p>
           ) : null}
           {items.map((item) => (
@@ -307,7 +307,7 @@ export function NotificationsPanel({
 
   const stubNote = items.some((i) => i.stub) ? (
     <p className="lg-micro shrink-0 border-t border-border px-4 py-2 text-muted-foreground">
-      These alerts show here in the portal. Email and phone alerts follow your Account settings.
+      These notifications show here in the portal. Email and device notifications follow your Account settings.
     </p>
   ) : null;
 
@@ -339,7 +339,7 @@ export function NotificationsPanel({
               onClick={onMarkAllRead}
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              Mark all read
+              Mark All as Read
             </button>
           ) : (
             <span className="w-20" />
@@ -376,7 +376,7 @@ export function NotificationsPanel({
                 onClick={onMarkAllRead}
                 className="text-xs font-medium text-muted-foreground hover:text-foreground"
               >
-                Mark all read
+                Mark All as Read
               </button>
             ) : null}
             <button

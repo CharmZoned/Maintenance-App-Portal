@@ -99,7 +99,7 @@ export function PropertyDialog({ open, onOpenChange, property, onSaved }: Props)
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{property ? "Edit property" : "New property"}</DialogTitle>
+          <DialogTitle>{property ? "Edit Property" : "Add Property"}</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-3">
@@ -183,13 +183,13 @@ export function PropertyDialog({ open, onOpenChange, property, onSaved }: Props)
         <DialogFooter className="mt-2">
           {property && app.canMutatePortfolio && (
             <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>
-              Delete
+              Delete Property
             </Button>
           )}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           {app.canMutatePortfolio && (
             <Button type="button" onClick={save} disabled={saving || !name.trim() || !landlordId}>
-              {property ? "Save changes" : "Create property"}
+              {property ? "Save Changes" : "Save Property"}
             </Button>
           )}
         </DialogFooter>
@@ -202,6 +202,7 @@ export function PropertyDialog({ open, onOpenChange, property, onSaved }: Props)
           onOpenChange={setConfirming}
           title={`Delete "${property.name}"?`}
           description="Its units, leases, and rent history go with it. This cannot be undone."
+          confirmLabel="Delete Property"
           onConfirm={remove}
         />
       ) : null}
