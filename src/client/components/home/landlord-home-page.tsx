@@ -778,7 +778,7 @@ export function MobileReadyHome({ model, search = "", updatedAt, navigate, onDow
       { id: "rent", label: "Rent Collected", value: model.rent.unavailable ? "—" : `${model.rent.percent}%`, detail: model.rent.unavailable ? "Unavailable" : "This month", href: "/rent" },
       { ...occupancy, detail: occupancy.detail },
       { ...requests, detail: model.maintenance.unavailable ? "Unavailable" : model.maintenance.countLine },
-      { id: "messages", label: "Unread Conversations", value: unreadMessages ?? "—", detail: unreadMessages === undefined ? "Unavailable" : "From your inbox", href: "/messages" },
+      { id: "messages", label: "Unread Conversations", value: unreadMessages ?? "—", detail: unreadMessages === undefined ? "Unavailable" : "In Messages", href: "/messages" },
     ]} />
 
     <CollapsibleSection sectionId="owner-attention" title="Needs your attention"
@@ -1029,7 +1029,7 @@ function PropertiesSection({
                   {property.unread > 0 ? (
                     <span className="flex items-center gap-2 lg-caption text-foreground">
                       <span className="size-2 rounded-full bg-foreground" aria-hidden />
-                      {plural(property.unread, "unread message", "unread messages")}
+                      {plural(property.unread, "unread conversation", "unread conversations")}
                     </span>
                   ) : null}
                 </span>
@@ -1617,7 +1617,7 @@ function propertyCard(
   }
   const phone = [
     `${occupied} of ${units} occupied`,
-    facts.chargesKnown && facts.late > 0 ? `Rent: ${facts.late} late` : null,
+    facts.chargesKnown && facts.late > 0 ? `Rent: ${facts.late} overdue` : null,
     facts.ordersKnown ? `${facts.open} open` : null,
     facts.unread > 0 ? `${facts.unread} unread` : null,
   ]
@@ -1840,7 +1840,7 @@ function maintenanceTitle(order: WorkOrder): string {
 function activityPlace(order: WorkOrder, when: string): string {
   const place = order.unit_name?.trim()
     ? [order.property_name, order.unit_name.trim()].filter(Boolean).join(" · ")
-    : [order.property_name, "common area"].filter(Boolean).join(" · ");
+    : [order.property_name, "Shared Area"].filter(Boolean).join(" · ");
   return [place, when].filter(Boolean).join(" · ");
 }
 

@@ -299,13 +299,13 @@ function uploaderLabel(
     case "admin":
       return "Administrator";
     case "staff":
-      return "Staff";
+      return "Landlord Gopher Team";
     case "landlord":
       return "Landlord";
     case "tenant":
       return "Tenant";
     case "maintenance":
-      return "Maintenance";
+      return "Maintenance Technician";
     default:
       return null;
   }

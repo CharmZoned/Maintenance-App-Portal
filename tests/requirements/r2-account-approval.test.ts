@@ -209,7 +209,7 @@ describe("[R2] Account approval", () => {
     test("an approved worker cannot have their staff link removed", async () => {
       await signInApp("admin");
       await expect(data.adminSetUserRole(world.users.worker.id, "maintenance", { staff_id: null })).rejects.toThrow(
-        /must stay linked to a Staff record/i, // "Cannot clear Staff link while approved"
+        /must stay linked to a Team Member record/i, // "Cannot clear Staff link while approved"
       );
     });
 
