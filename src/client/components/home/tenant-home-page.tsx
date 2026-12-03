@@ -107,14 +107,6 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
         setHome(ctx);
         setOrders(woList);
 
-        if (ctx?.property_id == null) {
-          setDocCount(0);
-        } else {
-          const count = await countPropertyDocuments(ctx.property_id);
-          if (!cancelled) setDocCount(count);
-        }
-        if (cancelled) return;
-
         // "Updated" covers the whole Home, rent included: stamp only once the
         // ledger has loaded (or when there is no lease to load). After a
         // ledger failure the last full load's time stays.
@@ -138,6 +130,15 @@ export function TenantHomePage({ navigate }: { navigate: (to: string) => void })
           setRent(RENT_UNAVAILABLE);
           setRentLoading(false);
           setUpdatedAt(Date.now());
+        }
+
+        // The document count needs only ctx, like the rent read, so it runs alongside it.
+        // Home's reads are then two steps deep (context, then count + rent), not three.
+        if (ctx?.property_id == null) {
+          setDocCount(0);
+        } else {
+          const count = await countPropertyDocuments(ctx.property_id);
+          if (!cancelled) setDocCount(count);
         }
       } catch (err) {
         if (!cancelled) {
