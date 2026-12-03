@@ -123,6 +123,14 @@ Each slice is one PR into `staging`, with the flag off and every existing suite 
 - `tests/requirements/w2-foundations.test.ts`: every off-list column is refused, for every flow and every role, including administrators.
 - `[CAT]` additions; `[MIG]` run on the pre-migration world.
 
+**As built (2026-12-03):** migration `20261203100000_w2_flow_foundations.sql`. Tests are `tests/requirements/w2-foundations.test.ts` and `tests/migrations/w2-foundations-on-existing-data.test.ts`. The flow list is recorded in contract Amendment 1 item 6. Differences from the plan above:
+- **Per-flow rules:** the allowlist is a rule per flow (`private.mr_v2_flow_rule`) covering roles, who-may-act scope, columns and stage moves. `protect_maintenance_request` applies it to every `v2_*` write, for administrators and the service role too.
+- **Repair flow:** a new `v2_ops` flow serves repairs and test fixtures. It is service role only, with no signed-in user.
+- **No `mr_v2_set_stage`:** each RPC sets `status` itself, and W1's stage/status trigger refuses a mismatch.
+- **`mr_v2_begin`** also takes the flow, and it runs the idempotency replay before the visibility and version checks. A retry gets its first answer even after the row has moved on. Keys are per caller.
+- **Offer preview:** it opens the request row, its photos and the photo files. The address reaches the technician through the 2.1 read RPCs, not through new Units or Properties policies.
+- **`[CAT]`:** no new catalogue entries were needed. The existing guards (definer `search_path`, grants, money columns) pass.
+
 ### 2.1 Read RPCs — size M
 
 - `get_request_workflow` (four role shapes plus `my_action` / `waiting_on`, contract §1).

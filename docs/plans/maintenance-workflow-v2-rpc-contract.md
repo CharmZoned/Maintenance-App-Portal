@@ -23,7 +23,13 @@ Recorded by the orchestrator with the owner's decisions in [`maintenance-workflo
    - One `adopted` workflow event per request; no notifications.
    - `reopen_maintenance_request_not_fixed` and the administrator reopen adopt a v1 request first.
    - Flow: `v2_adopt`.
-5. **Wording.** Codes stay as written. UI copy follows `docs/terminology/TERMINOLOGY_DECISION_REGISTER.md` (D03, D12, D19, D20, D22 and others), for example Maintenance Technician, Technician Offer, Landlord Approval and Technician Pay.
+6. **Flows as built (slice 2.0, `20261203100000_w2_flow_foundations.sql`).** The `lg.mr_flow` list in §0 is replaced by the rules in `private.mr_v2_flow_rule(flow)`. Each rule names the roles, the columns and the stage moves the flow allows. `protect_maintenance_request()` checks every `v2_*` write against its rule through `private.mr_v2_apply_flow`. That binds administrators and the service role too, and it sets the server-owned times (`started_at`, `closed_at`, `admin_closed_*`, `cancelled_at`).
+   - **Flows:** `v2_triage`, `v2_info`, `v2_offer`, `v2_authorize`, `v2_emergency`, `v2_schedule`, `v2_start`, `v2_hold`, `v2_resume`, `v2_change_order`, `v2_complete`, `v2_close`, `v2_reopen`, `v2_reassign`, `v2_cancel` and `v2_adopt`.
+   - **Repair flow:** `v2_ops` is a service-role-only repair flow, with no signed-in user. It skips the rule, but CHECKs and the approval backstop still apply.
+   - **Changes from §0:** `v2_accept` is dropped. A technician accepting a Technician Offer does not change the request row, and the landlord's approval uses `v2_authorize`.
+   - **Errors:** an unknown flow or a role outside the rule raises 42501 (HINT `V2_WORKFLOW`); a move outside the rule raises `INVALID_TRANSITION`.
+   - **Helpers:** RPCs open with `private.mr_v2_begin(...)`, which runs the §0 checks in order, and close with `private.mr_v2_finish(...)`, which stores the envelope for replay. Idempotency keys are per caller.
+7. **Wording.** Codes stay as written. UI copy follows `docs/terminology/TERMINOLOGY_DECISION_REGISTER.md` (D03, D12, D19, D20, D22 and others), for example Maintenance Technician, Technician Offer, Landlord Approval and Technician Pay.
 
 ## 0. Conventions
 

@@ -12,7 +12,7 @@
  *   20261202130700_w1_staff_notes_admin_write    staff notes written by the office only
  *
  * The Wave 2 RPCs do not exist yet, so v2 rows are moved with superuser SQL
- * under lg.mr_flow 'v2_test' (what a v2 RPC sets), and fixtures are written
+ * under lg.mr_flow 'v2_ops' (what a v2 RPC sets), and fixtures are written
  * with superuser SQL.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -87,10 +87,10 @@ async function newV2Request(title: string): Promise<number> {
   }
 }
 
-/** UPDATE a request as a v2 workflow RPC would: lg.mr_flow = 'v2_test' for this statement's transaction. */
+/** UPDATE a request as a v2 workflow RPC would: lg.mr_flow = 'v2_ops' for this statement's transaction. */
 function v2Update(id: number, set: string, params: unknown[] = []) {
   return sqlTry<Record<string, unknown>>(
-    `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+    `with f as (select set_config('lg.mr_flow', 'v2_ops', true) as flow)
      update public."MaintenanceRequests" set ${set}
       where id = $1 and (select count(*) from f) = 1
      returning *`,
@@ -564,7 +564,7 @@ describe("[W1] legacy status follows the v2 stage", () => {
   test("[W1] CHECKs: v2 rows need a stage; v1 rows carry no v2 fields; v2 rows never use the legacy pool", async () => {
     const v1 = await newRequest("v1 checks");
     const stage = await sqlTry(
-      `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+      `with f as (select set_config('lg.mr_flow', 'v2_ops', true) as flow)
        update public."MaintenanceRequests" set work_stage = 'submitted' where id = $1 and (select count(*) from f) = 1`,
       [v1],
     );
@@ -1315,7 +1315,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
     // Plain superuser SQL under a v2 flow: refused at commit by the backstop.
     await expect(
       sql(
-        `with f as (select set_config('lg.mr_flow', 'v2_test', true) as flow)
+        `with f as (select set_config('lg.mr_flow', 'v2_ops', true) as flow)
          update public."MaintenanceRequests"
             set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = $2, scheduled_for = now() + interval '1 day'
           where id = $1 and (select count(*) from f) = 1`,
@@ -1327,7 +1327,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
       sql(`do $$
         declare h text;
         begin
-          perform set_config('lg.mr_flow', 'v2_test', true);
+          perform set_config('lg.mr_flow', 'v2_ops', true);
           set constraints all immediate;
           update public."MaintenanceRequests"
              set work_stage = 'scheduled', status = 'Scheduled', assigned_staff_id = ${staff},
@@ -1519,7 +1519,7 @@ describe("[W1] review fixes: approvals must be valid, v2 jobs keep their trade, 
 
   test("[W1] minor 1: a v2 request is never demoted; only the adoption flow promotes v1 to v2", async () => {
     const v2 = await newV2Request("No demotion");
-    for (const flow of ["v2_test", "v2_adopt"]) {
+    for (const flow of ["v2_ops", "v2_adopt"]) {
       const res = await sqlTry(
         `with f as (select set_config('lg.mr_flow', $2, true) as flow)
          update public."MaintenanceRequests" set workflow_version = 1, work_stage = null
