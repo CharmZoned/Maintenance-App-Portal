@@ -1,6 +1,6 @@
 # Terminology decision register
 
-The selected wording and scope are recorded for each decision. A decision can contain an approved label and have other labels pending. Set Approval to **Approved** when its full scope is decided or **Rejected** when the proposal is declined. Record approved role, platform or workflow exceptions in the selection field or a linked product decision. Update the Markdown and CSV dictionary together once the owner approves a label. The [conflict analysis](TERMINOLOGY_CONFLICTS.md) contains the source locations, functional distinctions and rollout impact for each decision.
+The selected wording and scope are recorded for each decision. A decision can contain an approved label and have other labels pending. Set Approval to **Approved** when its full scope is decided or **Rejected** when the proposal is declined. Record approved role, platform or workflow exceptions in the selection field or a linked product decision. Update the Markdown and CSV dictionary together once the owner approves a label. The [conflict analysis](TERMINOLOGY_CONFLICTS.md) contains the source locations, functional distinctions and rollout impact for each decision. The [dictionary decisions of December 3, 2026](DICTIONARY_DECISIONS_2026-12-03.md) settle the dictionary rows under these decisions that no approval named exactly.
 
 | Priority | Assessment |
 | --- | --- |
