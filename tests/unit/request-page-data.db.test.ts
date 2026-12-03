@@ -41,7 +41,7 @@ describe("request page data", () => {
     expect(await data.getWorkOrder(created.id)).toBeNull();
   });
 
-  test("listInProgressSince: one query, the latest move to In progress per request", async () => {
+  test("listInProgressSince: one query, the latest move to In Progress per request", async () => {
     await signInApp("admin");
     const make = (title: string) =>
       data.createWorkOrder({ title, property_id: world.property.id, unit_id: world.units.a.id });

@@ -160,7 +160,7 @@ export function eventsFromApplications(apps: Application[]): CalendarEvent[] {
   for (const a of apps) {
     const moveIn = toCalendarDay(a.desired_move_in);
     if (!moveIn) continue;
-    const who = tenantLabel(a.first_name, a.last_name) || "Applicant";
+    const who = tenantLabel(a.first_name, a.last_name) || "Rental Applicant";
     const place = placeLabel(a.property_name, a.unit_name);
     out.push({
       id: `app-movein-${a.id}`,

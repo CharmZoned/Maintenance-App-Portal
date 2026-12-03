@@ -22,9 +22,9 @@ const STATUS_TONE: Record<string, string> = {
 function staffAudienceLabel(visibility: PropertyDocument["visibility"]): string {
   switch (visibility) {
     case "tenant":
-      return "Tenant, landlord and administrators";
+      return "Tenants, Landlord and Administrators";
     case "landlord":
-      return "Landlord and administrators";
+      return "Landlord and Administrators";
     default:
       return "Administrators Only";
   }

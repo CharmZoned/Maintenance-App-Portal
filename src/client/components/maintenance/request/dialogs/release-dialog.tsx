@@ -29,7 +29,7 @@ export function ReleaseDialog({
       placeholder="e.g. Need a part I can't get this week"
       value={reason}
       onChange={onReasonChange}
-      primaryLabel="Release job"
+      primaryLabel="Release Job"
       primaryVariant="destructive"
       error={error}
       busy={busy}

@@ -35,7 +35,7 @@ const INTRO = {
 
 const TABS: { id: LandlordQueueTab; label: string; countKey: keyof LandlordQueueModel["counts"] }[] = [
   { id: "open", label: "Open", countKey: "open" },
-  { id: "on_hold", label: "On hold", countKey: "onHold" },
+  { id: "on_hold", label: "On Hold", countKey: "onHold" },
   { id: "completed", label: "Completed", countKey: "completed" },
   { id: "all", label: "All", countKey: "all" },
 ];
@@ -325,7 +325,7 @@ function Summary({ model }: { model: LandlordQueueModel }) {
       <div className="hidden gap-6 md:grid md:grid-cols-3">
         <SummaryCard label="Open Requests" value={String(model.counts.open)} detail={model.openDetail} />
         <SummaryCard
-          label="On hold"
+          label="On Hold"
           value={String(model.counts.onHold)}
           detail={model.onHoldDetail}
           detailCompact={model.onHoldDetailCompact}

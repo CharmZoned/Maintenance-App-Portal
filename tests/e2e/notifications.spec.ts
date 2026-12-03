@@ -41,7 +41,7 @@ test.describe("[R6] Notification bell and Account prefs", () => {
   test("Account prefs save to the account and default email/device notifications off", async ({ page }) => {
     await signIn(page, "tenant");
     await page.goto("/account?section=notifications");
-    await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Notification Preferences" })).toBeVisible();
     await expect(page.getByText(/save to your account/i)).toBeVisible();
     const email = page.getByRole("switch", { name: "Email" }).first();
     const phone = page.getByRole("switch", { name: "Device Notifications" }).first();
@@ -89,7 +89,7 @@ test.describe("[R6] Device Notifications setup copy (not physical lock-screen pr
     await signOut(page);
     await signIn(page, "landlord");
     await page.goto("/account?section=notifications");
-    await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Notification Preferences" })).toBeVisible();
   });
 });
 

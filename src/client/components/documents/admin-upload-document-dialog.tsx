@@ -178,8 +178,8 @@ export function AdminUploadDocumentDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="staff">Administrators Only</SelectItem>
-                  <SelectItem value="landlord">Landlord (+ Administrators)</SelectItem>
-                  <SelectItem value="tenant">Tenant (+ Landlord + Administrators)</SelectItem>
+                  <SelectItem value="landlord">Landlord and Administrators</SelectItem>
+                  <SelectItem value="tenant">Tenants, Landlord and Administrators</SelectItem>
                 </SelectContent>
               </Select>
             ) : (

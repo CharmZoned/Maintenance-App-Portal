@@ -107,7 +107,7 @@ export function RequestTimeline({
               disabled={reopenBusy}
               onClick={onReopen}
             >
-              Reopen
+              Reopen Request
             </Button>
           ) : null}
         </div>

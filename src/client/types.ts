@@ -94,10 +94,10 @@ export const UNIT_READINESSES: UnitReadiness[] = [
 ];
 
 export const UNIT_READINESS_LABELS: Record<UnitReadiness, string> = {
-  ready: "Ready",
-  turnover_needed: "Turnover needed",
-  turnover_in_progress: "Turnover in progress",
-  rehab_needed: "Rehab needed",
+  ready: "Ready for Move-In",
+  turnover_needed: "Turnover Needed",
+  turnover_in_progress: "Turnover in Progress",
+  rehab_needed: "Rehab Needed",
   rehab_in_progress: "Rehab in progress",
 };
 

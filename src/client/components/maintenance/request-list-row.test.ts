@@ -57,7 +57,7 @@ describe("request list sorting", () => {
     expect(sortRecommended([a, b, c], "emergency-then-oldest").map((o) => o.id)).toEqual([2, 1, 3]);
   });
 
-  it("puts In progress first for Active", () => {
+  it("puts In Progress first for Active", () => {
     expect(sortRecommended([a, b, c], "in-progress-then-scheduled")[0]!.id).toBe(3);
   });
 
@@ -141,7 +141,7 @@ describe("review fixes: list rows", () => {
         ariaLabel: "Jobs",
       }),
     );
-    expect(html).toContain("Not scheduled");
+    expect(html).toContain("Not scheduled yet");
     expect(html).not.toContain("26 Nov");
     expect(html).toContain('aria-sort="ascending"');
     expect(html).toContain('aria-sort="none"');

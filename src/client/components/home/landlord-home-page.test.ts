@@ -309,7 +309,7 @@ describe("buildReadyHome", () => {
     const vacant = model.attention[4];
     if (vacant.kind === "link") {
       expect(vacant.title).toBe("Birch House 1 vacant and not marketed");
-      expect(vacant.context).toBe("Vacant · Ready");
+      expect(vacant.context).toBe("Vacant · Ready for Move-In");
     }
     expect(model.attentionPartial).toBe(false);
     expect(model.rent.headline).toContain(formatMoney(725 + 400));
@@ -708,7 +708,7 @@ describe("landlord home: billed spend and urgent requests", () => {
     const links = model.attention.flatMap((item) => (item.kind === "link" ? [item] : []));
     expect(links.map((item) => item.id)).toEqual(["priority-7", "rent-10", "priority-6"]);
     expect(links[0]).toMatchObject({ title: "Emergency · Gas smell", href: "/maintenance/7" });
-    expect(links[0].context).toContain("On hold");
+    expect(links[0].context).toContain("On Hold");
     expect(links[2]).toMatchObject({ title: "High Priority · Outlet sparks", href: "/maintenance/6" });
     expect(links[2].context).toBe("#MR-001006 · Maple Court · Unit 2B · New");
   });

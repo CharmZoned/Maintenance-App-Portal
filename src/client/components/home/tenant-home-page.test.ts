@@ -74,7 +74,7 @@ describe("tenant mobile home data and disclosure", () => {
     expect(host.querySelector("[data-compact-kpis]")?.textContent).toContain("Unavailable");
     expect(host.querySelector("[data-compact-kpis]")?.textContent).not.toContain("$0");
     expect(host.querySelector("#tenant-messages")?.textContent).toContain("Message count unavailable");
-    expect(host.textContent).toContain("no live payments");
+    expect(host.textContent).toContain("No money is sent from the portal");
   });
 
   it("does not stamp Home as updated when the rent ledger fails", async () => {

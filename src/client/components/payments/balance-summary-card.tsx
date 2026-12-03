@@ -32,7 +32,7 @@ export function BalanceSummaryCard({
         "rounded-lg border border-border bg-card p-5",
         className,
       )}
-      aria-label="Outstanding balance"
+      aria-label="Outstanding Rent"
     >
       <div
         className={cn(
@@ -42,7 +42,7 @@ export function BalanceSummaryCard({
         )}
       >
         <div>
-          <p className="text-sm text-muted-foreground">Outstanding balance</p>
+          <p className="text-sm text-muted-foreground">Outstanding Rent</p>
           <p className="lg-stat mt-1 tabular-nums text-foreground">
             {formatUsd(summary.outstanding)}
           </p>
@@ -52,12 +52,12 @@ export function BalanceSummaryCard({
         </div>
         <Stat label="Overdue Rent" value={formatUsd(summary.pastDue)} />
         <Stat
-          label="Pending payments"
+          label="Awaiting Payment Verification"
           value={pendingLabel}
-          hint={summary.pending == null ? "Not tracked" : undefined}
+          hint={summary.pending == null ? "Not shown here yet" : undefined}
         />
         <Stat
-          label="Next rent due"
+          label="Next Rent Due"
           value={summary.nextDueDate ? formatPayDate(summary.nextDueDate) : "—"}
         />
       </div>

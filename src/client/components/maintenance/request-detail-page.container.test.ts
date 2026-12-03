@@ -626,7 +626,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
     takeLog();
     await click("Delete");
     step("delete open", "dialog");
-    await clickInDialog("Delete request");
+    await clickInDialog("Delete Maintenance Request");
     step("deleted");
   });
 
@@ -635,7 +635,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
     takeLog();
     await click("Delete");
     world.fail.add("deleteWorkOrder");
-    await clickInDialog("Delete request");
+    await clickInDialog("Delete Maintenance Request");
     step("delete failed");
   });
 
@@ -646,7 +646,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
       order: order({ status: "closed", completed_at: "2026-11-24T10:00:00.000Z", resolution_notes: "Fixed." }),
     });
     takeLog();
-    await click("Reopen");
+    await click("Reopen Request");
     step("reopened");
   });
 
@@ -782,11 +782,11 @@ describe("RequestDetailPage container lock: worker", () => {
       order: order({ status: "open", assigned_staff_id: null }),
     });
     takeLog();
-    await click("Accept job");
+    await click("Accept Job");
     step("accepted");
     world.fail.add("acceptMaintenanceRequest");
     world.failMessage = "already taken";
-    await click("Accept job");
+    await click("Accept Job");
     step("taken");
   });
 
@@ -794,14 +794,14 @@ describe("RequestDetailPage container lock: worker", () => {
     FEATURES.workerSelfClaim = true;
     await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam", order: order({ status: "scheduled" }) });
     takeLog();
-    await click("Release job");
+    await click("Release Job");
     step("release open", "dialog");
     await type('[role="dialog"] textarea', "Need a part");
     world.fail.add("releaseMaintenanceRequest");
-    await submitDialog("Release job");
+    await submitDialog("Release Job");
     step("release failed", "dialog");
     world.fail.delete("releaseMaintenanceRequest");
-    await submitDialog("Release job");
+    await submitDialog("Release Job");
     step("released");
   });
 });
@@ -813,7 +813,7 @@ describe("RequestDetailPage container lock: tenant", () => {
   it("confirms it's fixed", async () => {
     await mount({ role: "tenant", viewerTenantId: 1, viewerUserId: "u-tina", order: done() });
     step("ask", "page");
-    await click("Yes, it’s fixed");
+    await click("Yes, It’s Fixed");
     step("confirmed");
   });
 
@@ -821,14 +821,14 @@ describe("RequestDetailPage container lock: tenant", () => {
     await mount({ role: "tenant", viewerTenantId: 1, viewerUserId: "u-tina", order: done() });
     takeLog();
     world.fail.add("confirmMaintenanceRequestFixed");
-    await click("Yes, it’s fixed");
+    await click("Yes, It’s Fixed");
     step("confirm failed");
   });
 
   it("still a problem: already confirmed, generic failure, then reopened", async () => {
     await mount({ role: "tenant", viewerTenantId: 1, viewerUserId: "u-tina", order: done() });
     takeLog();
-    await click("Still a problem");
+    await click("Still a Problem");
     step("not fixed open", "dialog");
     await type('[role="dialog"] textarea', "Still dripping.");
     world.fail.add("reopenMaintenanceRequestNotFixed");

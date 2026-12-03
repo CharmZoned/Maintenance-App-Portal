@@ -50,7 +50,7 @@ const PRIORITY_CHOICES: readonly ChoiceOption<UiPriority>[] = [
   { value: "emergency", label: "Emergency" },
 ];
 
-const SAVE_ERROR = "We couldn’t send your request. Check your connection and try again.";
+const SAVE_ERROR = "We couldn’t submit your maintenance request. Check your connection and try again.";
 
 function newSubmissionId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -242,12 +242,12 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
       }
 
       if (photoFail) {
-        setError("Request submitted, but the photos didn’t upload. Open the request to add them.");
+        setError("Maintenance request submitted, but the photos didn’t upload. Open the request to add them.");
       } else {
         setNotice(
           d.files.length
-            ? "Request submitted with photos. Staff will update status in the portal."
-            : "Request submitted. Staff will update status in the portal.",
+            ? "Maintenance request submitted with photos. The Landlord Gopher Team will review it."
+            : "Maintenance request submitted. The Landlord Gopher Team will review it.",
         );
       }
       // The next open starts blank with a new submission id.
@@ -503,7 +503,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="yes">Yes, if no one home</SelectItem>
+                  <SelectItem value="yes">OK to Enter if No One Is Home</SelectItem>
                   <SelectItem value="no">Schedule Entry with Tenant</SelectItem>
                 </SelectContent>
               </Select>

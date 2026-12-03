@@ -9,7 +9,7 @@
 import { E2E_EMULATOR_URL } from "../support/ports";
 import { expect, sql, signIn, test, type World } from "./support";
 
-const EMERGENCY = "Bedroom radiator stays cold"; // In progress, Riley, DB priority urgent
+const EMERGENCY = "Bedroom radiator stays cold"; // In Progress, Riley, DB priority urgent
 const POOLED_ELECTRICAL = "Bathroom outlet sparks when used"; // offered to the pool, Electrical
 /** Mirrors FEATURES.workerSelfClaim for the app under test (src/client/lib/feature-flags.ts). */
 const SELF_CLAIM = process.env.VITE_FEATURE_WORKER_SELF_CLAIM?.trim().toLowerCase() === "true";
@@ -62,7 +62,7 @@ test.describe("Request page · per role", () => {
     await page.goto(`/maintenance/${id}`);
     await expect(page.getByRole("heading", { name: POOLED_ELECTRICAL })).toBeVisible();
     await expect(page.getByText("This job isn’t assigned to you yet.").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Accept job" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Accept Job" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add photos" })).toHaveCount(0);
   });
@@ -75,7 +75,7 @@ test.describe("Request page · per role", () => {
     await expect(page.getByRole("heading", { name: POOLED_ELECTRICAL })).toBeVisible();
     await expect(page.getByText("Offered to workers")).toHaveCount(0);
     await expect(page.getByText(/Maple Court|Cedar/).first(), "pooled job shows its address").toBeVisible();
-    await page.getByRole("button", { name: "Accept job" }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Accept Job" }).filter({ visible: true }).first().click();
     await expect(page.getByText("Job accepted.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start work" }).filter({ visible: true }).first()).toBeVisible();
   });

@@ -230,7 +230,7 @@ export function parseCustomAmount(
   if (n > cap) {
     return {
       value: null,
-      error: `Amount cannot exceed the outstanding balance (${formatUsd(cap)}).`,
+      error: `Amount cannot exceed your outstanding rent (${formatUsd(cap)}).`,
       display: trimmed,
     };
   }

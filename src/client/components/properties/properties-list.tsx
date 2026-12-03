@@ -116,7 +116,7 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
                 onClick={() => selectOwner(null)}
                 className="-my-3 rounded-sm py-3 font-medium text-foreground underline decoration-border underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
               >
-                Show all owners
+                Show all landlords
               </button>
             </p>
           ) : null}
