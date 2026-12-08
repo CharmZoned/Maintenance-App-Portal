@@ -353,6 +353,131 @@ describe("[WF7] Ticket v2 lifecycle", () => {
     const workerIds = (asWorker ?? []).map((r) => Number(r.id));
     expect(workerIds).not.toContain(Number(tenantOnly.comment_id));
     expect(workerIds).not.toContain(Number(landlordOnly.comment_id));
+
+    // Non-admins cannot set audience via direct INSERT.
+    const workerDenied = await worker.from("MaintenanceRequestComments").insert({
+      maintenance_request_id: id,
+      author_user_id: world.users.worker.id,
+      author_role: "maintenance",
+      author_staff_id: world.staff.worker.id,
+      body: "worker tries custom audience",
+      visibility: "internal",
+      audience: "office_landlord",
+    });
+    expect(workerDenied.error, "worker audience insert").toBeTruthy();
+
+    const landlordDenied = await landlord.from("MaintenanceRequestComments").insert({
+      maintenance_request_id: id,
+      author_user_id: world.users.landlord.id,
+      author_role: "landlord",
+      body: "landlord tries custom audience",
+      visibility: "tenant_visible",
+      audience: "office_landlord",
+    });
+    expect(landlordDenied.error, "landlord audience insert").toBeTruthy();
+
+    const tenantDenied = await tenant.from("MaintenanceRequestComments").insert({
+      maintenance_request_id: id,
+      author_user_id: world.users.tenant.id,
+      author_role: "tenant",
+      author_tenant_id: world.tenants.tenant.id,
+      body: "tenant tries custom audience",
+      visibility: "tenant_visible",
+      audience: "office_landlord",
+    });
+    expect(tenantDenied.error, "tenant audience insert").toBeTruthy();
+  });
+
+  test("landlord reject → admin my_action is review_landlord_response", async () => {
+    await setV2("true");
+    const id = await newV2Request("Reject then review");
+    let ver = await rowVersion(id);
+
+    const triage = expectOk(
+      await admin.rpc("mr_triage", {
+        p_request_id: id,
+        p_priority: "Normal",
+        p_category: "Plumbing",
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "triage",
+    ) as { row_version: number };
+    ver = triage.row_version;
+
+    const offered = expectOk(
+      await admin.rpc("mr_offer_technician", {
+        p_request_id: id,
+        p_staff_id: world.staff.worker.id,
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "offer",
+    ) as { row_version: number };
+    ver = offered.row_version;
+
+    const quote = expectOk(
+      await worker.rpc("mr_technician_submit_quote", {
+        p_request_id: id,
+        p_lines: [{ kind: "labor", description: "Fix", amount_cents: 8000 }],
+        p_note: null,
+        p_photo_ids: null,
+        p_scope_text: "Fix",
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "quote",
+    ) as { row_version: number; result: { version_id: number } };
+    ver = quote.row_version;
+    const techVersionId = Number(quote.result.version_id);
+
+    const approve = expectOk(
+      await admin.rpc("mr_admin_approve_tech_quote", {
+        p_request_id: id,
+        p_version_id: techVersionId,
+        p_decision: "approve",
+        p_reason: "ok",
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "approve tech",
+    ) as { row_version: number };
+    ver = approve.row_version;
+
+    const packaged = expectOk(
+      await admin.rpc("mr_admin_package_landlord_quote", {
+        p_request_id: id,
+        p_version_id: techVersionId,
+        p_markup_bps: 1500,
+        p_markup_flat_cents: null,
+        p_landlord_override_cents: null,
+        p_note: "Package",
+        p_scope_landlord: "Fix",
+        p_expires_at: null,
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "package",
+    ) as { row_version: number; result: { approval_id: number } };
+    ver = packaged.row_version;
+
+    expectOk(
+      await landlord.rpc("mr_landlord_decide", {
+        p_approval_id: Number(packaged.result.approval_id),
+        p_decision: "reject",
+        p_note: "Too high",
+        p_target_cents: null,
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "reject",
+    );
+
+    const adminView = expectOk(
+      await admin.rpc("get_request_workflow", { p_request_id: id }),
+      "admin after reject",
+    ) as { my_action: string | null };
+    expect(adminView.my_action).toBe("review_landlord_response");
   });
 
   test("flag probe RPC is readable by non-admins", async () => {

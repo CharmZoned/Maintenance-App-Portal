@@ -314,6 +314,7 @@ DECLARE
   v_my_action text := NULL;
   v_waiting_on text := NULL;
   v_pending_approval boolean := false;
+  v_landlord_response boolean := false;
   v_tech_approved boolean := false;
   v_has_proposed boolean := false;
   v_open_offer boolean := false;
@@ -322,6 +323,21 @@ BEGIN
     SELECT 1 FROM public."LandlordApprovals" AS approval
     WHERE approval.request_id = p_request.id AND approval.status = 'pending'
   ) INTO v_pending_approval;
+
+  -- Latest landlord decision needs office follow-up (reject / ask / reconsider).
+  SELECT EXISTS (
+    SELECT 1
+    FROM public."LandlordApprovals" AS approval
+    WHERE approval.request_id = p_request.id
+      AND approval.status IN ('rejected', 'info_requested', 'reconsideration_requested')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public."LandlordApprovals" AS newer
+        WHERE newer.request_id = p_request.id
+          AND newer.id > approval.id
+          AND newer.status IN ('pending', 'approved')
+      )
+  ) INTO v_landlord_response;
 
   -- Tech approval is an event on the technician version, not the current
   -- pointer (packaging replaces current_price_version_id with the landlord package).
@@ -360,6 +376,10 @@ BEGIN
         IF p_role = 'landlord' THEN v_my_action := 'approve_price'; END IF;
         IF p_role = 'admin' THEN v_waiting_on := 'landlord'; END IF;
         IF p_role IN ('tenant', 'maintenance', 'worker') THEN v_waiting_on := 'office'; END IF;
+      ELSIF v_landlord_response THEN
+        IF p_role = 'admin' THEN v_my_action := 'review_landlord_response'; END IF;
+        IF p_role = 'tenant' THEN v_waiting_on := 'office'; END IF;
+        IF p_role = 'landlord' THEN v_waiting_on := 'office'; END IF;
       ELSIF v_tech_approved THEN
         IF p_role = 'admin' THEN v_my_action := 'package_landlord_quote'; END IF;
         IF p_role = 'tenant' THEN v_waiting_on := 'office'; END IF;

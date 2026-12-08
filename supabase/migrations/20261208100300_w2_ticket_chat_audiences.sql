@@ -94,6 +94,58 @@ CREATE POLICY maintenance_comments_select
     )
   );
 
+-- Non-admins cannot set audience on INSERT (must use mr_ticket_chat_send).
+DROP POLICY IF EXISTS maintenance_comments_insert ON public."MaintenanceRequestComments";
+CREATE POLICY maintenance_comments_insert ON public."MaintenanceRequestComments"
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    (visibility = ANY (ARRAY['tenant_visible'::text, 'internal'::text]))
+    AND (author_user_id = (SELECT auth.uid()))
+    AND NOT (author_role IS DISTINCT FROM (SELECT private.current_role()))
+    AND NOT (author_staff_id IS DISTINCT FROM (SELECT private.current_staff_id()))
+    AND NOT (author_tenant_id IS DISTINCT FROM (SELECT private.current_tenant_id()))
+    AND (
+      audience IS NULL
+      OR (SELECT private.is_admin())
+    )
+    AND (
+      (SELECT private.can_update_maintenance_request("MaintenanceRequestComments".maintenance_request_id))
+      OR (
+        ((SELECT private.current_role()) = 'tenant'::public.app_role)
+        AND (visibility = 'tenant_visible'::text)
+        AND (SELECT private.tenant_reported_request("MaintenanceRequestComments".maintenance_request_id))
+      )
+      OR (
+        ((SELECT private.current_role()) = 'landlord'::public.app_role)
+        AND (visibility = 'tenant_visible'::text)
+        AND (SELECT private.can_select_maintenance_request("MaintenanceRequestComments".maintenance_request_id))
+      )
+    )
+  );
+
+CREATE OR REPLACE FUNCTION private.w2_guard_comment_audience()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF NEW.audience IS NOT NULL AND NOT private.is_admin() THEN
+    RAISE EXCEPTION 'Only the office can set Ticket chat audiences'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.w2_guard_comment_audience() FROM public, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_w2_guard_comment_audience ON public."MaintenanceRequestComments";
+CREATE TRIGGER trg_w2_guard_comment_audience
+  BEFORE INSERT OR UPDATE OF audience ON public."MaintenanceRequestComments"
+  FOR EACH ROW
+  EXECUTE FUNCTION private.w2_guard_comment_audience();
+
 CREATE OR REPLACE FUNCTION public.mr_ticket_chat_send(
   p_request_id bigint,
   p_audience text,
@@ -116,6 +168,8 @@ BEGIN
     RAISE EXCEPTION 'Only the office can send Ticket chat to a custom audience'
       USING ERRCODE = '42501';
   END IF;
+
+  PERFORM set_config('lg.mr_flow', 'v2_ticket_chat', true);
 
   IF p_audience IS NULL OR p_audience NOT IN (
     'office', 'office_tenant', 'office_landlord', 'office_tenant_landlord',
