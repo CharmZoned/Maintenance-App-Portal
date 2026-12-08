@@ -331,7 +331,7 @@ export function App() {
         title="Your account isn’t set up yet"
         message="You’re signed in, but no portal role is linked yet. Message us and we’ll sort it out. Administrators can assign a portal role on the Portal Accounts page."
         onRetry={() => void auth.retryRole()}
-        retryLabel="Check again"
+        retryLabel="Check Again"
         onLogout={() => void auth.logout()}
       />,
     );
@@ -367,14 +367,14 @@ export function App() {
               }
             : {
                 title: "Account not approved",
-                message: `Your account status is “${status}”. Contact an administrator if you believe this is a mistake. After they change your status, use Check again.`,
+                message: `Your account status is “${status}”. Contact an administrator if you believe this is a mistake. After they change your status, select Check Again.`,
               };
     return withStagingChrome(
       <BlockedPage
         title={blocked.title}
         message={blocked.message}
         onRetry={() => void auth.retryRole()}
-        retryLabel="Check again"
+        retryLabel="Check Again"
         onLogout={() => void auth.logout()}
       />,
     );
@@ -384,18 +384,18 @@ export function App() {
     const role = auth.gate.role.role;
     const hint =
       role === "landlord" && auth.gate.role.landlord_id == null
-        ? "Ask an administrator to link your Landlord Record, then use Check again."
+        ? "Ask an administrator to link your Landlord Record, then select Check Again."
         : role === "tenant" && auth.gate.role.tenant_id == null
-          ? "Ask an administrator to link your Tenant record, then use Check again."
+          ? "Ask an administrator to link your Tenant Record, then select Check Again."
           : role === "maintenance" && auth.gate.role.staff_id == null
-            ? "Ask an administrator to link your Team Member record, then use Check again."
+            ? "Ask an administrator to link your Team Member Record, then select Check Again."
             : "This portal is for administrators, maintenance technicians, linked tenants and linked landlords.";
     return withStagingChrome(
       <BlockedPage
         title="Your account isn’t set up yet"
         message={`Signed in as ${roleLabel(role)}. ${hint}`}
         onRetry={() => void auth.retryRole()}
-        retryLabel="Check again"
+        retryLabel="Check Again"
         onLogout={() => void auth.logout()}
       />,
     );

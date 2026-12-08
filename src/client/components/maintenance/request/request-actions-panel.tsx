@@ -18,7 +18,7 @@ import type { RequestSectionVisibility, RequestViewerRole } from "./role-visibil
  *
  * Admin, top to bottom: the ONE main status control (New: primary "Assign
  *   Technician and Schedule Visit" with a secondary "Change status ▾" under it;
- *   Assigned / In progress / On hold: primary "Change status ▾"; Completed:
+ *   Assigned / In Progress / On Hold: primary "Change status ▾"; Completed:
  *   secondary "Change status ▾"), a divider, Vendor ("Select Vendor") and
  *   Maintenance Amounts as values with a tap-to-edit link, a divider, then
  *   "Edit details" and "Delete".
@@ -48,9 +48,9 @@ export function workerPrimaryAction(status: RequestStatus): WorkerAction | null 
   switch (status) {
     case "Assigned":
       return "start";
-    case "In progress":
+    case "In Progress":
       return "complete";
-    case "On hold":
+    case "On Hold":
       return "resume";
     default:
       return null;
@@ -72,7 +72,7 @@ export const WORKER_ACTION_TARGET: Record<WorkerAction, WorkOrderStatus> = {
 
 /** Worker "Put on hold" is offered while the job is assigned or under way. */
 export function workerCanHold(status: RequestStatus): boolean {
-  return status === "Assigned" || status === "In progress";
+  return status === "Assigned" || status === "In Progress";
 }
 
 export interface RequestActionsPanelProps {
@@ -149,7 +149,7 @@ function WorkerActions({
       {canAccept ? (
         // Phone: the sticky bar carries the primary.
         <Button className="hidden w-full md:inline-flex" disabled={busy} onClick={onAcceptJob}>
-          Accept job
+          Accept Job
         </Button>
       ) : null}
       {primary ? (
@@ -174,7 +174,7 @@ function WorkerActions({
       ) : null}
       {canRelease ? (
         <Button variant="ghost" className="h-11 w-full md:h-7" disabled={busy} onClick={onReleaseJob}>
-          Release job
+          Release Job
         </Button>
       ) : null}
       {note ? <p className="text-sm leading-5 text-muted-foreground">{note}</p> : null}
@@ -290,7 +290,7 @@ export interface StatusMenuItem {
   label: RequestStatus;
   /** Ticked and not selectable. */
   isCurrent: boolean;
-  /** Opens a small dialog first (On hold…, Completed…). */
+  /** Opens a small dialog first (On Hold…, Completed…). */
   needsInput: boolean;
 }
 
@@ -309,8 +309,8 @@ export function statusMenuItems(current: WorkOrderStatus): StatusMenuItem[] {
 }
 
 /**
- * Admin "Change status ▾" menu (spec §2.5): New, Assigned, In progress,
- * On hold…, Completed…. The current status is ticked and not selectable; the
+ * Admin "Change status ▾" menu (spec §2.5): New, Assigned, In Progress,
+ * On Hold…, Completed…. The current status is ticked and not selectable; the
  * "…" items open a small dialog on the page before anything is saved.
  * Exported so the phone sticky bar uses the same menu.
  */

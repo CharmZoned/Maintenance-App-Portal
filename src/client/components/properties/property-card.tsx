@@ -78,7 +78,7 @@ export function PropertyCard({
             ) : null}
             <p className="lg-body mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground">
               <UserRound aria-hidden size={14} strokeWidth={2} absoluteStrokeWidth className="shrink-0" />
-              <span className="sr-only">Owner: </span>
+              <span className="sr-only">Landlord: </span>
               <span className="truncate text-foreground" title={owner}>
                 {owner}
               </span>

@@ -347,12 +347,12 @@ export function UsersPage({
                       disabled={busy}
                     >
                       <SelectTrigger id={`role-${user.user_id}`}>
-                        <SelectValue placeholder="No role yet" />
+                        <SelectValue placeholder="No Portal Role" />
                       </SelectTrigger>
                       <SelectContent>
                         {!role && (
                           <SelectItem value="unassigned" disabled>
-                            No role yet
+                            No Portal Role
                           </SelectItem>
                         )}
                         {ROLES.map((r) => (
@@ -370,7 +370,7 @@ export function UsersPage({
                         {linkedName ? (
                           <span className="text-foreground">{linkedName}</span>
                         ) : (
-                          <span className="text-warning">Not linked yet</span>
+                          <span className="text-warning">Not Linked Yet</span>
                         )}
                         <Button
                           size="sm"

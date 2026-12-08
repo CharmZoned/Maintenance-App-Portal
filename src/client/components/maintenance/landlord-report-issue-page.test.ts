@@ -290,7 +290,7 @@ describe("LandlordReportIssuePage submit", () => {
     const submissionId = submitLandlordRequest.mock.calls[0][0].client_submission_id;
     expect(submissionId).toBeTruthy();
     expect(body()).not.toContain("Thanks — we’ve got it.");
-    expect(body()).toContain("MR-000501 was saved, but 1 photo didn’t upload");
+    expect(body()).toContain("MR-000501 was submitted, but 1 photo didn’t upload");
     expect(body()).toContain("1 of 5 added");
     expect(setNotice).not.toHaveBeenCalled();
 

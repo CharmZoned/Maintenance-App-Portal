@@ -127,7 +127,7 @@ export function PropertyDialog({ open, onOpenChange, property, onSaved }: Props)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Type</Label>
+              <Label>Property Type</Label>
               <Select value={type} onValueChange={(v) => setType(v as PropertyType)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>

@@ -55,7 +55,7 @@ describe("My Jobs routes to the one request page", () => {
   });
 
   it("writes the worker context line", () => {
-    expect(jobContextLine(job())).toBe("Maple Court · Unit 1A · Tina Renter · OK to enter if absent");
+    expect(jobContextLine(job())).toBe("Maple Court · Unit 1A · Tina Renter · OK to Enter if No One Is Home");
     expect(jobContextLine(job({ unit_name: null, permission_to_enter: false, tenant_first_name: null, tenant_last_name: null }))).toBe(
       "Maple Court · Shared Area",
     );
@@ -99,7 +99,7 @@ describe("My Jobs routes to the one request page", () => {
       { key: "scheduled", dir: "asc" },
       now,
     );
-    expect(groups.map((g) => g.label)).toEqual(["To handle", "Upcoming", "On hold", "Recently completed"]);
+    expect(groups.map((g) => g.label)).toEqual(["To Handle", "Upcoming", "On Hold", "Recently Completed"]);
   });
 
   it("self-claim on: puts an unaccepted pool offer under Available Jobs, not Upcoming", () => {
@@ -133,7 +133,7 @@ describe("My Jobs routes to the one request page", () => {
 
   it("an offer never names the tenant", () => {
     expect(jobContextLine(job({ status: "open", assigned_staff_id: null }))).toBe(
-      "Maple Court · Unit 1A · OK to enter if absent",
+      "Maple Court · Unit 1A · OK to Enter if No One Is Home",
     );
   });
 });
@@ -154,7 +154,7 @@ describe("actions panel", () => {
   it("worker: one advancing button per status, hold only while working", () => {
     expect(workerPrimaryAction("New")).toBeNull();
     expect(workerCanHold("Assigned")).toBe(true);
-    expect(workerCanHold("On hold")).toBe(false);
+    expect(workerCanHold("On Hold")).toBe(false);
 
     const assigned = panel({ role: "maintenance", costLabel: "$42.00" });
     expect(assigned).toContain("Start work");
@@ -163,11 +163,11 @@ describe("actions panel", () => {
     expect(assigned).not.toContain("Edit details");
     expect(assigned).not.toContain("Change status");
 
-    const working = panel({ role: "maintenance", status: "In progress", dbStatus: "in_progress" });
+    const working = panel({ role: "maintenance", status: "In Progress", dbStatus: "in_progress" });
     expect(working).toContain("Mark Completed");
     expect(working).toContain("Not recorded");
 
-    const held = panel({ role: "maintenance", status: "On hold", dbStatus: "on_hold" });
+    const held = panel({ role: "maintenance", status: "On Hold", dbStatus: "on_hold" });
     expect(held).toContain("Resume work");
     expect(held).not.toContain("Put on hold");
 
@@ -208,7 +208,7 @@ describe("actions panel", () => {
   it("admin with values: Select Vendor and Edit links", () => {
     const html = panel({
       role: "admin",
-      status: "In progress",
+      status: "In Progress",
       dbStatus: "in_progress",
       vendorLabel: "Acme Plumbing",
       costLabel: "Technician Pay $42.00 · Landlord Price $55.00",
@@ -236,13 +236,13 @@ describe("mobile jobs summaries", () => {
   it("counts all completed jobs before the mobile preview while preserving the desktop cap", () => {
     const orders = Array.from({ length: 9 }, (_, i) => job({ id: i + 1, status: "closed", completed_at: `2026-11-${String(10 + i).padStart(2, "0")}T10:00:00Z` }));
     const full = groupJobsWith(orders, items => [...items], now, { completedLimit: Infinity });
-    expect(full[0].label).toBe("Recently completed");
+    expect(full[0].label).toBe("Recently Completed");
     expect(full[0].items).toHaveLength(9);
     expect(full[0].items.slice(0, 3).map(order => order.id)).toEqual([9, 8, 7]);
     expect(groupJobs(orders, { key: "scheduled", dir: "asc" }, now)[0].items).toHaveLength(5);
   });
 
-  it("keeps offers out of actionable counts and keeps overdue/unscheduled work in To handle", () => {
+  it("keeps offers out of actionable counts and keeps overdue/unscheduled work in To Handle", () => {
     const groups = groupJobsWith([
       job({ id: 1, scheduled_at: "2026-11-23" }),
       job({ id: 2, scheduled_at: null }),
@@ -252,7 +252,7 @@ describe("mobile jobs summaries", () => {
       job({ id: 6, status: "open", assigned_staff_id: null }),
     ], items => [...items], now, { offers: false, completedLimit: Infinity });
     expect(groups.map(group => [group.label, group.items.length])).toEqual([
-      ["To handle", 3], ["Upcoming", 1], ["On hold", 1],
+      ["To Handle", 3], ["Upcoming", 1], ["On Hold", 1],
     ]);
   });
 

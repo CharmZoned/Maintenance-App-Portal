@@ -25,22 +25,22 @@ describe("parseWhenDate", () => {
 });
 
 describe("jobSectionFor", () => {
-  test("past-day scheduled open work stays under To handle", () => {
+  test("past-day scheduled open work stays under To Handle", () => {
     expect(
       jobSectionFor(
         { status: "scheduled", scheduled_at: localIso(2026, 10, 13) },
         NOW,
       ),
-    ).toBe("To handle");
+    ).toBe("To Handle");
   });
 
-  test("same-day scheduled work is To handle", () => {
+  test("same-day scheduled work is To Handle", () => {
     expect(
       jobSectionFor(
         { status: "scheduled", scheduled_at: localIso(2026, 10, 14, 15) },
         NOW,
       ),
-    ).toBe("To handle");
+    ).toBe("To Handle");
   });
 
   test("future calendar day is Upcoming", () => {
@@ -52,25 +52,25 @@ describe("jobSectionFor", () => {
     ).toBe("Upcoming");
   });
 
-  test("in_progress stays To handle even when scheduled later", () => {
+  test("in_progress stays To Handle even when scheduled later", () => {
     expect(
       jobSectionFor(
         { status: "in_progress", scheduled_at: localIso(2026, 10, 20) },
         NOW,
       ),
-    ).toBe("To handle");
+    ).toBe("To Handle");
   });
 
   test("on_hold and closed use their own sections", () => {
-    expect(jobSectionFor({ status: "on_hold", scheduled_at: null }, NOW)).toBe("On hold");
+    expect(jobSectionFor({ status: "on_hold", scheduled_at: null }, NOW)).toBe("On Hold");
     expect(jobSectionFor({ status: "closed", scheduled_at: null }, NOW)).toBe(
-      "Recently completed",
+      "Recently Completed",
     );
   });
 });
 
 describe("formatScheduleWhen", () => {
-  test("past day under To handle is Overdue, not Yesterday", () => {
+  test("past day under To Handle is Overdue, not Yesterday", () => {
     expect(formatScheduleWhen(localIso(2026, 10, 13), NOW)).toBe("Overdue");
     expect(formatRelativeWhen(localIso(2026, 10, 13), NOW)).toBe("Yesterday");
   });

@@ -813,7 +813,7 @@ function unitCard(input: {
     person: occupied && tenant ? tenant : "Vacant",
     personLine: occupied && tenant
       ? since ? `Tenant · lease since ${since}` : "Tenant"
-      : input.unit.readiness_status === "ready" ? "Ready to lease" : "No tenant",
+      : input.unit.readiness_status === "ready" ? "Ready for Move-In" : "No tenant",
     leaseLine,
     leaseBadge,
     rentLabel: `Rent · ${input.month}`,
@@ -852,8 +852,8 @@ function completedLine(order: WorkOrder): string {
 
 function statusChip(status: ReturnType<typeof toRequestStatus>): FactChip {
   if (status === "Completed") return { label: status, tone: "success" };
-  if (status === "On hold") return { label: status, tone: "neutral" };
-  if (status === "In progress") return { label: status, tone: "brand" };
+  if (status === "On Hold") return { label: status, tone: "neutral" };
+  if (status === "In Progress") return { label: status, tone: "brand" };
   if (status === "Assigned") return { label: status, tone: "info" };
   return { label: status, tone: "info" };
 }

@@ -49,6 +49,7 @@ The inventory covers distinct business concepts and meaningful copy across norma
 | [Terminology conflicts](TERMINOLOGY_CONFLICTS.md) | Concrete occurrences, functional distinctions, proposed standards, alternatives and impact |
 | [Nomenclature standards](NOMENCLATURE_STANDARDS.md) | Rules for role labels, entities, navigation, actions, states, communications, presentation and identifiers |
 | [Decision register](TERMINOLOGY_DECISION_REGISTER.md) | Review the 16 P0, 18 P1 and six P2 decisions and record the selected wording and approval |
+| [Dictionary decisions · 2026-12-03](DICTIONARY_DECISIONS_2026-12-03.md) | The 102 dictionary rows under approved decisions that were still Pending, each decided with its scope and the app copy changed to match |
 | [Implementation plan](IMPLEMENTATION_PLAN.md) | Sequencing, ownership dependencies, affected files, compatibility risks, regression coverage and drift safeguards |
 | [Machine-readable dictionary](terminology-dictionary.csv) | Filter by term, business category, role, impact or decision status and use stable IDs for future governance |
 

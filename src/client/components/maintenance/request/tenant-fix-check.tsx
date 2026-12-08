@@ -110,10 +110,10 @@ export function TenantFixCheck({
       </div>
       <div className="flex flex-col gap-2 sm:flex-row md:shrink-0">
         <Button size="touch" className="md:h-8 md:px-3" disabled={busy} onClick={onConfirm}>
-          Yes, it’s fixed
+          Yes, It’s Fixed
         </Button>
         <Button size="touch" variant="secondary" className="md:h-8 md:px-3" disabled={busy} onClick={onStillProblem}>
-          Still a problem
+          Still a Problem
         </Button>
       </div>
     </section>

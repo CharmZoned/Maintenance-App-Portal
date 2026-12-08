@@ -177,7 +177,7 @@ export interface RequestSummary {
 export interface MaintenanceSnapshotModel {
   /** "3 open · 0 emergency · 1 unassigned" */
   summaryLine: string;
-  /** ["New 0 · Assigned 1 · In progress 1", "On hold 1 · Completed 1"] */
+  /** ["New 0 · Assigned 1 · In Progress 1", "On Hold 1 · Completed 1"] */
   countLines: string[];
   /** "Spend · $180 this month · $1,240 this year"; null when spend is unknown. */
   spendLine: string | null;

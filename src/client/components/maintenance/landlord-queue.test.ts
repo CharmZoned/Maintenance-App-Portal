@@ -112,7 +112,7 @@ describe("landlord maintenance queue", () => {
       title: "Boiler making noise",
       priority: null,
       context: "#MR-000995 · Shared Area · Birch House · Tue 10 Nov",
-      status: "On hold",
+      status: "On Hold",
       statusDetail: "Waiting for part · follow-up Fri 20 Nov",
     });
 
@@ -127,7 +127,7 @@ describe("landlord maintenance queue", () => {
     });
     expect(maple.rows[1]).toMatchObject({
       context: "#MR-000998 · Shared Area · Maple Court · Mon 16 Nov",
-      status: "In progress",
+      status: "In Progress",
       statusDetail: "Started today",
     });
     expect(model.openFooter).toEqual({

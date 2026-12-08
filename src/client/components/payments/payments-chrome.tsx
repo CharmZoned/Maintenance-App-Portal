@@ -10,7 +10,7 @@ export function PaymentsTestBanner({ className }: { className?: string }) {
       )}
       role="status"
     >
-      Test data · no money moves
+      Preview only · No money is sent from the portal
     </div>
   );
 }

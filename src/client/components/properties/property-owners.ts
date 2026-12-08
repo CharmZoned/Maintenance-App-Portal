@@ -19,7 +19,7 @@ export interface PropertyOwner {
 }
 
 /** Shown when a property's landlord can't be resolved to a name. */
-export const UNKNOWN_OWNER = "Owner not set";
+export const UNKNOWN_OWNER = "Landlord not set";
 
 function personName(landlord: Pick<Landlord, "first_name" | "last_name">): string {
   return [landlord.first_name, landlord.last_name]
