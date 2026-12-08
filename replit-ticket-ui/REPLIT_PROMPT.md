@@ -1,7 +1,7 @@
 # Replit prompt: build on the existing Landlord Gopher portal
 
 **How to use:**
-1. In Replit, choose **Import from GitHub** and import `CharmZoned/Maintenance-App-Portal`, branch **`staging`**. This is the newest copy of the portal; `CharmZoned/LandLordGopher_MaintenanceWebPortal` is an older copy of the same app.
+1. In Replit, choose **Import from GitHub** and import `CharmZoned/LandLordGopher_MaintenanceWebPortal`, branch **`staging`** (its default branch).
 2. Add the Secrets from section 1.
 3. Paste everything below the line into Replit Agent.
 
@@ -80,8 +80,8 @@ Check each of these still works when you're done. Improve them, but don't remove
 |---|---|---|
 | Sign-in, password reset, account approval gate, blocked page | all | `components/auth`. Users and Approvals for the office. |
 | Role homes | all | Office dashboard, landlord home, tenant home, technician My jobs |
-| Properties and units | office edits; landlord reads | Add, edit and delete properties and units; property and unit pages; occupancy and readiness |
-| People hub | office | Tabs for Approvals, Tenants, Landlords, Vendors and Team. Add, edit and delete Tenants, Landlords, Vendors and Team members (technicians are team members in the `Staff` table). |
+| Properties and units | office edits; landlord reads | Add and edit properties and units; property and unit pages; occupancy and readiness |
+| People hub | office | Tabs for Approvals, Tenants, Landlords, Team and Vendors. Add and edit Tenants, Landlords, Vendors and Team members (technicians are team members in the `Staff` table; the team-member dialog already has services). |
 | Tenants and leases | office | Tenant pages, leases, tenant ↔ unit links |
 | Rent and payments | office, landlord, tenant | Rent page, payment dialog, Zelle verification, ledger, landlord rent roll and payment history |
 | Documents | role-based | Property, unit and lease documents with audiences |
@@ -248,7 +248,24 @@ Use the existing comments UI and add audiences:
 | code `22023` | A field error |
 | code `40001` | Retry once automatically |
 
-- **Starting code:** typed wrappers for all these calls already exist in `replit-ticket-ui/src/lib/ticket-api.ts`. Move them into `src/client/lib/` and use them. The rest of `replit-ticket-ui/` is a throwaway stub; delete it when you're done.
+- **Exact function signatures** (all in the `public` schema; call them with `supabase.rpc(name, {args})`; the last two arguments of each mutation are `p_expected_version` and `p_idempotency_key`). Put typed wrappers for them in `src/client/lib/ticket-api.ts`:
+  - `get_request_workflow(p_request_id bigint)` → jsonb
+  - `get_maintenance_workflow_v2_enabled()` → boolean
+  - `mr_triage(p_request_id, p_priority text, p_category text, …)`
+  - `mr_offer_technician(p_request_id, p_staff_id bigint, …)`
+  - `mr_technician_submit_quote(p_request_id, p_lines jsonb, p_note text, p_photo_ids bigint[], p_scope_text text, …)`
+  - `mr_admin_approve_tech_quote(p_request_id, p_version_id bigint, p_decision text, p_reason text, …)`
+  - `mr_admin_package_landlord_quote(p_request_id, p_version_id bigint, p_markup_bps int, p_markup_flat_cents bigint, p_landlord_override_cents bigint, p_note text, p_scope_landlord text, p_expires_at timestamptz, …)`
+  - `preview_maintenance_price(p_lines jsonb, p_markup_bps int, p_markup_flat_cents bigint, p_override_cents bigint, p_request_id bigint)` (read-only preview, no version or key)
+  - `mr_landlord_decide(p_approval_id bigint, p_decision text, p_note text, p_target_cents bigint, …)`
+  - `mr_schedule_visit(p_request_id, p_window_start timestamptz, p_window_end timestamptz, …)`
+  - `mr_start_work(p_request_id, …)` · `mr_resume(p_request_id, …)`
+  - `mr_hold(p_request_id, p_hold_kind text, p_note text, p_follow_up date, …)`
+  - `mr_mark_work_complete(p_request_id, p_notes text, p_final_lines jsonb, …)`
+  - `mr_verify_and_close(p_request_id, p_note text, …)`
+  - `mr_ticket_chat_send(p_request_id, p_audience text, p_body text, p_idempotency_key uuid)` (no version)
+  - Tenant only: `confirm_maintenance_request_fixed(p_request_id, p_fixed boolean, p_note text)` and `reopen_maintenance_request_not_fixed(p_request_id, p_note text)`
+  - Every mutation returns `{request_id, row_version, work_stage, result}`.
 
 ## 5. Change 2: managing people (office)
 
@@ -256,8 +273,8 @@ The office must be able to **add, edit and deactivate** tenants, landlords and t
 
 - **Rename the People hub to Users** in the menu and page title, and keep the route working. Tabs: Approvals · Tenants · Landlords · **Technicians** · Vendors · Office team.
 - **Technicians tab:** list `Staff` who are technicians. Columns: name, company, phone, email, services (category chips), active. Add and edit through the existing team-member dialog, extended with **services** (multi-select from the 12 ticket categories), company, phone and **active** (a toggle, in place of delete). Show each technician's open tickets.
-- **Tenants:** keep add, edit and delete. In the dialog, add a **unit picker** (property → unit) so a tenant can be linked to a unit; today that's done only through leases. Tenant page: contact details, unit, lease dates, tickets, rent status, notes.
-- **Landlords:** keep add, edit and delete. Landlord page: contact details, properties, open tickets, approvals waiting, payment history, notes. Show a **Former landlord** tag when notes contain "FORMER LANDLORD".
+- **Tenants:** keep add and edit. In the dialog, add a **unit picker** (property → unit) so a tenant can be linked to a unit; today that's done only through leases. Tenant page: contact details, unit, lease dates, tickets, rent status, notes.
+- **Landlords:** keep add and edit. Landlord page: contact details, properties, open tickets, approvals waiting, payment history, notes. Show a **Former landlord** tag when notes contain "FORMER LANDLORD".
 - **On every list:** search, filters, sort, a count, and a CSV export button.
 - **"Placeholder" tags.** Values that came from the 2023 import as placeholders get a small grey **placeholder** tag. Patterns:
   - emails ending `@example.com`
