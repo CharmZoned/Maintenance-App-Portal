@@ -1097,3 +1097,65 @@ A fresh reviewer agent, not involved in drafting, checked this plan against the 
 4. **Concurrency.** PGlite runs one connection, so the "simultaneous" tests run serially. The real-Postgres concurrency CI job (WS-7) is still needed.
 5. **Leftover float sums.** `payments-model.ts` `formatUsd` (always shows two decimals) and the rent page's remaining displays should move to `money.ts`.
 6. **Release ordering is unchanged.** Wave 0 must ship to production after the existing backlog release (§9 prerequisites).
+
+---
+
+## 22. Owner feedback amendments (2026-12-08)
+
+**Source:** [`product-feedback-2026-12-08.md`](./product-feedback-2026-12-08.md). These amend Wave 2 sequencing and UI delivery. Wave 0/1 schema remains the foundation; RPC writers and UI must absorb the changes below before claiming the full Ticket lifecycle.
+
+### 22.1 UI delivery — Replit
+
+New Ticket workflow, quote, approval, and related role screens will be built in **Replit**, not as the primary Vite portal FE for those surfaces. Constraints:
+
+- Supabase project, migrations, RPCs, and RLS in **this repo** remain authoritative.
+- Replit clients call the same SECURITY DEFINER RPCs; no client-only enforcement of money, audience, or stage transitions.
+- Shared Auth; staging flag `maintenance_workflow_v2_enabled` still gates server behavior.
+- Avoid dual competing UIs writing the same rows through different rules — document which surfaces remain on the Vite portal during transition.
+
+### 22.2 Quote / pricing sequence (amends §4 swimlane and §21 #1)
+
+Owner-described payment/quote process:
+
+1. **Technician** submits a quote: pictures, **videos**, notes, and their price.
+2. **Admin** approves or rejects the technician price.
+3. **Admin** prepares the landlord-facing quote; pictures/videos **automatically transfer** from the technician quote.
+4. **Office adds margin** and notes (see clarification C1 — default assumption: admin/office sets markup, not the landlord).
+5. Quote is **sent to the landlord** for approval.
+
+**Impact on prior design:**
+
+| Prior v2 assumption | Amendment |
+|---------------------|-----------|
+| Admin often authors worker comp + markup first, then worker accepts | Technician **authors** the first priced quote (comp + evidence); admin **approves that comp** before landlord packaging |
+| Worker accept then landlord approve (§21 #1) | Keep sequential economics, but insert explicit **admin approve technician quote** before landlord package/send |
+| Photos primarily on the request | Quotes need **version-scoped media**, including video; define storage caps/MIME and copy rules into the landlord package |
+| Markup set when creating offer | Markup applied when admin prepares the landlord quote after tech-price approval |
+
+**RPC / product follow-ups (Wave 2):** extend or split `mr_create_offer` / `mr_worker_respond` / `mr_admin_respond` so a technician-originated quote version can sit `proposed` for **admin tech-price approval**, then a landlord package version (with markup + transferred media) goes `pending` on `LandlordApprovals`. Exact procedure names stay in the RPC contract — update that contract in the same Wave 2 slice that implements this.
+
+**Open clarification C1:** confirm admin/office (not landlord) adds margin before send. If the landlord must edit margin, that contradicts LG merchant-of-record markup control (§21 #2–#3) and needs an explicit override.
+
+### 22.3 Tenant priority (new intake rule)
+
+**Rule:** Tenants (and, unless product says otherwise, landlords) **cannot** set ticket `priority`. Only administrators set priority during triage (`mr_triage` or equivalent).
+
+- Default new tickets to `Normal`.
+- Remove priority controls from non-admin intake UIs (Replit + any remaining Vite submit dialogs).
+- Aligns with §4 emergency rule: only an admin declares Emergency.
+- Optional: non-admin free-text “how urgent does this feel?” that does **not** write `priority`.
+
+### 22.4 Terminology cross-links
+
+- Prefer UI noun **Ticket** (reopen terminology D17) — see feedback intake F1.
+- Prefer nav **Users** over **People** — see F3.
+- Document audience defaults for invoices/reports vs leases — see F4 and D15.
+
+### 22.5 Checkpoint
+
+Do not start Replit quote UI against production until:
+
+1. C1 (margin author) is confirmed,
+2. RPC contract amendment for §22.2 is reviewed,
+3. Video storage policy is specified,
+4. Staging has the RPCs behind the v2 flag with emulator tests green.

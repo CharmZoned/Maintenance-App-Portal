@@ -67,4 +67,16 @@ Choose one listed option or enter an approved wording with its scope. Keep the d
 | [D39](TERMINOLOGY_CONFLICTS.md#d39) | Property, unit and saleable listing labels | “Property type,” “Unit,” “Common area”; website “home,” “Apartment,” “Townhome,” “Single-family home”; portal physical readiness categories | Property / Unit / Shared Area / Rental Listing • Property / Rental Unit / Shared Area / Rental Listing | Property / Unit / Shared Area / Rental Listing | Keeps known relationships legible in administrative and public contexts. | Property / Unit / Shared Area / Rental Listing | Approved |
 | [D40](TERMINOLOGY_CONFLICTS.md#d40) | Repository, technical and historical terminology | “Live” cost column and staff terms in schema summary; “Chat” and past role scope; earlier stub claims; “master” in historical docs | Current staging labels with revision and dated historical notes • Current app glossary with archived plan terms • Staging/production vocabulary notes per runbook | Current staging labels with revision and dated historical notes | Source revision and applicability prevent stale documentation from becoming current state. | Use approved labels in current guides and identify the staging revision checked. Keep original terms searchable in historical documents and add a dated note with the current wording. | Approved |
 
+## Owner amendments pending (2026-12-08)
+
+Recorded from [`docs/plans/product-feedback-2026-12-08.md`](../plans/product-feedback-2026-12-08.md). These **reopen or extend** approved rows; do not treat the prior Approval column as final for the affected concepts until the owner confirms the amendment.
+
+| Amendment | Touches | Proposed change | Scope notes | Approval |
+| --- | --- | --- | --- | --- |
+| A41 | D17, D08, D18, D27 (Request noun) | Prefer **Ticket** / **Tickets** in portal and Replit UI instead of **Request** / **Maintenance Request** | Recommend UI/copy first; keep `MaintenanceRequests` table and RPC names until a rename epic. Intake actions become Ticket-oriented (e.g. Submit Ticket) once confirmed. | Pending owner confirm |
+| A42 | People hub vs D30 Users / Portal Accounts | Prefer **Users** instead of **People** for the directory/approvals hub | Confirm whether the People rail renames to Users, merges with `/users` Portal Accounts, or only changes the word in chrome. Avoid two different “Users” destinations with different jobs. | Pending owner confirm |
+| A43 | D15 document audience + D37 document type | Enforce type-driven defaults: **lease** → landlord + tenant (+ office); **invoice / report** → landlord (+ office) only | Workers must not gain lease or financial document access. Align upload pickers and RLS with defaults; allow admin override where product allows. | Pending owner confirm of type list |
+
+New Ticket workflow UI copy should follow A41 once approved; Replit surfaces are in scope for the same glossary.
+
 [Back to terminology audit](README.md)
