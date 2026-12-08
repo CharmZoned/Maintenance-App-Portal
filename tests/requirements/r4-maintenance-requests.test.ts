@@ -110,7 +110,7 @@ describe("[R4] Maintenance requests", () => {
       expect(rows[0].n).toBe(1);
     });
 
-    test("marking it an emergency sets urgent priority", async () => {
+    test("tenant emergency priority is forced to Normal (admin-only priority)", async () => {
       await signInApp("tenant");
       const wo = await data.submitTenantMaintenanceRequest({
         title: "No heat",
@@ -119,7 +119,7 @@ describe("[R4] Maintenance requests", () => {
         permission_to_enter: false,
         priority: "urgent",
       });
-      expect(wo.priority).toBe("urgent");
+      expect(wo.priority).toBe("normal");
     });
 
     test.each(MAINTENANCE_CATEGORIES)("category '%s' offered in the form is accepted", async (category) => {

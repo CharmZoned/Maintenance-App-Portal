@@ -8,9 +8,7 @@ maintenance technicians. Product data path is
 leases, rent, maintenance, vendors, settings, documents). Accounts must be
 `account_status = approved` to pass the app gate and RLS helpers.
 
-See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) (pointer to
-current trackers), [`docs/deferred-work.md`](docs/deferred-work.md), and
-[`docs/ops/ci-required-checks.md`](docs/ops/ci-required-checks.md).
+Start with the [master development plan](docs/IMPLEMENTATION_PLAN.md) for the four-role portal redesign, ticket workflow, release milestones and acceptance criteria. See [deferred work](docs/deferred-work.md) and [required CI checks](docs/ops/ci-required-checks.md) for their detailed trackers.
 
 Legacy D1 / Hono / Clawnify Worker assets are preserved under
 [`archive/`](archive/README.md) — not a deploy path.

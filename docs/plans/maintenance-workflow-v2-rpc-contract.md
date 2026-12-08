@@ -1,8 +1,49 @@
 # Maintenance workflow v2: Wave 2 RPC contract
 
-**Status:** frozen for Wave 2 (2026-12-01). This is the shared contract between WS-2 (the database RPCs) and WS-3/WS-4b (the client). A change needs an orchestrator amendment to this file. Parent plan: [`maintenance-workflow-v2.md`](maintenance-workflow-v2.md) (§3 rules, §5 states, §6 matrix, §10, §21 decisions).
+**Status:** frozen for Wave 2 (2026-12-01); **Amendment 1** 2026-12-08 (technician-first quote + admin margin). This is the shared contract between WS-2 (the database RPCs) and the **Replit Ticket UI** (replaces WS-4b Vite surfaces for this workflow). A change needs an orchestrator amendment to this file. Parent plan: [`maintenance-workflow-v2.md`](maintenance-workflow-v2.md) (§3 rules, §5 states, §6 matrix, §10, §21–§22 decisions). Replit wiring: [`replit-ticket-ui-contract.md`](replit-ticket-ui-contract.md).
 
 Finance RPCs (`fin_*`), notification fan-out and the reminder sweep are **Wave 3** and are not part of this contract.
+
+## Amendment 1 — Technician-first quote pipeline (2026-12-08)
+
+**Locked:** Admin sets margin/markup on the landlord-facing package. Landlord only approves/rejects the presented landlord price.
+
+**Replaces** the default “admin `mr_create_offer` with markup first, then worker accept” happy path for new Tickets. Admin may still use legacy-style admin-authored offers for edge cases, but the **product happy path** is:
+
+1. Admin triages (`mr_triage`) and assigns/offers a technician (assignment or open offer).
+2. Technician submits quote: lines + notes + media (`mr_technician_submit_quote`) → price version `kind=initial`, `status=proposed`, offer `info_requested` or dedicated `pending_admin_review`.
+3. Admin approves technician compensation (`mr_admin_approve_tech_quote`) — no landlord visibility yet.
+4. Admin packages landlord quote (`mr_admin_package_landlord_quote`) with markup_bps / flat margin, notes, and **auto-copied quote media** → creates/sends `LandlordApprovals` `pending`.
+5. Landlord `mr_landlord_decide` → on approve: `authorized` + `assigned_staff_id`.
+6. Then schedule / work / complete / verify-close as in §3.
+
+### New / amended RPCs
+
+| RPC | Caller | Notes |
+|-----|--------|-------|
+| `mr_technician_submit_quote(p_request_id, p_lines jsonb, p_note text, p_photo_ids bigint[], p_scope_text text)` | assigned or offered worker | Creates `proposed` version (worker lines only; markup_bps NULL / source pending). Links photo/video ids to the version via `MaintenanceQuoteMedia`. Stage stays `reviewing`. `my_action` for admin → `review_tech_quote`. |
+| `mr_admin_approve_tech_quote(p_request_id, p_version_id, p_decision text, p_reason text)` | admin | `approve` locks worker comp version as admin-accepted tech quote (status stays `proposed` but workflow pointer `current_price_version_id` set; event `tech_quote_approved`). `reject` → version `rejected`; worker may resubmit. |
+| `mr_admin_package_landlord_quote(p_request_id, p_version_id, p_markup_bps int, p_markup_flat_cents bigint, p_landlord_override_cents bigint, p_note text, p_scope_landlord text, p_expires_at timestamptz)` | admin | Requires tech quote approved. Builds landlord-facing version (same cost lines + admin markup). Copies quote media to landlord package. Creates `LandlordApprovals` pending. |
+| `mr_create_offer` | admin | Still available for admin-seeded offers; **not** the primary Ticket path after Amendment 1. |
+
+### `my_action` additions
+
+| Situation | admin | worker | landlord |
+|-----------|-------|--------|----------|
+| `reviewing`, awaiting tech quote | `await_tech_quote` | `submit_quote` | — |
+| `reviewing`, tech quote pending admin | `review_tech_quote` | — | — |
+| `reviewing`, tech approved, no landlord package | `package_landlord_quote` | — | — |
+| `reviewing`, landlord approval pending | — | — | `approve_price` |
+
+### Quote media
+
+- Table `MaintenanceQuoteMedia (id, price_version_id, photo_id, sort_no)` — photo_id references `MaintenanceRequestPhotos`.
+- Storage bucket `maintenance-photos` gains video MIME: `video/mp4`, `video/quicktime`, `video/webm` (size caps in FE + optional trigger).
+- Landlord package copies media rows to the new version_id (same photo_ids; no byte re-upload required).
+
+### `lg.mr_flow` values (add)
+
+`v2_tech_quote`, `v2_tech_quote_review`, `v2_landlord_package` (plus existing `v2_*` list in §0).
 
 ## 0. Conventions
 

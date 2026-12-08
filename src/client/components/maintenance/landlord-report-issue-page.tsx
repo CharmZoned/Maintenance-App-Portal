@@ -219,19 +219,24 @@ export function LandlordReportIssuePage({
     // Occupied unit: the checkbox decides (checked = contact the tenant first).
     // Vacant unit or Shared Area: no tenant to call, so technicians may enter.
     const permissionToEnter = showContactTenant ? !contactTenant : true;
-    const priority: WorkOrderPriority = emergency === "yes" ? "urgent" : "normal";
+    // Priority is admin-only (Wave 2 / product feedback F6). Landlord intake always Normal.
+    // Optional "feels urgent" copy can be appended to the description for triage.
+    const descriptionWithUrgency =
+      emergency === "yes"
+        ? `${description.trim()}\n\n(Landlord note: feels urgent — admin to set priority.)`
+        : description.trim();
 
     try {
       const row =
         savedRow ??
         (await submitLandlordRequest({
           title: title.trim(),
-          description: description.trim(),
+          description: descriptionWithUrgency,
           category: category as MaintenanceCategory,
           property_id: propertyId!,
           unit_id: unitId,
           permission_to_enter: permissionToEnter,
-          priority,
+          priority: "normal",
           client_submission_id: submissionIdRef.current,
         }));
 

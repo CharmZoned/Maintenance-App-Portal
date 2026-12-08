@@ -110,11 +110,24 @@ export const test = base.extend<{ problems: Problems }>({
 
 /** Keep the latest session's headers, so a role switch is picked up. */
 async function noteRest(req: Request, problems: Problems): Promise<void> {
-  const u = new URL(req.url());
-  if (!u.pathname.includes("/rest/v1/") || req.method() !== "GET") return;
-  const headers = await req.allHeaders();
-  if (!headers.apikey || !headers.authorization) return;
-  problems.rest = { origin: u.origin, headers: { apikey: headers.apikey, authorization: headers.authorization } };
+  try {
+    const u = new URL(req.url());
+    if (!u.pathname.includes("/rest/v1/") || req.method() !== "GET") return;
+    const headers = await req.allHeaders();
+    if (!headers.apikey || !headers.authorization) return;
+    problems.rest = {
+      origin: u.origin,
+      headers: { apikey: headers.apikey, authorization: headers.authorization },
+    };
+  } catch (err) {
+    // Navigating away / test teardown can close the page while a finished
+    // request listener still awaits headers — ignore that race.
+    const message = err instanceof Error ? err.message : String(err);
+    if (/has been closed|Target closed|Target page, context or browser has been closed/i.test(message)) {
+      return;
+    }
+    throw err;
+  }
 }
 
 /** The login page with the quick sign-in card loaded. */

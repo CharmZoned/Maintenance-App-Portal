@@ -8,6 +8,7 @@
     "MaintenanceOfferEvents": "Negotiation log for an offer (worker amounts only). Admin, and that offer's worker.",
     "MaintenancePriceLines": "Cost lines of a price version. ADMIN ONLY; immutable; RPC writes only.",
     "MaintenancePriceVersions": "v2 price versions (cost, markup, landlord price, profit). ADMIN ONLY; writes only via SECURITY DEFINER RPCs (plan \u00a78.2).",
+    "MaintenanceQuoteMedia": "Media attached to a price version (price_version_id FK). ADMIN ONLY SELECT; writes via Wave 2 SECURITY DEFINER quote RPCs.",
     "MaintenanceRequestLandlordPrices": "Landlord price per job (amount). Admin and the owning landlord only; never tenant or worker.",
     "MaintenanceRequestWorkerPrices": "Worker pay per job (amount). Admin and the assigned or pool-eligible worker only; never tenant or landlord.",
     "MaintenanceRequestWorkflow": "1:1 workflow side table (version pointers, emergency window). ADMIN ONLY so tenants never learn approval state (\u00a73 rule 1).",
