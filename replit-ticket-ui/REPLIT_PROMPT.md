@@ -31,7 +31,7 @@ Replit Secrets:
 | Secret | Value |
 |---|---|
 | `VITE_SUPABASE_URL` | `https://gzwcegtwzzhtstgzphaw.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | the staging anon key (the owner adds it) |
+| `VITE_SUPABASE_ANON_KEY` | `sb_publishable_i6wWPz9S31CAAXqhF0ymmQ_wVQsJHBv` (public browser key, safe to share) |
 | `VITE_APP_ENV` | `staging` |
 
 **Production guard (required):** the production project ref is `bgjkjtfgrfiszbzatriq`. In `src/lib/supabase.ts`, if `VITE_SUPABASE_URL` contains that ref, or if `VITE_APP_ENV` is not `staging` or `local`, render a full-screen "Wrong environment" error and never create the client. Show a small "STAGING" badge in the header at all times.
