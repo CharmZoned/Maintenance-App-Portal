@@ -215,7 +215,7 @@ describe("LandlordReportIssuePage submit", () => {
     await click(button("Submit Maintenance Request"));
   }
 
-  it("occupied unit: contact the tenant first (permission_to_enter false), emergency → urgent", async () => {
+  it("occupied unit: contact the tenant first; emergency note stays Normal priority", async () => {
     await paint();
     await chooseWhere("Unit 1A");
     expect(body()).toContain("Schedule Entry with Tenant");
@@ -231,8 +231,11 @@ describe("LandlordReportIssuePage submit", () => {
       property_id: maple.id,
       unit_id: occupied.id,
       permission_to_enter: false,
-      priority: "urgent",
+      priority: "normal",
     });
+    expect(String(submitLandlordRequest.mock.calls[0][0].description)).toContain(
+      "feels urgent — admin to set priority",
+    );
     expect(body()).toContain("Thanks — we’ve got it.");
   });
 

@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ChoiceGroup, ErrorRetry, FloatingBanner, type ChoiceOption } from "@/components/patterns";
+import { ErrorRetry, FloatingBanner } from "@/components/patterns";
 import {
   MAINTENANCE_CATEGORIES,
   type MaintenanceCategory,
@@ -30,25 +30,12 @@ import {
 import { cn } from "@/lib/utils";
 import { MAX_MAINTENANCE_PHOTOS } from "./work-order-status";
 
-type UiPriority = "normal" | "urgent" | "emergency";
 type PermissionChoice = "yes" | "no";
 
-const PRIORITY_TO_DB: Record<UiPriority, WorkOrderPriority> = {
-  normal: "normal",
-  urgent: "high",
-  emergency: "urgent",
-};
-
 const DEFAULT_CATEGORY: MaintenanceCategory = "General repair";
-const DEFAULT_PRIORITY: UiPriority = "normal";
+/** Priority is admin-only; intake always submits Normal. */
+const INTAKE_PRIORITY: WorkOrderPriority = "normal";
 const DEFAULT_PERMISSION: PermissionChoice = "no";
-
-const PRIORITY_CHOICES: readonly ChoiceOption<UiPriority>[] = [
-  { value: "normal", label: "Normal" },
-  // Stores DB 'high', so it reads "High Priority" like everywhere else (D09).
-  { value: "urgent", label: "High Priority" },
-  { value: "emergency", label: "Emergency" },
-];
 
 const SAVE_ERROR = "We couldn’t send your request. Check your connection and try again.";
 
@@ -95,7 +82,6 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<MaintenanceCategory>(DEFAULT_CATEGORY);
-  const [priority, setPriority] = useState<UiPriority>(DEFAULT_PRIORITY);
   const [permission, setPermission] =
     useState<PermissionChoice>(DEFAULT_PERMISSION);
   const [files, setFiles] = useState<File[]>([]);
@@ -137,7 +123,6 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
       setTitle("");
       setDescription("");
       setCategory(DEFAULT_CATEGORY);
-      setPriority(DEFAULT_PRIORITY);
       setPermission(DEFAULT_PERMISSION);
       setFiles([]);
       setPhase("editing");
@@ -209,8 +194,8 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
     onOpenChange(false, { skipReload: savingRef.current });
   }
 
-  const latest = useRef({ title, description, category, permission, priority, files, contextReady });
-  latest.current = { title, description, category, permission, priority, files, contextReady };
+  const latest = useRef({ title, description, category, permission, files, contextReady });
+  latest.current = { title, description, category, permission, files, contextReady };
 
   async function save() {
     const d = latest.current;
@@ -226,7 +211,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
         description: d.description.trim(),
         category: d.category,
         permission_to_enter: d.permission === "yes",
-        priority: PRIORITY_TO_DB[d.priority],
+        priority: INTAKE_PRIORITY,
         client_submission_id: submissionIdRef.current,
       });
 
@@ -473,18 +458,7 @@ export function TenantSubmitDialog({ open, onOpenChange, onSaved }: Props) {
               ) : null}
             </div>
 
-            {/* A disabled fieldset disables the native radios inside ChoiceGroup. */}
-            <fieldset disabled={fieldsDisabled} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
-              <ChoiceGroup
-                label="Priority"
-                name="tenant-priority"
-                value={priority}
-                onChange={setPriority}
-                options={PRIORITY_CHOICES}
-              />
-            </fieldset>
-
-            <SupportContactNotice variant={priority === "emergency" ? "urgent" : "compact"} />
+            <SupportContactNotice variant="compact" />
 
             <div className="space-y-1.5">
               <Label htmlFor="tenant-permission" className="text-xs font-semibold">
