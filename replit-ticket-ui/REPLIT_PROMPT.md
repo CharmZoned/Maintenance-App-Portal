@@ -1,157 +1,344 @@
-# Replit prompt — Ticket UI on staging
+# Replit prompt: build on the existing Landlord Gopher portal
 
-Paste everything below the line into Replit Agent. Before you do, add the three Secrets listed under "Setup".
+**How to use:**
+1. In Replit, choose **Import from GitHub** and import `CharmZoned/Maintenance-App-Portal`, branch **`staging`**. This is the newest copy of the portal; `CharmZoned/LandLordGopher_MaintenanceWebPortal` is an older copy of the same app.
+2. Add the Secrets from section 1.
+3. Paste everything below the line into Replit Agent.
 
 ---
 
-## What you're building
+# Improve the Landlord Gopher portal: keep everything, then make these changes
 
-A web app for the **Ticket** workflow of Landlord Gopher, a property-maintenance company. Four kinds of user sign in: **admin** (office staff), **tenant**, **landlord** and **maintenance** (technicians). A ticket moves through these steps:
+You are working on an **existing, working app**: the Landlord Gopher property-management portal. Landlord Gopher is a property-management and maintenance company in Baltimore.
 
-create → admin triage → admin offers technician → technician quote → admin approves tech price → admin packages landlord quote (adds margin) → landlord decides → admin schedules → technician starts / holds / resumes / completes → admin verifies and closes. Ticket chat runs alongside.
+**Rules for this job:**
+- **Do not start over and do not remove features.**
+- Read the code first, keep everything that works, and make the changes listed in sections 4–8.
+- Where this prompt and the old docs in `docs/` disagree, follow this prompt. It was checked against the live staging database on 2026-12-08.
 
-Start from the existing scaffold: the `replit-ticket-ui/` folder of the `charmzoned/maintenance-app-portal` GitHub repo (branch `staging`). It is Vite + React + TypeScript + `@supabase/supabase-js`. It already has typed wrappers for every workflow RPC in `src/lib/ticket-api.ts`, and one screen per step in `src/screens/`. Today those screens make you type raw ids and then print JSON. Your job is to turn them into a real, usable UI.
+## 1. Setup
 
-Read these before you write code:
-- `replit-ticket-ui/README.md`
-- `docs/plans/replit-ticket-ui-contract.md` (RPC list, rules)
-- `docs/plans/maintenance-workflow-v2-rpc-contract.md` (exact RPC signatures, error codes, return shapes)
+### The app
 
-## The backend is Supabase staging, and it is the source of truth
+- Vite + React 19 + TypeScript + Tailwind + Radix UI, with Supabase (Auth, Postgres, Storage).
+- The front end is in `src/client/`.
+- Install with `pnpm install`; run with `pnpm dev`.
+- Useful checks: `pnpm typecheck` and `pnpm test`.
 
-- All business rules live in Supabase: stage transitions, who can see money, who can do what. They are enforced by SECURITY DEFINER RPCs and row-level security. The client must **not** re-implement them, and must never work around a refusal.
-- Every workflow write goes through an `mr_*` RPC. Never insert into or update `MaintenanceRequestWorkflow`, `LandlordApprovals`, `MaintenanceWorkflowEvents`, `MaintenanceQuoteMedia` or the workflow columns of `MaintenanceRequests` directly.
-- The workflow switch (`Settings.maintenance_workflow_v2_enabled`) is **on** in staging. Still keep the scaffold's handling: if any RPC returns `FEATURE_OFF`, disable workflow actions and show a banner.
-- Use only the anon/publishable key. Never ask for, store or use a service-role key. Never run SQL or migrations, and never change `Settings`.
+### Replit Secrets
 
-## Setup
-
-Replit Secrets:
+**Never use the production values in `.env.example`.**
 
 | Secret | Value |
 |---|---|
-| `VITE_SUPABASE_URL` | `https://gzwcegtwzzhtstgzphaw.supabase.co` |
+| `VITE_SUPABASE_URL` | `https://gzwcegtwzzhtstgzphaw.supabase.co` (staging) |
 | `VITE_SUPABASE_ANON_KEY` | `sb_publishable_i6wWPz9S31CAAXqhF0ymmQ_wVQsJHBv` (public browser key, safe to share) |
 | `VITE_APP_ENV` | `staging` |
+| `VITE_DEMO_PASSWORD` | (the owner adds this. It turns on the existing one-click staging sign-in.) |
 
-**Production guard (required):** the production project ref is `bgjkjtfgrfiszbzatriq`. In `src/lib/supabase.ts`, if `VITE_SUPABASE_URL` contains that ref, or if `VITE_APP_ENV` is not `staging` or `local`, render a full-screen "Wrong environment" error and never create the client. Show a small "STAGING" badge in the header at all times.
+### Production guard (add this)
 
-## Auth and roles — fix this first
+The production Supabase ref is `bgjkjtfgrfiszbzatriq`. Show a full-screen "Wrong environment" message and don't create the Supabase client if either of these is true:
+- `VITE_SUPABASE_URL` contains that ref.
+- `VITE_APP_ENV` isn't `staging` or `local`.
 
-Users sign in with Supabase email + password. A custom access-token hook adds these claims at the **top level of the JWT**:
+Keep the existing staging ribbon.
 
-- `user_role`: one of `admin`, `landlord`, `tenant`, `maintenance`
-- `landlord_id`, `tenant_id`, `staff_id`: numbers or null
+### Files you must not touch
 
-The scaffold's `roleFromUser()` reads `user.app_metadata`, so it finds nothing and every user comes out as "unknown" and sees every screen.
+- `supabase/` (migrations, functions, seed). The database is managed from this repo by the owner. **Never run SQL, create migrations, change RLS, or edit the `Settings` table.**
+- Don't use a service-role key.
 
-Replace it with a helper that decodes `session.access_token` (base64url-decode the payload) and returns `{ role, landlordId, tenantId, staffId }`. Re-read it on every `onAuthStateChange`, including `TOKEN_REFRESHED`. Remove the `role === 'unknown'` fallback that shows all screens: an unknown role sees only a "Your account has no role yet — contact the office" message. Note that technicians are `maintenance`, not `worker`.
+## 2. How the backend works (read before changing anything)
 
-Test logins already exist in staging. The owner will give you their passwords. **Don't create new accounts.**
+- **Supabase is the source of truth.** Row-level security decides what each user can read and write. Server functions (`SECURITY DEFINER` RPCs) enforce the business rules. The UI must never try to get around a refusal; show it to the user instead.
+- **Roles come from the JWT**, via the existing auth code in `src/client/hooks` and `app.tsx`. Claims: `user_role` (`admin`, `landlord`, `tenant`, `maintenance`), plus `landlord_id`, `tenant_id` and `staff_id`. Keep the existing role shells, route clamps and landing pages.
+- **The new maintenance workflow ("v2") is switched ON in staging.**
+  - Every new ticket is created with `workflow_version = 2` and moves through `work_stage`.
+  - The current maintenance screens were built for the old 5-status flow (v1). On v2 tickets they now fail: for example, the old Assign and Cost dialogs are refused by the database.
+  - Fixing this is the main job (section 4).
+- **Email and invites on staging.** Staging holds real people's details (section 9). Don't send any email, invite, password reset or notification to an address that doesn't end in `@test.local`. If an existing feature would send one, disable it on staging with a clear note: "Invites are disabled on staging".
+
+### Test logins
+
+The owner gives you the passwords. **Don't create accounts.**
 
 | Email | Role | Linked to |
 |---|---|---|
-| `admin@test.local` | admin | — |
-| `tenant@test.local` | tenant | tenant 1 (unit 1, property 1) |
-| `tenant2@test.local` | tenant | tenant 2 (unit 2, property 1) |
-| `landlord@test.local` | landlord | landlord 1 (owns property 1) |
-| `worker@test.local` | maintenance | staff 1 (Sam Fixit) |
-| `worker2@test.local` | maintenance | staff 2 (Riley Wrench) |
+| `admin@test.local` | admin (office) | |
+| `tenant@test.local` / `tenant2@test.local` | tenant | units 1 and 2 at property 1 |
+| `landlord@test.local` | landlord | landlord 1, owns property 1 |
+| `worker@test.local` | maintenance | staff 1, Sam Fixit (Plumbing, Appliance, General repair) |
+| `worker2@test.local` | maintenance | staff 2, Riley Wrench (Electrical, Heating / AC) |
+| `pending@test.local` | maintenance, not yet approved | staff 3 |
 
-## Data in staging
+## 3. Keep all of this (already built)
 
-Besides the test records above, staging holds Landlord Gopher's real 2023 client list:
+Check each of these still works when you're done. Improve them, but don't remove them.
 
-- 67 landlords (18 marked "FORMER LANDLORD" in notes)
-- 40 properties and 48 units (mostly in Baltimore, MD)
-- 65 tenants and 48 active leases
+| Area | Who | What exists now |
+|---|---|---|
+| Sign-in, password reset, account approval gate, blocked page | all | `components/auth`. Users and Approvals for the office. |
+| Role homes | all | Office dashboard, landlord home, tenant home, technician My jobs |
+| Properties and units | office edits; landlord reads | Add, edit and delete properties and units; property and unit pages; occupancy and readiness |
+| People hub | office | Tabs for Approvals, Tenants, Landlords, Vendors and Team. Add, edit and delete Tenants, Landlords, Vendors and Team members (technicians are team members in the `Staff` table). |
+| Tenants and leases | office | Tenant pages, leases, tenant ↔ unit links |
+| Rent and payments | office, landlord, tenant | Rent page, payment dialog, Zelle verification, ledger, landlord rent roll and payment history |
+| Documents | role-based | Property, unit and lease documents with audiences |
+| Messages | all | Office message threads, unread badges, notification bell |
+| Calendar | office | Visit calendar |
+| Applications | office | Rental applications |
+| Website listings | office | Listings editor: copy, photos, preview, **Publish** to the marketing site (`/listings`, `/listings/:unitId`) |
+| Settings and account | all | Profile, security, notification preferences |
+| Maintenance (old flow) | all | Lists, ticket detail, photos, comments, timeline, tenant "is it fixed?" check. **Keep this working for old tickets** (`workflow_version = 1`). |
 
-What a signed-in user sees is decided by row-level security. Just query, and don't filter for permissions in the client:
+## 4. Change 1: the 10-step maintenance Ticket flow
 
-- **Admin** sees everything, including all imported records.
-- **The test landlord and test tenants** see only their own test property. None of the imported people have logins.
+This is the most important change. Every new ticket must follow this flow, and every role must see the right screen at each step.
 
-Imported records follow some conventions:
+**Two terms used throughout:**
+- **Ticket** is the UI word everywhere. The database table is still `MaintenanceRequests`; don't rename it.
+- **Technician** is the UI word for `maintenance` users.
 
-- Placeholders fill blanks in the original sheet: emails ending `@example.com`, phones `xxx-555-01xx`, zip `00000`, rent / deposit / market rent `0`. The record's `notes` include a line starting `DUMMY values (blank in sheet):` that lists them.
-- A landlord named "Unassigned Landlord" owns properties whose owner is unknown.
-- In admin views, show a small "placeholder" tag next to any value that matches these patterns. Show `notes` in detail views, preserving line breaks.
+### 4.1 The steps
 
-**Hard rule:** these are real people with real email addresses. The app must never sign them up, invite them, send them password resets, or email them in any way. Don't add any "invite user" feature.
+| # | Step | Who | What happens | Database call |
+|---|---|---|---|---|
+| 1 | Report | Tenant, landlord or office | Create a ticket. **Only the office sets priority**; remove the priority field from tenant and landlord forms. | Insert into `MaintenanceRequests` (existing submit code, minus priority) |
+| 2 | Triage | Office | Review scope, set priority and category | `mr_triage` |
+| 3 | Assign technician | Office | Offer the ticket to a technician | `mr_offer_technician` |
+| 4 | Technician quote | Technician | Inspect, then submit quote lines, scope, notes, photos and videos | `mr_technician_submit_quote` |
+| 5a | Approve tech price | Office | Approve or reject the technician's price | `mr_admin_approve_tech_quote` |
+| 5b | Landlord quote | Office | Add margin and a note, then send to the landlord. Quote photos copy across automatically. | `mr_admin_package_landlord_quote` |
+| 5c | Landlord decision | Landlord | Approve, reject, ask a question, or ask for a lower price | `mr_landlord_decide` |
+| 6 | Schedule | Office | Book the visit window (only possible after approval) | `mr_schedule_visit` |
+| 7 | Do the work | Technician | Start; hold or resume if needed | `mr_start_work`, `mr_hold`, `mr_resume` |
+| 8 | Complete | Technician | Mark complete with notes and an "after" photo. This does **not** close the ticket. | `mr_mark_work_complete` |
+| 9 | Verify | Office (+ tenant) | The tenant confirms "fixed" or "not fixed"; the office reviews the evidence | `confirm_maintenance_request_fixed` / `reopen_maintenance_request_not_fixed` (tenant) |
+| 10 | Close | Office | Verify and close | `mr_verify_and_close` |
 
-## What to build
+### 4.2 How to know whose turn it is
 
-### 1. Shell
+Never work it out in the client. For any v2 ticket, call `get_request_workflow(p_request_id)`. It returns:
+- `work_stage`, `row_version` and `visit` (`{window_start, window_end}` or null).
+- **`my_action`**: what the signed-in user should do now, or null.
+- **`waiting_on`**: `office`, `worker`, `landlord` or null.
+- Role-specific extras:
+  - Office: `versions[]` (price versions), `approvals[]`, `events[]`.
+  - Landlord: `my_approval` (`approval_id`, `status`, `landlord_price_cents`, `scope_text`, `expires_at`) and `approved_price_cents`.
+  - Technician: `authorized`.
 
-- Sign-in page, then a role-based layout with a left nav. Each role sees only its screens:
-  - **Admin:** Tickets, Triage, Tech quote review, Landlord package, Schedule, Verify & close, Chat, Directory
-  - **Maintenance:** My jobs, Submit quote, Work
-  - **Landlord:** My tickets, Approvals
-  - **Tenant:** My tickets, New ticket
-- Clean, responsive design that works on a phone, since technicians use phones. Use the UI noun **Ticket** everywhere, never "Request".
+**It does not return the title or description.** Read those from `MaintenanceRequests` as you do now.
 
-### 2. Ticket lists, with no raw-id inputs anywhere
+| `work_stage` | Situation | Office `my_action` | Technician | Landlord | Tenant |
+|---|---|---|---|---|---|
+| `submitted` | new | `triage` | — | — | waiting on office |
+| `reviewing` | no technician yet | `price_and_offer` | — | — | waiting on office |
+| `reviewing` | waiting for quote | `await_tech_quote` | `submit_quote` | — | waiting on office |
+| `reviewing` | quote in | `review_tech_quote` | — | — | waiting on office |
+| `reviewing` | tech price approved | `package_landlord_quote` | — | — | waiting on office |
+| `reviewing` | with landlord | (waiting on landlord) | — | `approve_price` | waiting on office |
+| `reviewing` | landlord said no, asked, or wants it cheaper | `review_landlord_response` | — | — | waiting on office |
+| `authorized` | approved | `schedule_visit` | — | — | waiting on office |
+| `scheduled` | booked | — | `start_work` | — | waiting on worker |
+| `in_progress` | working | — | `complete_work` | — | waiting on worker |
+| `on_hold` | paused | `resolve_hold` | `resume_work` | — | waiting on worker |
+| `work_completed` | done, unverified | `verify_completion` | — | — | `confirm_fix` until answered |
+| `closed` / `cancelled` | finished | — | — | — | — |
 
-- Load tickets with `supabase.from('MaintenanceRequests').select(...)`. Useful columns: `id, request_number, title, description, category, priority, status, work_stage, row_version, unit_id, property_id, assigned_staff_id, created_at, scheduled_for`. Join `Units(unit_label)` and `Properties(street_address, city)` where RLS allows.
-- Filters by `work_stage`, priority and property, plus a search box. Clicking a row opens the ticket detail.
+**Routing rule:** if `workflow_version = 2`, show the new v2 ticket screens. If it's 1, keep the existing old screens. Never show the old Assign, Cost or Change-status dialogs on a v2 ticket.
 
-### 3. Ticket detail, the main screen
+### 4.3 Status labels by role
 
-- Call `get_request_workflow(p_request_id)` and render it as a readable timeline: stage, offers, quote versions, approvals, schedule and events. Don't dump JSON. Keep a collapsible "raw" panel for admins only.
-- Show only the **actions the current role can take at the current stage**, as buttons that open forms. Each form calls the matching wrapper in `ticket-api.ts`.
-- For mutations, pass `expectedVersion` = the ticket's current `row_version` from the latest read, and a fresh `crypto.randomUUID()` idempotency key per submit. Reuse the same key if the user retries after a network error.
-- After every successful mutation, refetch `get_request_workflow` and the list.
-- Error handling:
-  - Version conflict or stale version: say "This ticket changed — refreshed", refetch, and keep the user's form input.
-  - `FEATURE_OFF`: show the banner.
-  - Permission or stage errors: show the server message in plain words.
+Tenants and technicians must **never learn that a landlord approval or a price exists.**
 
-### 4. Pickers instead of ids
+| `work_stage` | Tenant | Technician | Landlord | Office |
+|---|---|---|---|---|
+| `submitted` | Reported | — | Reported | New: needs triage |
+| `reviewing` | Being reviewed | Quote requested / Quote sent | Being reviewed / **Needs your approval** | from `my_action`: Awaiting tech quote · Review tech quote · Ready to send to landlord · With landlord · Landlord responded |
+| `authorized` | Scheduling | Approved, awaiting visit date | Approved | Needs scheduling |
+| `scheduled` | Visit scheduled (show window) | Visit scheduled | Visit scheduled | Scheduled |
+| `in_progress` | Work in progress | In progress | In progress | In progress |
+| `on_hold` | On hold | On hold | On hold | On hold: follow up |
+| `work_completed` | Done: please confirm | Completed | Completed | Verify & close |
+| `closed` | Closed | Closed | Closed | Closed |
 
-- **Create ticket.** Tenants: their own unit is chosen automatically. Landlords: pick from their properties and units. Admin: searchable property → unit picker over everything. Non-admins **never** see a priority field.
-- **Offer technician:** pick from `Staff`.
-- **Approvals:** the landlord picks from their pending approvals, not an approval id.
-- **Quote versions:** pick from the versions shown in the workflow read model.
+### 4.4 What each role sees for tickets
 
-### 5. Money rules, which the server also enforces
+**Tenant**
+- **Home:** "Report a problem" button; a **Needs you** card ("Is it fixed? Yes / No" when `my_action = confirm_fix`); open tickets with status label and visit window.
+- **Report form:** what's wrong, category, description, where in the unit, OK to enter, photos. **No priority.**
+- **Ticket page:** details, photos, progress stepper (Reported → Being reviewed → Scheduling → Visit scheduled → Work in progress → Done), visit window, technician first name once assigned, chat.
+- **Never sees:** any money, priority, the landlord's decisions, quotes, or internal notes.
 
-- Never show money to tenants.
-- A landlord sees only the landlord price, and only after the admin has sent the package.
-- A technician sees only their own quote and pay.
-- Admin sets margin as `markup_bps` (show it as a percent and convert), with an optional flat amount or override.
-- Enter money as dollars and send cents.
+**Landlord**
+- **Home:** a highlighted **Needs your approval** card at the top, listing title, property and unit, **price to approve** and respond-by date. Read it from `LandlordApprovals` where `status = 'pending'`; row-level security limits it to their own. Below that: counts (open, needs approval, scheduled this week, completed in 30 days) and recent activity.
+- **Approval card** on the ticket (when `my_action = approve_price`): scope, **Price: $X** (`my_approval.landlord_price_cents`), respond-by date, and four buttons that call `mr_landlord_decide(p_approval_id, p_decision, p_note, p_target_cents, …)`:
+  - **Approve** → `approve`
+  - **Reject** → `reject` (needs a reason)
+  - **Ask a question** → `info_requested` (needs the question)
+  - **Request lower price** → `reconsideration_requested` (needs a target in dollars, sent as cents, and a reason)
+- After approval, show "Approved price: $X" on the ticket.
+- **Report form:** pick a property, optionally a unit. No priority.
+- **Never sees:** the technician's price, cost lines, margin or profit.
 
-### 6. Technician quote and work
+**Technician** (phone-first)
+- **Home:** **Today** (visits today, with Start or Complete buttons); **Quote requests** (`my_action = submit_quote`, see gap 1 in section 10); **Active jobs** (assigned and not closed).
+- **Quote form:**
+  - Lines: kind (`labor`, `materials` or `other`), description and amount, with a live total. Sent as `p_lines = [{kind, description, amount_cents}]`.
+  - Also: scope of work, notes, and photos or videos (mp4, mov, webm).
+  - After sending, show "Quote sent to the office" and keep a local copy so they can see what they sent.
+- **Work buttons:**
+  - **Start** (`mr_start_work`)
+  - **Put on hold** (`mr_hold`: kind `parts`, `access` or `other`, plus a note and a follow-up date)
+  - **Resume** (`mr_resume`)
+  - **Mark complete** (`mr_mark_work_complete`: notes required, `p_final_lines` null, at least one after photo uploaded first)
+- Warn them not to put prices in completion notes, because tenants read them.
+- **Never sees:** the landlord price, margin, the landlord's decisions, or other technicians' quotes.
 
-- Quote line editor (kind, description, amount), scope text and notes.
-- Attach photos and videos through the existing quote-media storage path described in the RPC contract, then pass their ids.
-- Work screen: start / hold (parts, access or other, plus a follow-up date) / resume / mark complete with notes.
+**Office** (ticket page): a **Next action** panel at the top whose button matches `my_action`:
 
-### 7. Chat
+| `my_action` | Form |
+|---|---|
+| `triage` | Priority (Low, Normal, High, Urgent) and category → `mr_triage` |
+| `price_and_offer` | Technician picker from `Staff` (`active = true`). Show each technician's `services` and highlight those matching the ticket category → `mr_offer_technician` |
+| `await_tech_quote` | "Waiting for {name}'s quote" and a **Change technician** link |
+| `review_tech_quote` | Newest entry in `versions[]`: labor (`worker_comp_cents`), materials and attached media. **Approve** or **Reject** (needs a reason) → `mr_admin_approve_tech_quote(p_request_id, p_version_id, 'approve' or 'reject', p_reason, …)` |
+| `package_landlord_quote` | Margin % (default 20%, sent as basis points, so 20% = `2000`) **or** a flat $ margin **or** an override price. Plus scope for the landlord, a note, and a respond-by date (default 48 hours). Show a live preview of tech cost, margin, landlord price and profit via `preview_maintenance_price(p_lines, p_markup_bps, p_markup_flat_cents, p_override_cents, p_request_id)` → `mr_admin_package_landlord_quote` |
+| `review_landlord_response` | Show the landlord's decision, note and target price. Options: re-send with a new margin, or change technician |
+| `schedule_visit` | Date, start and end (end after start, at most 24 hours apart) → `mr_schedule_visit` |
+| `resolve_hold` | Hold reason. **Resume** or **Reschedule** |
+| `verify_completion` | Completion notes, after photos, tenant's answer, close note → `mr_verify_and_close` |
 
-- Ticket chat via `mr_ticket_chat_send` with an audience picker. Valid audiences: `office`, `office_tenant`, `office_landlord`, `office_tenant_landlord`, `office_worker`, `office_all_ops`.
-- Messages are read from `MaintenanceRequestComments` as RLS allows.
+The office ticket page also has:
+- A **money panel**: every version with tech cost, materials, markup % and $, landlord price, profit, and the approval status. Office only.
+- A **timeline** built from `events[]`, written as sentences.
+- **Chat.**
 
-### 8. Directory (admin only, read-only)
+### 4.5 Ticket chat
 
-- Searchable tabs for Landlords, Properties (with units and current tenants) and Tenants.
-- Detail views show notes and placeholder tags.
-- **No editing** in this version.
+Use the existing comments UI and add audiences:
+- **The office sends** with `mr_ticket_chat_send(p_request_id, p_audience, p_body, p_idempotency_key)`. It needs an audience picker:
+  - Office only (`office`)
+  - Tenant (`office_tenant`)
+  - Landlord (`office_landlord`)
+  - Tenant + landlord (`office_tenant_landlord`)
+  - Technician (`office_worker`)
+  - Everyone (`office_all_ops`)
+- **Tenants, landlords and assigned technicians** keep posting through the existing comment insert. They must **not** set `audience`. Warn landlords that their messages are visible to the tenant.
+- Label each message with who can see it.
 
-## Done means
+### 4.6 Rules for every workflow call
 
-1. `npm run typecheck` and `npm run build` pass. The app refuses to start against the production URL.
-2. Each test account sees only its role's nav, and the header shows the correct role.
-3. A full click-through completes on one new ticket:
-   - `tenant@test.local` creates a ticket on unit 1.
-   - `admin@test.local` triages it and offers it to Sam Fixit.
-   - `worker@test.local` submits a quote with one photo.
-   - Admin approves it and packages it at 20% margin.
-   - `landlord@test.local` sees the landlord price, but not the technician price, and approves.
-   - Admin schedules it. The worker starts, then completes.
-   - Admin verifies and closes.
-   - At every step, the tenant view shows no money.
-4. Admin can browse the imported landlords, properties and tenants, and placeholder values are tagged.
-5. A deliberate stale-version submit (two tabs) shows the "changed — refreshed" message instead of a crash.
+- **Each call's arguments:**
+  - `p_expected_version` = the ticket's latest `row_version`.
+  - `p_idempotency_key` = `crypto.randomUUID()`, made once per form opening and reused on retry. Chat takes only the key.
+- **After success,** refetch `get_request_workflow` and the lists.
+- **Never write** to `MaintenanceRequestWorkflow`, `LandlordApprovals`, `MaintenancePriceVersions`, `MaintenanceQuoteMedia` or `MaintenanceWorkflowEvents`, or set `work_stage`, `status`, `priority` or `assigned_staff_id` directly.
+- **Money:** stored in cents. Type in dollars, show as `$1,234.56`.
+- **Errors:**
 
-When finished, list any RPC that refused a step you expected to work, with the exact error text, instead of working around it.
+| Error | Show |
+|---|---|
+| hint `SUPERSEDED` | "Someone just updated this ticket. We've refreshed it." Keep typed input. |
+| hint `INVALID_TRANSITION` | "That step isn't available any more." Refresh. |
+| hint `FEATURE_OFF` | A banner; disable workflow buttons |
+| code `42501` | "You don't have permission to do that." |
+| code `P0002` | "This ticket isn't available." |
+| code `22023` | A field error |
+| code `40001` | Retry once automatically |
+
+- **Starting code:** typed wrappers for all these calls already exist in `replit-ticket-ui/src/lib/ticket-api.ts`. Move them into `src/client/lib/` and use them. The rest of `replit-ticket-ui/` is a throwaway stub; delete it when you're done.
+
+## 5. Change 2: managing people (office)
+
+The office must be able to **add, edit and deactivate** tenants, landlords and technicians, and keep it all in one place.
+
+- **Rename the People hub to Users** in the menu and page title, and keep the route working. Tabs: Approvals · Tenants · Landlords · **Technicians** · Vendors · Office team.
+- **Technicians tab:** list `Staff` who are technicians. Columns: name, company, phone, email, services (category chips), active. Add and edit through the existing team-member dialog, extended with **services** (multi-select from the 12 ticket categories), company, phone and **active** (a toggle, in place of delete). Show each technician's open tickets.
+- **Tenants:** keep add, edit and delete. In the dialog, add a **unit picker** (property → unit) so a tenant can be linked to a unit; today that's done only through leases. Tenant page: contact details, unit, lease dates, tickets, rent status, notes.
+- **Landlords:** keep add, edit and delete. Landlord page: contact details, properties, open tickets, approvals waiting, payment history, notes. Show a **Former landlord** tag when notes contain "FORMER LANDLORD".
+- **On every list:** search, filters, sort, a count, and a CSV export button.
+- **"Placeholder" tags.** Values that came from the 2023 import as placeholders get a small grey **placeholder** tag. Patterns:
+  - emails ending `@example.com`
+  - phones matching `555-01xx`
+  - zip `00000`
+  - rent, deposit or market rent of `0`
+  - a `notes` line starting `DUMMY values (blank in sheet):`
+- **Portal logins are separate from records.** Adding a tenant, landlord or technician only creates the record. Giving someone a login stays an explicit, separate office action. Keep it disabled on staging except for `@test.local` addresses (section 2).
+
+## 6. Change 3: the office keeps track of everything
+
+Rework the **Office dashboard** into a control centre:
+
+- **Tiles** (each one clickable and filtering the list below): Needs office · Waiting on technician · Waiting on landlord · Scheduled today · On hold · Verify & close · Overdue rent · Pending approvals (accounts) · Units vacant / marketed.
+- **Work queue table** with tabs: Needs office, Waiting on technician, Waiting on landlord, Scheduled / in progress, Closed, Older tickets (v1).
+  - There's no queue function on staging. Select open `MaintenanceRequests`, then call `get_request_workflow` for each v2 ticket, at most 5 at a time, to get `my_action` and `waiting_on`. Cache the results and refresh after actions.
+  - Columns: number, title, property / unit, category, priority, office status, next-action chip, technician, age.
+  - Sort Urgent first, then oldest.
+- **Activity feed:** latest ticket events, new tickets, approvals, payments and account sign-ups, newest first.
+- **Calendar:** show v2 visits (the `visit` from `get_request_workflow`, or `MaintenanceVisits` where the office can read it) next to the existing calendar items.
+- **Global search** in the top bar: tickets (number or title), tenants, landlords, properties, technicians.
+
+## 7. Change 4: a Website section (marketing site)
+
+The public website (a separate repo) reads published listings from this database. Add a **Website** item to the office menu with these tabs:
+
+1. **Rental listings.** Move the existing Listings editor here. Keep editing, photos, preview and **Publish** exactly as they work now; they write to the listing tables the website reads (`website_listings`). Add a filter for "Marked for marketing / Published / Draft".
+2. **Inquiries.** An inbox for messages sent from the website's contact and listing forms (`inquiries` table). **The portal can't read this table yet** (no access rule for the office). Build the screen with a "Coming soon: needs backend access" empty state, and don't try to work around it.
+3. **Site content.** Editing homepage text, services, contact details and so on **needs a new backend table, and the website changed to read it**. That doesn't exist yet. Add the tab with a short "Not available yet" note listing what it will hold, and **don't** create tables or fake storage.
+
+## 8. Change 5: words and polish
+
+- **Use these words:** "Ticket" (not Request or Work order) everywhere in the UI; "Users" (not People); "Technician" for `maintenance` users; "Office" for admin.
+- **Every screen** needs loading, empty, error-with-retry and not-available states.
+- **Layout:** works at 375px; technician screens are phone-first with big tap targets.
+- **Visual style:** keep the existing design system (`components/ui`, `components/patterns`) for consistency.
+
+## 9. The 2023 client list on staging
+
+Staging holds Landlord Gopher's real 2023 client list:
+- 67 landlords (18 former)
+- 40 properties and 48 units
+- 65 tenants and 48 leases
+
+**Who can see it:** only the office; none of these people have logins. The test landlord and test tenants see only property 1.
+
+**Placeholders:** blanks were filled with placeholders (section 5 lists the patterns). A landlord called **"Unassigned Landlord"** owns properties whose real owner is unknown; give it a warning tag.
+
+**Hard rule:** these are real people. Never sign them up, invite them, reset their passwords, or email or notify them.
+
+## 10. Known backend gaps on staging
+
+Build the UI so it works once these are fixed, show a clear message for now, and **list them in your final report**:
+
+1. **Technicians can't list or read tickets offered to them until they're assigned,** and there's no `list_my_offers` function.
+   - Build "Quote requests" to call `supabase.rpc('list_my_offers')`, expecting `{request_id, request_number, title, description, category, priority, work_stage, row_version, area_label, location}`.
+   - If it returns `PGRST202` (function not found), show "Quote requests will appear here soon. For now, open the link the office sends you."
+   - Support the deep link `/maintenance/<id>`, which loads `get_request_workflow`; that already works for an offered technician.
+2. **An offered technician can't upload quote photos before assignment.** Let them send the quote without photos, with the message "Photos can be added after you're assigned".
+3. **The office can't read `inquiries`** (section 7).
+4. **There's no site-content table** (section 7).
+5. **No landlord "verify scope" step exists** in the backend. Scope review is part of office triage for now.
+6. **These functions from the old docs don't exist:** `list_my_pending_approvals`, `admin_workflow_queue`, `mr_cancel`, `mr_request_info`, `mr_provide_info`, `mr_reopen`, `mr_create_offer`, `mr_worker_respond`. Don't call them, and leave out Cancel and Request-info buttons on v2 tickets.
+
+## 11. Done means
+
+1. `pnpm typecheck`, `pnpm test` and `pnpm build` pass, and every feature in section 3 still works. The app refuses to start against production.
+2. Each test account lands on its own home and sees only its menu. `pending@test.local` sees the approval-waiting screen.
+3. **A full run-through on one new ticket:**
+   1. `tenant@test.local` reports "Kitchen sink leaking" (Plumbing) with a photo, with no priority field. The tenant sees **Reported**.
+   2. Office: it's under **Needs office**. Triage to High, then offer to Sam Fixit (highlighted as a Plumbing match).
+   3. `worker@test.local` opens it and quotes labor $120 and materials $40.
+   4. Office approves the tech price and sends it at 20% margin. The preview shows **$192** to the landlord and **$32** profit.
+   5. `landlord@test.local` sees **Needs your approval: $192** on Home, never $120, $40 or 20%, and approves.
+   6. Office schedules tomorrow 9–11 am. The tenant sees **Visit scheduled** with the window and no money anywhere.
+   7. The worker starts the job, then completes it with notes and an after photo.
+   8. The tenant sees **Done: please confirm** and taps **Yes, it's fixed**.
+   9. Office verifies and closes. Every role sees **Closed**.
+4. Chat: an office message to "Tenant" is seen only by the tenant; one to "Landlord" only by the landlord.
+5. Opening the same ticket in two tabs and acting in both shows the "Someone just updated this ticket" message.
+6. Users: the office adds a technician with services, edits a tenant and links them to a unit, edits a landlord, and deactivates a technician. Placeholder values show tags. **No email or invite is sent.**
+7. The dashboard tiles and queue match the tickets. Global search finds a tenant from the 2023 list.
+8. Website: the listings editor still publishes; the Inquiries and Site content tabs show their "not available yet" states.
+9. **Final report:** what you changed, any backend refusal with its exact error text, and which section 10 gaps you hit.
