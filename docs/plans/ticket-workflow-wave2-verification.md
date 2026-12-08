@@ -23,8 +23,13 @@
 npx vitest run --project db \
   tests/workflows/wf7-ticket-v2-lifecycle.test.ts \
   tests/requirements/w1-schema.test.ts \
-  tests/requirements/r5-property-documents.test.ts
-# → 117 passed
+  tests/requirements/r5-property-documents.test.ts \
+  tests/requirements/w0-hardening.test.ts \
+  tests/requirements/r4-maintenance-requests.test.ts \
+  tests/requirements/r6-inbox-and-bell.test.ts \
+  tests/requirements/r7-permissions.test.ts \
+  tests/catalogue/money-guards.test.ts
+# → 261 passed (CI failure set + Wave 2 coverage)
 
 npx vitest run src/client/components/maintenance/landlord-report-issue-page.test.ts
 # → 7 passed
@@ -32,6 +37,8 @@ npx vitest run src/client/components/maintenance/landlord-report-issue-page.test
 cd replit-ticket-ui && npm run typecheck && npm run build
 # → ok
 ```
+
+**CI fix (follow-up):** Restored W0 D6 legacy comment SELECT when `audience` is NULL (landlords/workers no longer see office-only internal notes); listed `MaintenanceQuoteMedia` in the money catalogue with admin-only SELECT; R4 expects tenant emergency → Normal.
 
 ## Flag decision (orchestrator)
 

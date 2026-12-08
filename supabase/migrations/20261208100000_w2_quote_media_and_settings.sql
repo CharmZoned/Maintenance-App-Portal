@@ -52,19 +52,13 @@ BEGIN
 END;
 $$;
 
--- SELECT for parties who can select the request (join version → request).
+-- Admin-only SELECT (price versions are admin-only; landlord/tenant media
+-- arrives via SECURITY DEFINER read models / package copy, not this table).
 -- No direct DML for authenticated (RPCs write as SECURITY DEFINER / service).
 DROP POLICY IF EXISTS quote_media_select ON public."MaintenanceQuoteMedia";
 CREATE POLICY quote_media_select ON public."MaintenanceQuoteMedia"
   FOR SELECT TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public."MaintenancePriceVersions" AS version
-      WHERE version.id = "MaintenanceQuoteMedia".price_version_id
-        AND private.can_select_maintenance_request(version.request_id)
-    )
-  );
+  USING ((SELECT private.is_admin()));
 
 -- ── Video MIME types on maintenance-photos ─────────────────────────
 

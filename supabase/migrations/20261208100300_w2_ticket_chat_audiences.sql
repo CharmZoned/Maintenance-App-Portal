@@ -65,7 +65,8 @@ COMMENT ON FUNCTION private.w2_can_see_comment_audience(text) IS
 REVOKE ALL ON FUNCTION private.w2_can_see_comment_audience(text) FROM public, anon;
 GRANT EXECUTE ON FUNCTION private.w2_can_see_comment_audience(text) TO authenticated, service_role;
 
--- Replace SELECT policy to honour audience when set.
+-- Replace SELECT policy: keep W0 D6 for legacy rows (audience NULL); apply
+-- Ticket chat audience ACL when audience is set. Landlords never see internal.
 DROP POLICY IF EXISTS maintenance_comments_select ON public."MaintenanceRequestComments";
 CREATE POLICY maintenance_comments_select
   ON public."MaintenanceRequestComments"
@@ -73,14 +74,22 @@ CREATE POLICY maintenance_comments_select
   TO authenticated
   USING (
     (SELECT private.can_select_maintenance_request(maintenance_request_id))
-    AND (SELECT private.w2_can_see_comment_audience(audience))
     AND (
-      audience IS NOT NULL
-      OR visibility = 'tenant_visible'
-      OR (SELECT private.current_role()) IN (
-        'admin'::public.app_role,
-        'landlord'::public.app_role,
-        'maintenance'::public.app_role
+      (
+        audience IS NOT NULL
+        AND (SELECT private.w2_can_see_comment_audience(audience))
+      )
+      OR (
+        audience IS NULL
+        AND (
+          visibility = 'tenant_visible'
+          OR (SELECT private.current_role()) = 'admin'::public.app_role
+          OR (
+            visibility = 'internal'
+            AND (SELECT private.current_role()) = 'maintenance'::public.app_role
+            AND audience_staff_id = (SELECT private.current_staff_id())
+          )
+        )
       )
     )
   );
