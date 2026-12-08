@@ -1,36 +1,163 @@
-# Landlord Gopher — implementation plan (pointer)
+# Landlord Gopher master development plan
 
-**Last revised:** 2026-11-14 (WS-S S1)
+**First milestone:** A tenant reports a leaking sink on a phone. The landlord verifies the problem. A technician estimates the repair. The office approves technician pay and sends the landlord a separate quote. After landlord approval, the office schedules the visit. The technician submits evidence and the office verifies the repair before closing the ticket. Four people can complete this journey in separate signed-in sessions on the same ticket.
 
-This file used to hold the full phased plan. That snapshot is archived at
-[`docs/archive/IMPLEMENTATION_PLAN.pre-wave3.md`](archive/IMPLEMENTATION_PLAN.pre-wave3.md).
+**Product scope:** One responsive web portal for tenants, landlords, maintenance technicians and the Landlord Gopher office. Replit designs the new desktop and mobile experience. This repository owns the application, Supabase contracts, migrations and access rules. The public marketing website consumes explicitly published data from a separate repository.
 
-## Current trackers (use these)
+**Planning baseline:** December 8, 2026. The source inventory was read at staging commit [185342c](https://github.com/CharmZoned/Maintenance-App-Portal/commit/185342c3d852c799a800933891f2d25ca1311630). Hosted environment observations below come from the dated application audit. Recheck the target branch and environment before claiming a feature works there. This document specifies scope, delivery order, owner decisions and acceptance. Specialist documents supply implementation detail. Update this page when a milestone, dependency or product decision changes.
 
-| Doc | Role |
-|-----|------|
-| [`docs/parallel-work-plan.md`](parallel-work-plan.md) | Wave 1–2 stream definitions + historical kickoffs |
-| [`docs/wave3-plan.md`](wave3-plan.md) | Wave 3 streams (repo index; fuller copy may also live in the Cursor Project store under the same relative path) |
-| [`docs/deferred-work.md`](deferred-work.md) | Parked items (hosting/URL, R6, Stripe, hygiene backlog, etc.) |
-| [`docs/plans/product-feedback-2026-12-08.md`](plans/product-feedback-2026-12-08.md) | Owner feedback after status audit (Ticket naming, quote sequence, Replit UI, chat audiences) |
-| [`docs/audits/application-status/`](audits/application-status/) | Application status & workflow audit (2026-12-08) |
-| [`docs/ops/schema-migrations.md`](ops/schema-migrations.md) | Migration / no live-only DDL rules |
-| [`docs/ops/ci-required-checks.md`](ops/ci-required-checks.md) | CI workflow + making the check required |
-| [`docs/phases/`](phases/) | Per-phase briefs (historical DoD) |
-| [`docs/supabase-schema.md`](supabase-schema.md) | Schema field notes |
-| [`docs/staging/BUILD_PLAN.md`](staging/BUILD_PLAN.md) | Staging environment + staging → production release path (design in [`DESIGN_PLAN.md`](staging/DESIGN_PLAN.md), decisions in [`docs/adr/`](adr/README.md)) |
+## 1. What we have and what we are building
 
-## Status snapshot (after Wave 1–2 on `main`)
+| Area | Recorded baseline | Development target |
+| --- | --- | --- |
+| Access and portfolio | Supabase sign-in, recovery, pending approval, linked roles, admin-managed properties, units, people, leases and rent records | Preserve these journeys in a new four-role shell with usable phone layouts and scoped deep links. |
+| Maintenance | Tenant, landlord and administrator can submit. Office enters pay, assigns and can schedule. Technician completion with evidence closes the legacy record. | Separate estimate assignment, scope verification, both price decisions, scheduling, completion submission and final office verification. |
+| Workflow foundation | The audit found v2 foundations on staging with the server flag off. Some later implementation exists on development branches. | Revise the contract, integrate compatible work, build missing commands and verify the redesigned normal and exceptional journeys on staging. |
+| Communications and files | Office conversations, ticket comments, unread state, photo evidence, role-scoped documents and notification infrastructure exist. | Add administrator-selected ticket audiences, versioned quote media, document-type access defaults and reliable two-session delivery. |
+| Rent and finance | Manual payment recording and scoped rent ledgers exist. Online payment previews and payment architecture have separate delivery status. | Preserve manual operations. Plan maintenance settlement and online payment processing as distinct releases. |
+| Release | The audit found a healthy staging backend and Vercel previews. Production schema lagged staging. Terminology PRs #155 and #156 and planning PR #157 merged into staging. | Reconcile environment differences and rehearse a reviewed release. Verify hosted accounts, provider delivery and production status independently. |
 
-| Wave / phase | Status |
-|--------------|--------|
-| Phase 0–1, 1.5, 2, 3, 5 | **Done** (merged) |
-| Wave 1 (WS-A–D) | **Done** — grants, roles, enums, doc delete |
-| Wave 2 (WS-E–J) | **Done** — AuthZ, landlord docs, lease sync, QA, tests |
-| Wave 3 | **In progress** — ops, Accept & schedule, perf, thin calendar, hygiene (WS-S), login redirect |
-| Phase 4 (website CTAs) | Waiting on **portal hosting/URL** — now planned on Vercel in Phases 3–4 of [`docs/staging/BUILD_PLAN.md`](staging/BUILD_PLAN.md) |
-| Phase 6 / R6 / web push | **Hold** (WS-L) |
+[Audit and environment evidence](audits/application-status/README.md) · [Feature status matrix](audits/application-status/03-feature-status-matrix.md) · [Permission matrix](audits/application-status/05-role-permissions-matrix.md)
 
-**Branches (2026-11-18):** work targets `staging`; `main` is production and receives only the release PR from `staging` ([ADR-0001](adr/0001-environments-and-promotion.md)). `staging` becomes the default branch once the owner changes the repo setting. The production branch was renamed from `master` to `main` on 2026-11-19, after the stale older `main` branch was deleted; older docs that say `master` mean today's `main`.
+## 2. Delivery order and ownership
 
-**Product data path:** Supabase Auth + Postgres + RLS (not D1/Hono). Legacy Worker / Clawnify deploy assets live under [`archive/`](../archive/README.md).
+Teams may work in parallel where the dependency column allows it. The milestones below organize delivery by user outcome. Wave numbers in older documents refer to their particular workstream.
+
+| Milestone | Delivery responsibility | Depends on | Exit evidence |
+| --- | --- | --- | --- |
+| A. Establish parity and show the new UI | Product and Replit map existing routes, users, business actions, flags and legacy data calls. Produce the admin desktop queue, tenant mobile intake and one ticket detail for each role. | Latest staging branch, existing emulator or staging configuration. Can begin immediately. | Clickable screens, route inventory and one clearly labeled list of connected, prototype-only and missing actions. |
+| B. Build the ticket contract | Supabase developers amend the versioned workflow contract for technician-first pricing, scope verification, explicit office price review, quote evidence and office closure. | Agreed normal flow, provisional decisions listed in §8, comparison of unmerged Wave 2 work with current staging. | Role-filtered reads and guarded writes pass positive, negative, stale-version and retry tests. Legacy tickets pass regression tests. |
+| C. Connect the four-role journey | Replit connects intake, triage, quotes, appointment, work evidence and verification to the tested operations. | A and the corresponding parts of B. Connect slices as each contract lands. | Four staging accounts complete the leaking-sink scenario in §9. An ordinary repair cannot be scheduled or started with an unapproved quote. |
+| D. Deliver private messaging, documents and alerts | Backend and Replit implement ticket audiences, audience-safe media, document defaults, unread and reconnect behavior. Operations validates external delivery separately. | Identity and access rules. Chat correctness and document work can start alongside B. | Excluded users cannot retrieve content, files or previews. Replies and unread counts reconcile across sessions. |
+| E. Finish the portal redesign | Replit and product bring all remaining working routes into the new shell, covering accounts, portfolio, rent, calendar, listings and settings. | Route inventory from A. Screens independent of ticket writes can proceed alongside B–D. | Each existing role journey has a working destination, checked on desktop and phone. |
+| F. Release the agreed scope | Engineering and operations reconcile migrations, data, domains and hosted configuration. Product identifies which workflow is available to customers. | Environment inventory may start at A. Enabling the new workflow requires B, C and the access tests for enabled surfaces. | Hosted role walkthrough, migration record, rollback rehearsal and accurate release notes. |
+| Later finance releases | Finance, product and engineering define and test maintenance settlement, then deliver the separately approved payments program. | Verified work, versioned prices, financial authority and provider decisions. | Separate reconciliation and release evidence for each money flow in §7. |
+
+## 3. The ticket lifecycle
+
+The same ticket stays identifiable across queues, messages, visits and history. Record actor, timestamp and version for consequential decisions. On each role’s screen show the next permitted action and who is handling the repair. Use a money-free operational update for the tenant during price negotiation.
+
+| Handoff | Actor and action | Recorded outcome or return path |
+| --- | --- | --- |
+| 1. Report | Tenant reports an issue for their authorized unit, landlord for an owned property, or administrator on someone’s behalf. Capture property, unit or permitted shared area, description, available photos and entry arrangements. | Create once and open a confirmation with the ticket identifier and link. Preserve who reported it and for whom. Default to Normal. Only an administrator sets official priority. |
+| 2. Verify scope | Landlord confirms the location and work described or returns a question to the reporter. For landlord-originated tickets, the proposed interaction captures explicit confirmation at intake. | Store a scope decision separate from price approval. Office can see what is awaiting clarification. |
+| 3. Triage and assign an estimate | Office selects a technician to assess and quote. Preserve the distinction between linking a vendor and assigning a person. | Assignment to estimate is possible before pay is known. The repair has no booked visit or authorization merely because a technician received it. |
+| 4. Submit and review technician pay | Assigned technician sends proposed work, pay, notes and photos or video. Office accepts that version, returns it with a reason, or rejects it. | Retain version history, authorized attachments and the office decision. Review MIME types, upload limits and access rules before enabling video. |
+| 5. Prepare the landlord quote | Office starts from accepted technician work, reviews the media carried forward, applies pricing and writes landlord-facing notes. Preview the exact package before sending. | Save a distinct landlord quote version. Transfer permissions alongside approved media. Private technician notes, compensation, markup and drafts stay restricted. |
+| 6. Obtain landlord decision | Landlord reviews the sent scope, evidence and total, then approves, declines or requests a revision. | Bind the decision to the sent version. A declined, superseded or materially changed offer cannot authorize ordinary work. |
+| 7. Schedule and perform | Administrator books or reschedules the technician and arrival window after authorization. Technician sees entry instructions and starts work. | Participants see their permitted visit details. Record changes, missed visits, holds and reassignment. Respect the emergency exception below. |
+| 8. Submit completion | Assigned technician records the resolution, adds completion evidence and submits it for office verification. | New-workflow ticket enters **awaiting office verification**. A tenant’s “still a problem” or confirmation is recorded separately. |
+| 9. Verify, close or return | Office reviews evidence, closes the ticket or requests rework with a reason and a follow-up visit where applicable. | Keep the previous evidence and decisions. Track closure, landlord billing and technician payout independently. |
+
+**Pricing rules to carry forward.** The approved maintenance plan sets a 15% default markup, a 10–20% ordinary range and an office highlight above 35%. Administrators can apply a percentage or flat override. Markup is profit divided by the cost base. Margin is profit divided by the selling price. A simple $200 cost and $250 sale produce $50 gross profit, 25% markup and 20% margin. The example uses an override. Use one server calculation in integer cents and basis points, and test UI previews against it.
+
+Compare a change order with the last approved landlord price. Reapproval is required for an increase **greater than** the larger of $100 or 10% of that price, or for a change of trade or scope. Include the contract’s category, unit and emergency-cap checks. A decrease triggers notice. A technician-pay increase absorbed by the office follows the technician compensation process. The approved emergency policy allows only an administrator to declare make-safe work, capped at $500, with a recorded reason, immediate landlord notice and subsequent ratification or dispute. Verify database enforcement before exposing that exception.
+
+[Latest owner intake](plans/product-feedback-2026-12-08.md) · [Maintenance workflow, including §§5, 11, 21 and 22](plans/maintenance-workflow-v2.md) · [Existing RPC contract to amend](plans/maintenance-workflow-v2-rpc-contract.md)
+
+## 4. Role access, conversations and documents
+
+| Role | Actions and information in scope | Access boundary |
+| --- | --- | --- |
+| Tenant | Own authorized maintenance intake and progress, appointment, entry permission, appropriate conversations, lease documents and eligible unit ledger | Price negotiation, private files, office notes and other units’ records stay restricted. Authorize co-tenants against actual lease/unit relationships and the fields each can see. |
+| Landlord | Owned portfolio, scope and quote decisions, sent evidence, status, relevant leases or reports and rent summary | Reads stay property-scoped. Protect office drafts, technician pay and markup. The office retains portfolio administration in the present scope. |
+| Maintenance Technician | Assigned estimate or authorized work, their pay, job evidence, visit and permitted messages | Gate materials by assignment and conversation membership. Restrict lease documents, tenant financial data, landlord pricing and office margin. |
+| Administrator | Account approvals, portfolio management, priority, assignments, both quotes, schedule, messages, verification and existing ledger operations | Respect document and conversation audience even in notifications. Handle future finance permissions separately from a general admin label. |
+
+**Conversations.** Preserve office direct messages and ticket discussions. Give the office explicit recipient choices such as landlord only, tenant only, both, or the assigned technician when included. Show the selected recipients before sending and reset the composer when switching tickets. Private price discussions use appropriately scoped, ticket-linked office conversations. Replies, files, history, unread counts, realtime updates and notification previews inherit the authorized audience. A membership change must not reveal earlier private messages to new participants. Until the backend supports a specific audience, offer only channels it can enforce.
+
+**Chat delivery.** Align write permissions in the inbox and ticket detail, including completed-ticket behavior. Implement accurate sender labels, first contact, a clear failed-send state, retry without duplication, authoritative unread markers and paging. Synchronize active conversations across sessions and reconcile gaps on reconnect, foreground and resume. Keep the mobile composer visible above the keyboard and preserve the draft on a retry. Consider scale work after measuring actual load.
+
+**Documents and evidence.** Default leases to office, relevant landlord and authorized tenants. Default invoices and landlord reports to office and relevant landlord. Job-specific evidence can reach an assigned technician through its own authorized path. Validate document type and recipient scope on the server, and check both the metadata read and the download. Keep quote attachments bound to the correct version, including any customer-facing copy.
+
+**Notifications.** Preserve the bell, unread behavior and account preferences. Plan for transactional email and opt-in mobile Web Push using the existing capture/outbox/dispatcher work. Recheck account, recipient access, channel preference and device subscription at send time. Use minimal lock-screen text and an authenticated deep link. Verify capture first, then an allowlisted delivery and physical-device behavior. Live email and push each have separate environment and database controls. SMS and campaigns remain deferred.
+
+[Chat and audience design](plans/chat-hardening-plan.md) · [Notification event model](plans/notifications-plan.md) · [Email and mobile Web Push plan](NOTIFICATIONS_IMPLEMENTATION_PLAN.md) · [Delivery controls](ops/notification-delivery.md)
+
+## 5. Replit UI and portal-wide features
+
+Give Replit creative control over navigation, layouts and interaction design. The first visual review should show an administrator finding one urgent action among twenty tickets on desktop, a tenant reporting a leak from a phone, and that same ticket displayed to each role. Continue through the entire working portal using this coverage checklist.
+
+| Surface | Preserve or deliver | Acceptance example |
+| --- | --- | --- |
+| Role homes, ticket list and calendar | Clear next action, identifiers, filters, status, visit time, deep links and role-safe history. Maintain tenant intake confirmation and office queue discoverability. | Administrator finds a new ticket by ID after tenant submission. Technician opens the next job directly from the visit. Returning from detail keeps the user in context. |
+| Accounts and people | Sign in, recovery, pending approval, linked role records, suspension, personal profile and work preferences. Keep portal accounts, directory people, vendors, team members and rental applicants distinguishable. | Pending accounts stay at the gate. A role change or sign-out clears scoped data. The office can approve an account and link the correct directory record. |
+| Properties, units and leases | Admin portfolio maintenance, ownership, tenancy and lease links, occupancy and physical readiness. Preserve shared-area tickets and landlord read access. | A unit can be vacant and still need turnover. A readiness change alone does not publish a rental listing. |
+| Rent, documents and settings | Preserve existing charges, manual payment recording, tenant history, owned-property rent summary and document access. Personal account settings are distinct from office rent defaults, contacts and support settings. | An authorized co-tenant sees the allowed unit ledger. Moving a tenant or signing into a different account refreshes the scope. Technician cannot open a lease or ledger. |
+| Public listings and rental applications | Preserve admin draft, photo management, preview, publish, update and takedown, existing application and inquiry routes, and sign-in handoff to the portal. Marketing site reads the published feed. | An occupied unit is removed from public listings. A later vacancy needs explicit republishing. Draft changes and private inquiry routing stay private. Confirm any publish action that changes market rent. |
+| Phone and desktop usability | Keyboard/touch access, focus and Back behavior, legible status, upload progress and retry, graceful empty/loading/error states, accessible dialogs and task-oriented narrow layouts. | Test a 320px narrow phone, 390px phone including a reduced-height composer, and roughly 1440px desktop. Check real device behaviors that emulation cannot prove. |
+
+Use approved terminology D01–D40 except where the December 8 intake proposes a revision. For the new UI, use **Ticket**, **My Jobs**, **Users** and **Sign in** as described in §8. Keep stable data names such as `MaintenanceRequests`. The existing Figma screens and mobile audit are evidence of tasks and problems. Replit may design a different interface that meets these outcomes.
+
+[Mobile audit](<ux-ui-plans/Landlord Gopher Mobile Audit.md>) · [Mobile evidence](<ux-ui-plans/Evidence Index.md>) · [Settings](settings-implementation-plan.md) · [Listing publishing](<ux-ui-plans/Website Listing Publishing.md>) · [Terminology decisions](terminology/TERMINOLOGY_DECISION_REGISTER.md)
+
+## 6. Backend delivery and release
+
+1. **Start from current staging.** Reuse React, Vite, TypeScript, Supabase Auth, linked roles, Storage, Postgres, row-level security and tested data access. Keep one portal repo with role-specific screens. Replit is the development environment for the redesign. Preserve the existing GitHub and Vercel promotion path. Point the preview at the matching staging `VITE_SUPABASE_URL` and browser-safe `VITE_SUPABASE_ANON_KEY`, with `VITE_APP_ENV=staging`. The repo’s `pnpm dev:local` supplies a local alternative.
+2. **Amend the contract before wiring new writes.** The December 1 RPC contract predates the technician-first sequence. Compare the unmerged Wave 2 and Wave 3 work with current staging and reuse compatible pieces. Define, for each command, the actor, required stage and version, visible fields, media permissions, effects, failure result and test. Use server-derived identity, atomic transitions, expected record versions and idempotency keys. Query only the authorized role projection.
+3. **Support existing records and both clients during rollout.** Retain IDs, property relationships, historical ticket URLs and older workflow versions. Give each action one authoritative backend path. Version new tickets under the server workflow flag. The old assignment call requires technician pay and the old completion call closes the record. Neither operation implements the corresponding new handoff. Keep connected screens truthful when a backend capability is unavailable.
+4. **Reconcile staging and production independently.** Inventory migrations, auth configuration, feature flags, Storage policies, Edge Functions and hosting settings. Exercise migrations on representative existing data, verify their actual application and rehearse recovery. Keep production catch-up and activation of v2 as separate release decisions. A skipped preview check is insufficient verification.
+5. **Promote through the existing release path.** Feature branch → PR into `staging` → tested release PR from `staging` into `main`. Record build, applied migrations, enabled capabilities and hosted smoke evidence. Test rollback with legacy tickets and in-flight v2 tickets accounted for. Coordinate custom domains, auth redirects and the marketing website’s portal URL and WordPress cutover with the owner.
+6. **Improve technical structure as work touches it.** Consolidate role and data access contracts, split large data modules by domain where that reduces risk, and measure query latency and bundle sizes before restructuring. Retain the existing fast test split. Per-worker emulators, heavier reporting queries, calendar optimization or a repository split need evidence of a real bottleneck.
+
+[Repository boundaries](plans/repo-split-phase-two.md) · [Migration runbook](ops/schema-migrations.md) · [Staging design](staging/DESIGN_PLAN.md) · [Promotion build plan](staging/BUILD_PLAN.md) · [Architecture decisions](adr/README.md) · [Release readiness](audits/application-status/10-production-readiness.md)
+
+## 7. Maintenance finance and later online payments
+
+**Maintenance settlement.** Landlord Gopher invoices the landlord for maintenance and pays the technician. Following verified work and an approved final version, the planned manual finance work covers invoicing, recorded collections, credits/refunds, technician payables and recorded payouts, open balances, profit reporting and reconciliation. Derive totals from recorded transactions. Preserve an explicit unknown for legacy cost that was never recorded. A technician quote, a closed repair and a paid invoice are three independent facts. Confirm terms, payout timing, taxes, warranty and cancellation treatment before applying them as policy.
+
+**Payment processing is a later development cycle.** Existing leases, ledger reads and manual postings continue to operate. A tenant reporting an external payment is evidence for review. Record receipt only after verification. The payments plan proposes the following order.
+
+| Payments phase | Scope and dependency |
+| --- | --- |
+| P0. Foundation | Approve business-party mappings, finance authority, immutable ledger effects, environment isolation, reconciliation and provider responsibilities. |
+| P1. Management subscriptions | Landlord Gopher bills landlords for management through Stripe Billing. Confirm contracted rates, billable-unit rules and proration. |
+| P2. Direct tenant rent | Proposed Connect direct charges send rent to the appropriate landlord. Snapshot the correct merchant and lease. Reconcile delayed ACH, returns, refunds and manual overlap. |
+| P3. Maintenance professional payouts | Pay verified technician obligations from company funds through an approved accounts-payable provider or controlled export/import. Require independent approval and reconcile returns. |
+| P4. Tenant non-rent charges | Landlord Gopher collects its own approved service charges. External Zelle evidence requires separate reconciliation. |
+| P5. Reporting and automation | Expand reconciliation, exception handling, evidence and close-period reporting after the individual flows reconcile. |
+
+The existing Stripe deployment hold applies to this cycle. Any early payments preview uses clearly labeled staging fixtures. Finance and product decide provider onboarding and activation separately from ticket or UI delivery. [Payments architecture and release gates](plans/stripe-payment-architecture-plan.md)
+
+## 8. Product decisions and deferred scope
+
+| Topic | How to proceed in development | Decision or evidence still needed |
+| --- | --- | --- |
+| Launch definition | Build to the full multi-role maintenance journey. Identify the legacy flow accurately in demos. | Product chooses whether any earlier release can offer only the legacy workflow. |
+| Scope verification | Include explicit landlord verification in the normal flow, including landlord-originated intake. | Confirm exact exceptions, urgent handling outside make-safe policy, and the evidence required for an intake-time confirmation. |
+| Markup and quote presentation | The office prepares the landlord quote. Use office-set markup as the working default. Earlier pricing controls already allow admin overrides. | Confirm who sets markup in the newly proposed quote composer, which notes/media transfer and the video storage limits. |
+| Ticket, Users and document audiences | Use Ticket across redesigned screens while retaining backend names. Use Users as one office entry point. Apply lease and invoice/report audiences described in §4. | Finalize amendment scope A41–A43, directory versus account navigation and any allowed document audience narrowing. |
+| Conversation membership and contact | Make recipient choice explicit. Proposed default includes a technician only when assigned and selected. Use private price threads. | Confirm participant edits and history treatment, contact disclosure and estimate-stage visibility. |
+| Exceptions and finance | Use decided markup, material-change and make-safe rules. Keep recommended timers, warranty periods, verbal approvals and settlement terms identifiable as proposals. | Confirm expiry/reminders, reassignment, cancellation/trip charges, taxes, billing terms, payout timing, provider and finance authorization. |
+| Release and channels | Scope this redesign to responsive web. Keep live outbound delivery gated. | Confirm branded domains, release scope/date, notification providers and rollout. Native store packaging is a separate product decision. |
+
+**Backlog outside the first release.** Keep worker self-claim and gated staff work-profile edits at their current rollout state. Defer landlord self-service portfolio administration, invite-only registration, e-signatures, expanded reporting or exports, syndication/Zillow, SMS and campaigns until reopened. Track first-contact chat and secure document access under active development. Revisit dashboard aggregates, lean calendar reads and heavier test infrastructure when measurements justify them. [Decision register](audits/application-status/12-product-owner-decisions.md) · [Deferred-feature audit](audits/application-status/07-deferred-blocked-features.md) · [Working backlog](deferred-work.md)
+
+## 9. Acceptance and handoff
+
+| Evidence | Pass condition |
+| --- | --- |
+| Four-account normal flow | A tenant reports the leak with a photo. Landlord verifies scope. Office assigns an estimate. Technician submits $200. Office approves pay and sends a $250 landlord quote. Landlord approves it. Office schedules. Technician submits evidence. Office verifies and closes. Refresh and reopen the record at each handoff in separate sessions. Tenant sees no prices, technician sees $200 and landlord sees the sent $250. |
+| Revisions, exceptions and ownership | Exercise all three intake roles, a clarification, a returned estimate, a declined quote, an approved $250 quote revised to $400, a change of scope at the same price, rework and a follow-up visit. Exercise the emergency cap/ratification separately before declaring that path available. |
+| Privacy and state integrity | Check a second unrelated landlord and tenant, an excluded thread participant, a reassigned technician and an account awaiting approval. Test lists, direct links, file downloads, notifications and ledger fields. Duplicate submission or a stale quote approval produces no duplicate or unauthorized transition. |
+| Existing data and mobile | Legacy tickets finish under legacy rules. The same ticket remains findable across old links and the new queue. Demonstrate camera upload, retry, phone keyboard, narrow-screen navigation, focus and a usable desktop queue. |
+| Technical and hosted proof | Run `pnpm typecheck`, `pnpm build`, `pnpm test`, relevant real-Postgres concurrency tests, `pnpm test:browser` and `pnpm test:browser:phone` as appropriate to the change. Record the commit, environment, role, expected outcome and result. Verify hosted Auth/Storage and physical device delivery separately. A fixture demo, local test, hosted staging pass and production release each get their own status. |
+
+**Brief for Replit or a new developer:** Start with this file and the latest `staging` branch. For the next milestone, list the screens, actors and currently supported backend operations. Build the first review around the desktop admin queue, phone tenant intake and role-specific ticket detail. Use the real backend for working actions and label any local design previews. Return the preview, screenshots, acceptance results, missing backend operations and the next dependency. Refer to specialist sources only when their detail is needed.
+
+[Test and verification audit](audits/application-status/09-testing-verification.md) · [Test guide](../tests/README.md) · [Test-suite performance decisions](plans/test-suite-speed.md) · [Hosted click-through](staging/CLICK_THROUGH.md)
+
+## 10. Source map and upkeep
+
+| Source family | How to use it |
+| --- | --- |
+| [Owner amendments](plans/product-feedback-2026-12-08.md), [workflow design](plans/maintenance-workflow-v2.md), [RPC specification](plans/maintenance-workflow-v2-rpc-contract.md), [tenant-to-office handoff investigation](plans/tenant-landlord-maintenance-flow-plan.md) | December 8 amendments govern new quote sequencing. Retain the earlier investigation’s intake confirmation, search and readable mobile error requirements. Verify old statements about assignment against the current code. |
+| [Chat](plans/chat-hardening-plan.md), [notification design](plans/notifications-plan.md), [notification delivery implementation plan](NOTIFICATIONS_IMPLEMENTATION_PLAN.md), [notification operations](ops/notification-delivery.md) | Use the event and audience models, check implementation against staging and consult the runbook for channel enablement. The November blanket hold on notifications predates the later capture/dispatch work. |
+| [Settings](settings-implementation-plan.md), [listing publication](<ux-ui-plans/Website Listing Publishing.md>), [mobile design audit](<ux-ui-plans/Landlord Gopher Mobile Audit.md>), [Figma handoff](figma-handoff/HANDOFF.md), [build-report references](figma-handoff/BUILD_REPORTS.md) | Preserve scope and use mobile evidence for acceptance. Past visual mockups are references for the redesign. |
+| [Terminology program](terminology/README.md), [rollout](terminology/IMPLEMENTATION_PLAN.md), [decision register](terminology/TERMINOLOGY_DECISION_REGISTER.md), [website story](terminology/MARKETING_SITE_STORY.md) | Consult approved labels, record amendments and distinguish UI copy from schema or API changes. |
+| [Payments](plans/stripe-payment-architecture-plan.md), [repository organization](plans/repo-split-phase-two.md), [test speed](plans/test-suite-speed.md) | Keep later financial releases and measured engineering improvements identifiable alongside the product work. |
+| [Application audit](audits/application-status/README.md), [prioritized roadmap](audits/application-status/11-prioritized-backlog-roadmap.md), [technical debt](audits/application-status/08-technical-debt-risk-register.md), [deferred work](deferred-work.md) | Use as dated evidence and detailed backlog. Check GitHub and the target environment before treating branch, PR, deployment or verification status as current. |
+| [Staging design](staging/DESIGN_PLAN.md), [build and release](staging/BUILD_PLAN.md), [architecture decisions](adr/README.md), [schema ownership and migrations](ops/schema-migrations.md), [schema notes](supabase-schema.md), [CI checks](ops/ci-required-checks.md), [Auth operations](ops/auth-password-policy.md) | Use the applicable technical record and operating procedure at release time. |
+| [Historical phases](phases/), [parallel work plan](parallel-work-plan.md), [Wave 3 index](wave3-plan.md), [archived implementation plan](archive/IMPLEMENTATION_PLAN.pre-wave3.md) | Retain traceability to delivered foundations, old wave names and deferred work. Revalidate an old checklist against the current milestone before scheduling it. |
+
+When an owner resolves a decision, record its date and affected milestone here, then align the detailed contract or runbook in the same change. When work lands, link the implementing change and test evidence before marking the relevant outcome delivered.
