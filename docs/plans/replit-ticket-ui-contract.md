@@ -25,11 +25,13 @@ Auth: Supabase Auth email/password (same project as the Vite portal). Role and l
 | Step | RPC | Role |
 |------|-----|------|
 | Create ticket | Existing insert RLS / `mr_create_request` when present; else PostgREST insert with no priority from non-admin | tenant/landlord/admin |
-| Triage + priority | `mr_triage` | admin |
+| Triage + priority | `mr_triage` (priority title-case `Low\|Normal\|High\|Urgent`) | admin |
+| Offer technician | `mr_offer_technician` (sets `workflow.offered_staff_id`) | admin |
+| Flag probe | `get_maintenance_workflow_v2_enabled` | any authenticated |
 | Technician quote | `mr_technician_submit_quote` | assigned or offered maintenance |
 | Admin approve tech price | `mr_admin_approve_tech_quote` | admin |
 | Admin package landlord quote (margin) | `mr_admin_package_landlord_quote` | admin |
-| Landlord decide | `mr_landlord_decide` | landlord |
+| Landlord decide | `mr_landlord_decide` (`approve` / `reject` / `info_requested` / `reconsideration_requested`; UI may map ask→info_requested, reconsider→reconsideration_requested) | landlord |
 | Schedule | `mr_schedule_visit` | admin |
 | Start / hold / resume | `mr_start_work` / `mr_hold` / `mr_resume` | worker or admin |
 | Complete | `mr_mark_work_complete` | worker |

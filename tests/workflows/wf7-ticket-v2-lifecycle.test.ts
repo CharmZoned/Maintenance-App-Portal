@@ -114,20 +114,12 @@ describe("[WF7] Ticket v2 lifecycle", () => {
     await setV2("true");
     const id = await newV2Request("Bathroom faucet drip");
 
-    // Offer Sam via workflow pointer (technician-first path; no price yet).
-    await sql(
-      `insert into public."MaintenanceRequestWorkflow" (request_id, offered_staff_id)
-       values ($1, $2)
-       on conflict (request_id) do update set offered_staff_id = excluded.offered_staff_id`,
-      [id, world.staff.worker.id],
-    );
-
     let ver = await rowVersion(id);
 
     const triage = expectOk(
       await admin.rpc("mr_triage", {
         p_request_id: id,
-        p_priority: "High",
+        p_priority: "high", // RPC normalizes to title-case
         p_category: "Plumbing",
         p_expected_version: ver,
         p_idempotency_key: randomUUID(),
@@ -136,6 +128,19 @@ describe("[WF7] Ticket v2 lifecycle", () => {
     ) as { work_stage: string; row_version: number };
     expect(triage.work_stage).toBe("reviewing");
     ver = triage.row_version;
+
+    const offered = expectOk(
+      await admin.rpc("mr_offer_technician", {
+        p_request_id: id,
+        p_staff_id: world.staff.worker.id,
+        p_expected_version: ver,
+        p_idempotency_key: randomUUID(),
+      }),
+      "offer technician",
+    ) as { work_stage: string; row_version: number; result: { offered_staff_id: number } };
+    expect(offered.work_stage).toBe("reviewing");
+    expect(Number(offered.result.offered_staff_id)).toBe(world.staff.worker.id);
+    ver = offered.row_version;
 
     const quote = expectOk(
       await worker.rpc("mr_technician_submit_quote", {
@@ -197,6 +202,13 @@ describe("[WF7] Ticket v2 lifecycle", () => {
     expect(tenantView).not.toHaveProperty("my_approval");
     expect(JSON.stringify(tenantView)).not.toMatch(/price_cents|markup|worker_comp/);
 
+    // Worker read model must not expose landlord markup / package money.
+    const workerView = expectOk(
+      await worker.rpc("get_request_workflow", { p_request_id: id }),
+      "worker workflow",
+    ) as Record<string, unknown>;
+    expect(JSON.stringify(workerView)).not.toMatch(/markup_bps|landlord_price|profit_cents/);
+
     const decided = expectOk(
       await landlord.rpc("mr_landlord_decide", {
         p_approval_id: approvalId,
@@ -245,6 +257,16 @@ describe("[WF7] Ticket v2 lifecycle", () => {
 
     await signInApp("worker");
     await data.uploadMaintenancePhoto(id, pngFile("finished-faucet.png"));
+
+    const finalLinesRefuse = await worker.rpc("mr_mark_work_complete", {
+      p_request_id: id,
+      p_notes: "Would strand close",
+      p_final_lines: [{ kind: "labor", description: "Extra", amount_cents: 500 }],
+      p_expected_version: ver,
+      p_idempotency_key: randomUUID(),
+    });
+    expect(finalLinesRefuse.error, "final lines must refuse").toBeTruthy();
+    expect(rpcErrorHint(finalLinesRefuse.error)).toMatch(/UNSUPPORTED/);
 
     const completed = expectOk(
       await worker.rpc("mr_mark_work_complete", {
@@ -331,6 +353,22 @@ describe("[WF7] Ticket v2 lifecycle", () => {
     const workerIds = (asWorker ?? []).map((r) => Number(r.id));
     expect(workerIds).not.toContain(Number(tenantOnly.comment_id));
     expect(workerIds).not.toContain(Number(landlordOnly.comment_id));
+  });
+
+  test("flag probe RPC is readable by non-admins", async () => {
+    await setV2("false");
+    const off = expectOk(
+      await tenant.rpc("get_maintenance_workflow_v2_enabled"),
+      "flag off",
+    );
+    expect(off).toBe(false);
+
+    await setV2("true");
+    const on = expectOk(
+      await landlord.rpc("get_maintenance_workflow_v2_enabled"),
+      "flag on",
+    );
+    expect(on).toBe(true);
   });
 
   test("document defaults: lease→tenant, invoice→landlord; worker denied both", async () => {

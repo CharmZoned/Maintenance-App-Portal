@@ -146,7 +146,8 @@ export default function App() {
 
   const role = roleFromUser(session.user)
   const visible = SCREENS.filter((s) => s.roles.includes(role) || role === 'unknown' || role === 'admin')
-  const flagOff = v2 !== null && !v2.enabled
+  const flagOff = v2 !== null && v2.source === 'rpc' && !v2.enabled
+  const flagUnknown = v2 !== null && v2.source === 'unknown'
   const mutationsBlocked = flagOff
 
   return (
@@ -177,6 +178,12 @@ export default function App() {
         <div className="banner warn-banner">
           <strong>Workflow v2 is off.</strong> Mutations will return FEATURE_OFF until{' '}
           <code>Settings.maintenance_workflow_v2_enabled</code> is true. Read models still work.
+        </div>
+      )}
+      {flagUnknown && (
+        <div className="banner warn-banner">
+          <strong>Could not read the v2 flag.</strong> {v2?.detail}. Mutations may still work if the
+          server switch is on — try an action and look for FEATURE_OFF.
         </div>
       )}
 

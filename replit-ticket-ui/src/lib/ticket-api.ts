@@ -50,6 +50,13 @@ export async function getRequestWorkflow(id: number) {
   return rpc<Json>('get_request_workflow', { p_request_id: id })
 }
 
+/** Normalize UI priority to RPC title-case (Low|Normal|High|Urgent). */
+export function toRpcPriority(priority: string): string {
+  const trimmed = priority.trim()
+  if (!trimmed) return trimmed
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase()
+}
+
 /** Admin triage + priority (non-admins never set priority). */
 export async function mrTriage(
   requestId: number,
@@ -59,8 +66,22 @@ export async function mrTriage(
 ) {
   return rpc<MutationEnvelope>('mr_triage', {
     p_request_id: requestId,
-    p_priority: priority,
+    p_priority: toRpcPriority(priority),
     p_category: category,
+    p_expected_version: expectedVersion,
+    p_idempotency_key: newIdempotencyKey(idempotencyKey),
+  })
+}
+
+/** Admin offers a technician for the Amendment 1 quote path (workflow.offered_staff_id). */
+export async function mrOfferTechnician(
+  requestId: number,
+  staffId: number,
+  { expectedVersion, idempotencyKey }: MutationBase,
+) {
+  return rpc<MutationEnvelope>('mr_offer_technician', {
+    p_request_id: requestId,
+    p_staff_id: staffId,
     p_expected_version: expectedVersion,
     p_idempotency_key: newIdempotencyKey(idempotencyKey),
   })
@@ -132,17 +153,33 @@ export async function mrAdminPackageLandlordQuote(
   })
 }
 
+export type LandlordUiDecision = 'approve' | 'reject' | 'ask' | 'reconsider'
+
+/** Map UI shorthand to mr_landlord_decide SQL tokens. */
+export function toRpcLandlordDecision(
+  decision: LandlordUiDecision,
+): 'approve' | 'reject' | 'info_requested' | 'reconsideration_requested' {
+  switch (decision) {
+    case 'ask':
+      return 'info_requested'
+    case 'reconsider':
+      return 'reconsideration_requested'
+    default:
+      return decision
+  }
+}
+
 /** Landlord approve / reject / ask / reconsider. */
 export async function mrLandlordDecide(
   approvalId: number,
-  decision: 'approve' | 'reject' | 'ask' | 'reconsider',
+  decision: LandlordUiDecision,
   note: string | null,
   targetCents: number | null,
   { expectedVersion, idempotencyKey }: MutationBase,
 ) {
   return rpc<MutationEnvelope>('mr_landlord_decide', {
     p_approval_id: approvalId,
-    p_decision: decision,
+    p_decision: toRpcLandlordDecision(decision),
     p_note: note,
     p_target_cents: targetCents,
     p_expected_version: expectedVersion,

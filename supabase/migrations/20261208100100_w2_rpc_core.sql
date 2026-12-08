@@ -323,11 +323,21 @@ BEGIN
     WHERE approval.request_id = p_request.id AND approval.status = 'pending'
   ) INTO v_pending_approval;
 
+  -- Tech approval is an event on the technician version, not the current
+  -- pointer (packaging replaces current_price_version_id with the landlord package).
   SELECT EXISTS (
-    SELECT 1 FROM public."MaintenanceWorkflowEvents" AS event
+    SELECT 1
+    FROM public."MaintenanceWorkflowEvents" AS event
     WHERE event.request_id = p_request.id
       AND event.event_type = 'tech_quote_approved'
-      AND event.entity_id IS NOT DISTINCT FROM p_workflow.current_price_version_id
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public."MaintenanceWorkflowEvents" AS later
+        WHERE later.request_id = p_request.id
+          AND later.event_type = 'tech_quote_rejected'
+          AND later.entity_id IS NOT DISTINCT FROM event.entity_id
+          AND later.id > event.id
+      )
   ) INTO v_tech_approved;
 
   SELECT EXISTS (
@@ -642,8 +652,11 @@ BEGIN
       USING ERRCODE = 'P0001', HINT = 'INVALID_TRANSITION';
   END IF;
 
-  IF p_priority IS NOT NULL AND p_priority NOT IN ('Low', 'Normal', 'High', 'Urgent') THEN
-    RAISE EXCEPTION 'Invalid priority' USING ERRCODE = '22023', HINT = 'priority';
+  IF p_priority IS NOT NULL THEN
+    p_priority := initcap(lower(trim(p_priority)));
+    IF p_priority NOT IN ('Low', 'Normal', 'High', 'Urgent') THEN
+      RAISE EXCEPTION 'Invalid priority' USING ERRCODE = '22023', HINT = 'priority';
+    END IF;
   END IF;
 
   v_from := v_row.work_stage;
@@ -1147,6 +1160,10 @@ BEGIN
   IF v_approval.status <> 'pending' THEN
     RAISE EXCEPTION 'This approval is no longer pending'
       USING ERRCODE = 'P0001', HINT = 'SUPERSEDED';
+  END IF;
+  IF v_approval.expires_at IS NOT NULL AND v_approval.expires_at <= now() THEN
+    RAISE EXCEPTION 'This approval has expired'
+      USING ERRCODE = 'P0001', HINT = 'EXPIRED';
   END IF;
 
   v_row := private.w2_lock_request(v_approval.request_id);
@@ -1705,11 +1722,10 @@ BEGIN
   WHERE id = p_request_id
   RETURNING * INTO v_row;
 
+  -- Final cost lines strand verify-and-close until an accept-final RPC exists.
   IF p_final_lines IS NOT NULL AND jsonb_typeof(p_final_lines) = 'array' AND jsonb_array_length(p_final_lines) > 0 THEN
-    PERFORM private.create_price_version(
-      p_request_id, 'final', 'proposed', p_final_lines,
-      0, NULL, NULL, 'override', NULL, NULL, NULL, NULL, p_idempotency_key
-    );
+    RAISE EXCEPTION 'Final cost lines are not accepted until the accept-final path ships'
+      USING ERRCODE = 'P0001', HINT = 'UNSUPPORTED';
   END IF;
 
   PERFORM private.w2_write_event(
@@ -1796,6 +1812,109 @@ BEGIN
 END;
 $function$;
 
+-- ── Offer technician (Amendment 1: triage + offer before tech quote) ─
+
+CREATE OR REPLACE FUNCTION public.mr_offer_technician(
+  p_request_id bigint,
+  p_staff_id bigint,
+  p_expected_version integer,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_hash text;
+  v_cached jsonb;
+  v_row public."MaintenanceRequests";
+  v_from text;
+  v_out jsonb;
+BEGIN
+  PERFORM private.w2_require_feature();
+  PERFORM private.w2_require_admin();
+
+  IF p_staff_id IS NULL THEN
+    RAISE EXCEPTION 'Staff id is required' USING ERRCODE = '22023', HINT = 'p_staff_id';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public."Staff" AS staff
+    WHERE staff.id = p_staff_id
+  ) THEN
+    RAISE EXCEPTION 'Staff not found' USING ERRCODE = 'P0002', HINT = 'p_staff_id';
+  END IF;
+
+  v_hash := private.idem_request_hash(jsonb_build_object(
+    'request_id', p_request_id,
+    'staff_id', p_staff_id,
+    'expected_version', p_expected_version
+  ));
+  v_cached := private.idem_lookup('mr_offer_technician', p_idempotency_key, v_hash);
+  IF v_cached IS NOT NULL THEN RETURN v_cached; END IF;
+
+  v_row := private.w2_lock_request(p_request_id);
+  PERFORM private.w2_assert_version(v_row, p_expected_version);
+  PERFORM private.w2_ensure_workflow_row(p_request_id);
+
+  IF v_row.work_stage NOT IN ('submitted', 'reviewing') THEN
+    RAISE EXCEPTION 'Technician can only be offered while submitted or reviewing'
+      USING ERRCODE = 'P0001', HINT = 'INVALID_TRANSITION';
+  END IF;
+
+  v_from := v_row.work_stage;
+  PERFORM set_config('lg.mr_flow', 'v2_offer', true);
+
+  UPDATE public."MaintenanceRequestWorkflow"
+  SET offered_staff_id = p_staff_id
+  WHERE request_id = p_request_id;
+
+  -- Keep stage reviewing after triage; if still submitted, move into reviewing.
+  IF v_from = 'submitted' THEN
+    UPDATE public."MaintenanceRequests"
+    SET
+      work_stage = 'reviewing',
+      status = private.legacy_status_for_stage('reviewing')
+    WHERE id = p_request_id
+    RETURNING * INTO v_row;
+  ELSE
+    SELECT * INTO v_row FROM public."MaintenanceRequests" WHERE id = p_request_id;
+  END IF;
+
+  PERFORM private.w2_write_event(
+    p_request_id, 'technician_offered', 'operational',
+    v_from, v_row.work_stage,
+    'staff', p_staff_id,
+    jsonb_build_object('staff_id', p_staff_id),
+    NULL
+  );
+
+  v_out := private.w2_envelope(
+    v_row.id, v_row.row_version, v_row.work_stage,
+    jsonb_build_object('offered_staff_id', p_staff_id)
+  );
+  RETURN private.idem_store('mr_offer_technician', p_idempotency_key, v_hash, v_out);
+END;
+$function$;
+
+COMMENT ON FUNCTION public.mr_offer_technician(bigint, bigint, integer, uuid) IS
+  'Admin offers a technician for Amendment 1 quote path via MaintenanceRequestWorkflow.offered_staff_id (no priced job offer yet).';
+
+-- Authenticated roles can read the server switch (Settings is admin-only RLS).
+CREATE OR REPLACE FUNCTION public.get_maintenance_workflow_v2_enabled()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  SELECT private.maintenance_workflow_v2_enabled();
+$function$;
+
+COMMENT ON FUNCTION public.get_maintenance_workflow_v2_enabled() IS
+  'Returns Settings.maintenance_workflow_v2_enabled for any authenticated caller.';
+
 -- ── Grants ─────────────────────────────────────────────────────────
 
 DO $$
@@ -1804,7 +1923,9 @@ DECLARE
 BEGIN
   FOREACH fn IN ARRAY ARRAY[
     'get_request_workflow(bigint)',
+    'get_maintenance_workflow_v2_enabled()',
     'mr_triage(bigint, text, text, integer, uuid)',
+    'mr_offer_technician(bigint, bigint, integer, uuid)',
     'mr_technician_submit_quote(bigint, jsonb, text, bigint[], text, integer, uuid)',
     'mr_admin_approve_tech_quote(bigint, bigint, text, text, integer, uuid)',
     'mr_admin_package_landlord_quote(bigint, bigint, integer, bigint, bigint, text, text, timestamptz, integer, uuid)',
