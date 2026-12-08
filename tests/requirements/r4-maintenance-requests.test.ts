@@ -867,7 +867,7 @@ describe("[R4] Maintenance requests", () => {
       expect(closed.completed_at).toBeTruthy();
     });
 
-    test("On hold needs a reason and a follow-up date; Closed needs resolution notes", async () => {
+    test("On Hold needs a reason and a follow-up date; Closed needs resolution notes", async () => {
       const id = await seedRequest();
       await assign(id);
       await signInApp("worker");

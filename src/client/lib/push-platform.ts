@@ -93,7 +93,7 @@ export function describePushCapability(state: {
 export function installGuidance(platform: PushPlatform): { title: string; steps: string[] } {
   if (platform === "ios") {
     return {
-      title: "Add Landlord Gopher to your Home Screen",
+      title: "Add Landlord Gopher to Your Home Screen",
       steps: [
         "Open this site in Safari (not an in-app browser).",
         "Tap the Share button, then Add to Home Screen.",
@@ -103,7 +103,7 @@ export function installGuidance(platform: PushPlatform): { title: string; steps:
   }
   if (platform === "android") {
     return {
-      title: "Install or enable notifications",
+      title: "Install or Enable Notifications",
       steps: [
         "In Chrome, tap the menu and choose Install app or Add to Home screen if you see it.",
         "Installation is optional on Android — you can enable notifications in this browser tab.",

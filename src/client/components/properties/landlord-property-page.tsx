@@ -1103,8 +1103,8 @@ function Unavailable({ onHome, onProperties }: { onHome: () => void; onPropertie
 
 function statusChip(status: RequestRowModel["status"]): FactChip {
   if (status === "Completed") return { label: status, tone: "success" };
-  if (status === "On hold") return { label: status, tone: "neutral" };
-  if (status === "In progress") return { label: status, tone: "brand" };
+  if (status === "On Hold") return { label: status, tone: "neutral" };
+  if (status === "In Progress") return { label: status, tone: "brand" };
   if (status === "Assigned") return { label: status, tone: "info" };
   return { label: status, tone: "info" };
 }

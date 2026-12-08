@@ -18,14 +18,14 @@ import { formatWeekdayDayMonth, toDay } from "@/lib/admin-dates";
 // ── Status ─────────────────────────────────────────────────────────
 
 /** Q2 status labels only — never Open / Scheduled / Closed. */
-export type RequestStatus = "New" | "Assigned" | "In progress" | "On hold" | "Completed";
+export type RequestStatus = "New" | "Assigned" | "In Progress" | "On Hold" | "Completed";
 
 /** Display order (queue tabs, filters, legends). */
 export const REQUEST_STATUSES: readonly RequestStatus[] = [
   "New",
   "Assigned",
-  "In progress",
-  "On hold",
+  "In Progress",
+  "On Hold",
   "Completed",
 ] as const;
 
@@ -37,24 +37,24 @@ export const REQUEST_STATUSES: readonly RequestStatus[] = [
 export const STATUS_LABEL: Record<WorkOrderStatus, RequestStatus> = {
   open: "New",
   scheduled: "Assigned",
-  in_progress: "In progress",
-  on_hold: "On hold",
+  in_progress: "In Progress",
+  on_hold: "On Hold",
   closed: "Completed",
 };
 
 /**
  * Map a live MaintenanceRequests row (status + assignee) to its status label.
  * DB: open | scheduled | in_progress | on_hold | closed
- * UI: New | Assigned | In progress | On hold | Completed
+ * UI: New | Assigned | In Progress | On Hold | Completed
  */
 export function toRequestStatus(wo: Pick<WorkOrder, "status" | "assigned_staff_id">): RequestStatus {
   switch (wo.status as WorkOrderStatus) {
     case "closed":
       return "Completed";
     case "on_hold":
-      return "On hold";
+      return "On Hold";
     case "in_progress":
-      return "In progress";
+      return "In Progress";
     case "scheduled":
       return "Assigned";
     case "open":
@@ -131,7 +131,7 @@ export interface RequestNextStepOptions {
   assigneeName?: string | null;
   /** Desktop list rows have their own Assigned to column: leave the name out. */
   omitAssignee?: boolean;
-  /** When the request last moved to In progress (latest history event), for "Started today". */
+  /** When the request last moved to In Progress (latest history event), for "Started today". */
   startedAt?: string | null;
   now?: Date;
 }
@@ -152,12 +152,12 @@ export function requestNextStep(wo: WorkOrder, opts: RequestNextStepOptions = {}
       return "Not assigned yet";
     case "Assigned":
       return join(formatVisit(wo, { now }), assignee) ?? "Not scheduled yet";
-    case "In progress": {
+    case "In Progress": {
       // Never surface draft resolution_notes until Completed.
       const day = requestDayInSentence(opts.startedAt, now);
       return join(day ? `Started ${day}` : null, assignee);
     }
-    case "On hold": {
+    case "On Hold": {
       const reason = wo.hold_reason?.trim();
       const follow = wo.next_follow_up_date ? `follow-up ${requestDayWord(wo.next_follow_up_date, now)}` : null;
       return join(reason ? capitaliseFirst(reason) : null, follow);
@@ -169,13 +169,13 @@ export function requestNextStep(wo: WorkOrder, opts: RequestNextStepOptions = {}
   }
 }
 
-/** Created-at of the latest history row that moved the request to In progress. */
+/** Created-at of the latest history row that moved the request to In Progress. */
 export function inProgressSince(
   history: readonly { to_status: string; created_at: string }[],
 ): string | null {
   let latest: string | null = null;
   for (const ev of history) {
-    if (requestStatusFromDb(ev.to_status) !== "In progress") continue;
+    if (requestStatusFromDb(ev.to_status) !== "In Progress") continue;
     if (latest == null || Date.parse(ev.created_at) >= Date.parse(latest)) latest = ev.created_at;
   }
   return latest;
@@ -189,15 +189,15 @@ export function staffQueueTab(status: WorkOrderStatus, assigned: boolean): "need
   return "active";
 }
 
-export type JobSection = "To handle" | "Upcoming" | "Available Jobs" | "On hold" | "Recently completed";
+export type JobSection = "To Handle" | "Upcoming" | "Available Jobs" | "On Hold" | "Recently Completed";
 
 /** Display order of the My Jobs sections. */
-export const JOB_SECTIONS: readonly JobSection[] = ["To handle", "Upcoming", "Available Jobs", "On hold", "Recently completed"];
+export const JOB_SECTIONS: readonly JobSection[] = ["To Handle", "Upcoming", "Available Jobs", "On Hold", "Recently Completed"];
 
 /**
  * My jobs bucketing (Figma Worker / U7).
- * Past-day and unscheduled open work stay under To handle; future calendar days → Upcoming.
- * `in_progress` stays under To handle even when scheduled later.
+ * Past-day and unscheduled open work stay under To Handle; future calendar days → Upcoming.
+ * `in_progress` stays under To Handle even when scheduled later.
  * A job offered to the worker pool but not accepted yet (open, nobody assigned)
  * is not one of the worker's jobs: it goes under "Available Jobs" (D22).
  */
@@ -205,17 +205,17 @@ export function jobSectionFor(
   order: Pick<WorkOrder, "status" | "scheduled_at"> & { assigned_staff_id?: number | null },
   now: Date,
 ): JobSection {
-  if (order.status === "closed") return "Recently completed";
+  if (order.status === "closed") return "Recently Completed";
   if (order.status === "open" && order.assigned_staff_id === null) return "Available Jobs";
-  if (order.status === "on_hold") return "On hold";
-  if (order.status === "in_progress") return "To handle";
+  if (order.status === "on_hold") return "On Hold";
+  if (order.status === "in_progress") return "To Handle";
   if (order.scheduled_at) {
     const d = parseWhenDate(order.scheduled_at);
     if (d && !isSameLocalDay(d, now) && d > now) {
       return "Upcoming";
     }
   }
-  return "To handle";
+  return "To Handle";
 }
 
 // ── Visits (UX-17): a date plus an arrival window ──────────────────

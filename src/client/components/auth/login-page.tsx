@@ -234,7 +234,7 @@ export function LoginPage({
                   <>
                     {/* Stub: intent is stored on signup metadata; admin still assigns the real role. */}
                     <p>Preference only — an administrator assigns your portal role after review.</p>
-                    <p>Maintenance technician? Contact the Landlord Gopher Team before you sign up.</p>
+                    <p>Maintenance Technician? Contact the Landlord Gopher Team before you sign up.</p>
                   </>
                 }
               />

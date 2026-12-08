@@ -47,8 +47,8 @@ describe("request-status helpers", () => {
     expect(toRequestStatus(wo({ status: "open", assigned_staff_id: null }))).toBe("New");
     expect(toRequestStatus(wo({ status: "open", assigned_staff_id: 3 }))).toBe("Assigned");
     expect(toRequestStatus(wo({ status: "scheduled", assigned_staff_id: 3 }))).toBe("Assigned");
-    expect(toRequestStatus(wo({ status: "in_progress" }))).toBe("In progress");
-    expect(toRequestStatus(wo({ status: "on_hold" }))).toBe("On hold");
+    expect(toRequestStatus(wo({ status: "in_progress" }))).toBe("In Progress");
+    expect(toRequestStatus(wo({ status: "on_hold" }))).toBe("On Hold");
     expect(toRequestStatus(wo({ status: "closed" }))).toBe("Completed");
   });
 

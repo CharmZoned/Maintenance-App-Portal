@@ -80,13 +80,13 @@ function inferDocCategory(doc: PropertyDocument): DocCategory {
 function categoryTypeLabel(category: DocCategory): string {
   switch (category) {
     case "leases":
-      return "Lease agreement";
+      return "Lease";
     case "addenda":
       return "Addendum";
     case "notices":
-      return "Building notice";
+      return "Notice";
     default:
-      return "Other document";
+      return "Other";
   }
 }
 

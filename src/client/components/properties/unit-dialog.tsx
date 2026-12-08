@@ -141,7 +141,7 @@ export function UnitDialog({ open, onOpenChange, propertyId, unit, onSaved }: Pr
             </div>
           </div>
           <div>
-            <Label>Readiness</Label>
+            <Label>Move-In Readiness</Label>
             <Select value={readiness} onValueChange={(v) => setReadiness(v as UnitReadiness)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>

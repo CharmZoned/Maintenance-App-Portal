@@ -225,11 +225,7 @@ export function LandlordShareDocumentDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="landlord">You and the Landlord Gopher Team</SelectItem>
-                <SelectItem value="tenant">
-                  {unitId === WHOLE_PROPERTY
-                    ? "Every tenant at this property, and you"
-                    : "This unit's tenant, and you"}
-                </SelectItem>
+                <SelectItem value="tenant">Tenants, You and the Landlord Gopher Team</SelectItem>
               </SelectContent>
             </Select>
           </div>

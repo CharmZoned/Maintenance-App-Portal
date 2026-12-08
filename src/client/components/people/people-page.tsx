@@ -366,7 +366,7 @@ export function PeoplePage({
 
         <TabsContent value="team" className="mt-4 space-y-3 focus-visible:ring-offset-0">
           <p className="text-xs text-muted-foreground">
-            Name, trades, contact, open jobs and portal status. Open a row to edit.
+            Name, trades, contact, open requests and portal status. Open a row to edit.
           </p>
           {!isAdmin ? (
             <EmptyState message="The Landlord Gopher Team Directory is restricted to administrators." />
@@ -383,9 +383,9 @@ export function PeoplePage({
                   {staff.data.map((s) => {
                     const jobs =
                       openJobs.state === "ready"
-                        ? plural(openJobs.data.get(s.id) ?? 0, "open job", "open jobs")
+                        ? plural(openJobs.data.get(s.id) ?? 0, "open request", "open requests")
                         : openJobs.state === "loading"
-                          ? "Open jobs · …"
+                          ? "Open requests · …"
                           : undefined;
                     const trades = s.services?.length ? s.services.join(", ") : null;
                     return (

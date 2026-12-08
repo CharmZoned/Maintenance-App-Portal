@@ -518,12 +518,12 @@ describe("needs your attention", () => {
     });
     expect(assign).toMatchObject({
       title: "Unassigned request: Hallway light out",
-      context: "In progress → Assign a team member · #MR-000998",
+      context: "In Progress → Assign a technician · #MR-000998",
       href: "/maintenance/998",
     });
     expect(approve).toMatchObject({
       title: "riley.applicant@example.com is waiting for approval",
-      context: "Applicant · Wants to be a tenant · Today, 16 Nov 2026",
+      context: "New Sign-Up · Wants to be a tenant · Today, 16 Nov 2026",
       href: "/people?tab=approvals",
     });
     expect(leaseItem).toMatchObject({
@@ -534,7 +534,7 @@ describe("needs your attention", () => {
     });
     expect(vacant).toMatchObject({
       title: "Birch House Unit 1 is vacant and not listed",
-      context: "Lena Owner, landlord · Ready for move-in",
+      context: "Lena Owner, landlord · Ready for Move-In",
       href: "/properties/2",
       // As in the design, the action opens the property (its unit links to the listing editor).
       actionLabel: "Open property",
@@ -542,7 +542,7 @@ describe("needs your attention", () => {
     expect(vacant.actionHref).toBeUndefined();
     expect(followUp).toMatchObject({
       title: "Boiler making noise · follow-up due Fri 20 Nov",
-      context: "On hold → Follow up: Check part delivery · In 4 days, 20 Nov 2026",
+      context: "On Hold → Follow up: Check part delivery · In 4 days, 20 Nov 2026",
       href: "/maintenance/995",
     });
   });
@@ -731,7 +731,7 @@ describe("calendar", () => {
     expect(event("assign-998")).toMatchObject({
       kind: "follow_up",
       day: "2026-11-16",
-      title: "Follow-Up Due · Assign a team member",
+      title: "Follow-Up Due · Assign a technician",
       record: "Hallway light out · #MR-000998",
       details: ["Unassigned · Office report", "Maple Court"],
     });
@@ -803,7 +803,7 @@ describe("calendar", () => {
       kind: "move_in",
       day: "2026-11-27",
       title: "Desired Move-In Date · Cedar Row Unit 3",
-      record: "Cora Mover, applicant · Application approved",
+      record: "Cora Mover, rental applicant · Application approved",
       href: "/applications?app=9",
     });
   });
@@ -831,7 +831,7 @@ describe("recent activity", () => {
     expect(activity.groups[0].items.map((i) => [i.icon, i.title, i.context, i.href])).toEqual([
       ["wrench", "Lee Wrench, team, started work on Hallway light out", "Maple Court · #MR-000998 · Today, 16 Nov 2026 · 9:15 am", "/maintenance/998"],
       ["file", "Ada Admin, admin, shared Lease renewal 2027 — 1A.pdf", "Maple Court 1A · Today, 16 Nov 2026 · 9:05 am", "/documents"],
-      ["user", "riley.applicant@example.com, applicant, asked for portal access", "Wants to be a tenant · Today, 16 Nov 2026 · 8:00 am", "/people?tab=approvals"],
+      ["user", "riley.applicant@example.com, new sign-up, asked for portal access", "Wants to be a tenant · Today, 16 Nov 2026 · 8:00 am", "/people?tab=approvals"],
     ]);
     expect(activity.groups[1].items.map((i) => [i.icon, i.title, i.context])).toEqual([
       ["dollar", "Raj Patel, tenant, sent $725 by Zelle", "Maple Court 1B · Awaiting Payment Verification · Fri 13 Nov 2026 · 6:12 pm"],
@@ -974,7 +974,7 @@ describe("maintenance snapshot", () => {
 
   test("counts, spend and the three most important open requests", () => {
     expect(maintenance.summaryLine).toBe(fixtureModel.maintenance.summaryLine);
-    expect(maintenance.countLines).toEqual(["New 0 · Assigned 1 · In progress 1", "On hold 1 · Completed 1 this month"]);
+    expect(maintenance.countLines).toEqual(["New 0 · Assigned 1 · In Progress 1", "On Hold 1 · Completed 1 this month"]);
     expect(maintenance.spendLine).toBe(fixtureModel.maintenance.spendLine);
     expect(maintenance.href).toBe("/maintenance");
     expect(maintenance.requests.map((r) => r.id)).toEqual(["1000", "998", "995"]);
@@ -986,7 +986,7 @@ describe("maintenance snapshot", () => {
       id: "998",
       heading: "#MR-000998 · Hallway light out",
       context: "Maple Court · Office report",
-      statusLine: "In progress → Assign a team member",
+      statusLine: "In Progress → Assign a technician",
       meta: "Unassigned · Reported 3 days ago, Fri 13 Nov 2026",
       href: "/maintenance/998",
     });
@@ -994,7 +994,7 @@ describe("maintenance snapshot", () => {
       id: "995",
       heading: "#MR-000995 · Boiler making noise",
       context: "Birch House · Office report",
-      statusLine: "On hold → Follow up: Check part delivery",
+      statusLine: "On Hold → Follow up: Check part delivery",
       meta: "Follow-up in 4 days · Fri 20 Nov 2026",
       href: "/maintenance/995",
     });

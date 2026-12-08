@@ -2588,7 +2588,7 @@ export async function listMaintenanceStatusHistory(
 }
 
 /**
- * When each request last moved to In progress (the start of its current
+ * When each request last moved to In Progress (the start of its current
  * in-progress spell, as inProgressSince computes from full history), from ONE
  * status-history query for all the ids (list rows: "Started today"). Only
  * in-progress transitions are fetched, newest first, so a row cap can never
@@ -2611,7 +2611,7 @@ export async function listInProgressSince(
     .order("id", { ascending: false });
   if (error) throwSb(error);
   for (const row of data ?? []) {
-    // Newest first: the first row per request is its latest move to In progress.
+    // Newest first: the first row per request is its latest move to In Progress.
     if (out.get(row.maintenance_request_id) != null) continue;
     if (workOrderStatusFromDb(row.to_status) !== "in_progress") continue;
     out.set(row.maintenance_request_id, row.created_at);
