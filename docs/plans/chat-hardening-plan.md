@@ -214,6 +214,31 @@ Phased so #107/#108 can land first without blocking hardening.
 - Matrix/Element or full helpdesk (Chatwoot) as primary portal chat.
 - End-to-end encryption (overkill for staffed property ops; complicates multi-admin office model).
 
+### Phase 5 — Ticket conversation audiences (owner feedback 2026-12-08)
+
+**Source:** [`product-feedback-2026-12-08.md`](./product-feedback-2026-12-08.md) F2.  
+**UI:** Prefer implementing the composer in **Replit** Ticket UI; RLS/RPC remain in this repo.
+
+**Requirement:** On an open Ticket, an administrator must be able to send messages to a **customizable participant set**, for example:
+
+- Landlord only (+ office)
+- Tenant only (+ office)
+- Landlord + tenant (+ office)
+- Technician / assigned worker (+ office), with or without landlord/tenant
+- Other combinations product defines
+
+Today’s binary `tenant_visible` vs `internal` cannot express “landlord only” without also including the tenant (or the reverse). §2.1 already flags three-way shared-thread privacy risk.
+
+**Recommended direction (design, not yet implemented):**
+
+1. Treat Ticket chat as one or more **audience-scoped threads** per Ticket (or per message with an audience bitmask / participant table) — e.g. `office`, `office+tenant`, `office+landlord`, `office+tenant+landlord`, `office+worker`, full ops set.
+2. Enforce with **RLS + SECURITY DEFINER send RPC** that validates the admin-selected audience against Ticket links (unit tenant, owning landlord, assigned staff). UI toggles alone are insufficient.
+3. Unread / inbox rules in `lib/inbox.ts` must count only threads the viewer can select.
+4. Default for worker job discussion remains: do **not** put technician pay negotiation in a landlord/tenant-visible thread (aligns with v2 §21 #11 private office threads for price talk).
+5. Product confirmation (feedback C3): whether the assigned technician is always included when present, or selectable per send.
+
+**Dependency:** Prefer landing after Phase 1 correctness; can parallel Wave 2 Ticket RPCs. Do not ship audience UI before negative RLS tests exist for each audience.
+
 ---
 
 ## 4. Libraries, repos, and SaaS — what fits this stack
