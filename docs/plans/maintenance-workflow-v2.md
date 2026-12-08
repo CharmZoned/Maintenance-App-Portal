@@ -1134,7 +1134,7 @@ Owner-described payment/quote process:
 
 **RPC / product follow-ups (Wave 2):** extend or split `mr_create_offer` / `mr_worker_respond` / `mr_admin_respond` so a technician-originated quote version can sit `proposed` for **admin tech-price approval**, then a landlord package version (with markup + transferred media) goes `pending` on `LandlordApprovals`. Exact procedure names stay in the RPC contract — update that contract in the same Wave 2 slice that implements this.
 
-**Open clarification C1:** confirm admin/office (not landlord) adds margin before send. If the landlord must edit margin, that contradicts LG merchant-of-record markup control (§21 #2–#3) and needs an explicit override.
+**C1 locked 2026-12-08:** Admin/office sets margin before send. Landlord only approves/rejects the presented landlord price.
 
 ### 22.3 Tenant priority (new intake rule)
 

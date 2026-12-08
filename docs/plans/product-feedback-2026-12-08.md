@@ -25,7 +25,7 @@
 
 | ID | Question | Why it matters | Suggested default |
 |----|----------|----------------|-------------------|
-| C1 | Who adds the **margin** on the landlord-facing quote — Landlord Gopher admin, or the landlord themselves? | Comment says both “landlord adds a margin” and “once **we** make our changes, the quote is sent to the landlord for approval.” | **Admin/office** sets markup/margin; landlord only approves/rejects the presented price. |
+| C1 | Who adds the **margin** on the landlord-facing quote — Landlord Gopher admin, or the landlord themselves? | Comment says both “landlord adds a margin” and “once **we** make our changes, the quote is sent to the landlord for approval.” | **Decided 2026-12-08:** Admin/office sets markup/margin; landlord only approves/rejects the presented price. |
 | C2 | Is **Ticket** a full rename of Maintenance Request in all roles, or tenant-facing only? | D17 + open terminology PR #156 | All portal UI: **Ticket**; APIs/tables keep `MaintenanceRequest*` until rename epic. |
 | C3 | Ticket chat: is the technician always in the selected audience, or can admin exclude the worker? | Participant model | Admin always in thread; worker included only when assigned and audience allows; tenant/landlord optional per send or per thread config. |
 | C4 | Can landlords create tickets with a suggested urgency for admin triage, or no priority field at all on non-admin intake? | F6 | No priority control for tenant/landlord; optional free-text “how urgent does this feel?” that does **not** set `priority`. |
