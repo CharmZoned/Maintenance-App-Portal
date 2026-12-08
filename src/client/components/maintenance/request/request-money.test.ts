@@ -11,20 +11,20 @@ describe("request money labels", () => {
 
   it("costLabelFor shows each viewer only their price", () => {
     const both = { worker_price: 42, landlord_price: 55.5 };
-    expect(costLabelFor(both, "both")).toBe("Worker $42 · Landlord $55.50");
+    expect(costLabelFor(both, "both")).toBe("Technician Pay $42 · Landlord Price $55.50");
     expect(costLabelFor(both, "worker")).toBe("$42");
     expect(costLabelFor(both, "landlord")).toBe("$55.50");
     expect(costLabelFor(both, null)).toBeNull();
   });
 
   it("costLabelFor leaves out parts that are not set", () => {
-    expect(costLabelFor({ worker_price: null, landlord_price: 55 }, "both")).toBe("Landlord $55");
-    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Worker $42");
+    expect(costLabelFor({ worker_price: null, landlord_price: 55 }, "both")).toBe("Landlord Price $55");
+    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Technician Pay $42");
     expect(costLabelFor({ worker_price: null, landlord_price: null }, "both")).toBeNull();
     expect(costLabelFor({ worker_price: null, landlord_price: 55 }, "worker")).toBeNull();
     expect(costLabelFor({ worker_price: 42, landlord_price: null }, "landlord")).toBeNull();
     // A zero price is a price.
-    expect(costLabelFor({ worker_price: 0, landlord_price: 0 }, "both")).toBe("Worker $0 · Landlord $0");
+    expect(costLabelFor({ worker_price: 0, landlord_price: 0 }, "both")).toBe("Technician Pay $0 · Landlord Price $0");
   });
 
   it("landlordBilledLabel: only a completed request with a landlord price", () => {

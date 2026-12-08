@@ -409,7 +409,7 @@ describe("intro, empty and error states", () => {
   test("empty state matches the design wording when nothing exists yet", () => {
     const state = buildEmptyState(VIEWER, { units: 0, requests: 0, expectedRent: 0, liveHomes: 0 });
     expect(state.statsLines).toEqual(fixtureStates.empty.statsLines);
-    expect(state.contactLines).toEqual(["Ada Admin · Admin · Landlord Gopher", "ada@landlordgopher.example"]);
+    expect(state.contactLines).toEqual(["Ada Admin · Administrator · Landlord Gopher", "ada@landlordgopher.example"]);
   });
 
   test("empty state leaves out numbers that did not load", () => {
@@ -511,8 +511,8 @@ describe("needs your attention", () => {
     const { attention } = buildAdminDashboardModel(sampleWorld(), NOW);
     const [verify, assign, approve, leaseItem, vacant, followUp] = attention.items;
     expect(verify).toMatchObject({
-      title: "Verify $725 Zelle from Raj Patel",
-      context: "Tenant · Maple Court 1B · 15 days late",
+      title: "Confirm Payment Received: $725 Zelle from Raj Patel",
+      context: "Tenant · Maple Court 1B · 15 days overdue",
       // Opens the reported payment itself on the Rent page.
       href: "/rent?verify=5",
     });
@@ -703,19 +703,19 @@ describe("calendar", () => {
     expect(event("rent-2026-11-2026-11-01")).toMatchObject({
       kind: "rent_due",
       day: "2026-11-01",
-      title: "Rent due · 8 units",
+      title: "Rent Due · 8 units",
       record: "November rent · $11,300 expected",
       details: ["3 of 4 properties"],
       href: "/rent?period=2026-11",
     });
-    expect(event("rent-2026-10-2026-10-01")).toMatchObject({ title: "Rent due · 1 unit", details: ["Maple Court"] });
+    expect(event("rent-2026-10-2026-10-01")).toMatchObject({ title: "Rent Due · 1 unit", details: ["Maple Court"] });
   });
 
   test("visit, follow-up and assignment events match the design", () => {
     expect(event("visit-1000")).toMatchObject({
       kind: "visit",
       day: "2026-11-17",
-      title: "Scheduled visit · 10–12",
+      title: "Scheduled Visit · 10–12",
       record: "Kitchen faucet leaking · #MR-001000",
       details: ["Sam Fixit, team · Tina Renter, tenant", "Maple Court · Unit 1A"],
       actionLabel: "Open request",
@@ -724,21 +724,21 @@ describe("calendar", () => {
     expect(event("follow-up-995")).toMatchObject({
       kind: "follow_up",
       day: "2026-11-20",
-      title: "Follow-up due · Check part delivery",
+      title: "Follow-Up Due · Check part delivery",
       record: "Boiler making noise · #MR-000995",
       details: ["Lee Wrench, team · Office report", "Birch House"],
     });
     expect(event("assign-998")).toMatchObject({
       kind: "follow_up",
       day: "2026-11-16",
-      title: "Follow-up due · Assign a team member",
+      title: "Follow-Up Due · Assign a team member",
       record: "Hallway light out · #MR-000998",
       details: ["Unassigned · Office report", "Maple Court"],
     });
     expect(event("verify-5")).toMatchObject({
       kind: "follow_up",
       day: "2026-11-13",
-      title: "Follow-up due · Verify payment",
+      title: "Follow-Up Due · Confirm Payment Received",
       record: "$725 Zelle from Raj Patel",
       details: ["Raj Patel, tenant", "Maple Court · Unit 1B"],
       actionLabel: "Open rent",
@@ -767,7 +767,7 @@ describe("calendar", () => {
       }),
     ];
     const visit = buildAdminDashboardModel(sources, NOW).calendar.events.find((e) => e.id === "visit-3002")!;
-    expect(visit.title).toBe("Scheduled visit · 8–12 (missed)");
+    expect(visit.title).toBe("Scheduled Visit · 8–12 (missed)");
     expect(buildAdminDashboardModel(sources, NOW).calendar.missedCount).toBe(1);
   });
 
@@ -775,14 +775,14 @@ describe("calendar", () => {
     const sources = world();
     sources.workOrders = [wo({ id: 3000, title: "Inspect roof", assigned_staff_id: 1, status: "scheduled", scheduled_at: "2026-11-18T12:00:00.000Z" })];
     const visit = buildAdminDashboardModel(sources, NOW).calendar.events.find((e) => e.id === "visit-3000")!;
-    expect(visit).toMatchObject({ day: "2026-11-18", title: "Scheduled visit" });
+    expect(visit).toMatchObject({ day: "2026-11-18", title: "Scheduled Visit" });
   });
 
   test("lease starts and ends, with the renewal named when there is one", () => {
     expect(event("lease-start-5")).toMatchObject({
       kind: "lease_start",
       day: "2026-11-23",
-      title: "Lease starts · Cedar Row Unit 3",
+      title: "Lease Start · Cedar Row Unit 3",
       record: "12 months · $1,250 a month",
       details: ["Oscar Owner, landlord", "Cedar Row · Unit 3"],
       actionLabel: "Open lease",
@@ -791,7 +791,7 @@ describe("calendar", () => {
     expect(event("lease-end-3")).toMatchObject({
       kind: "lease_end",
       day: "2026-11-30",
-      title: "Lease ends · Elm Street Duplex Unit 2",
+      title: "Lease End · Elm Street Duplex Unit 2",
       record: "Renewal starts Tue 1 Dec 2026",
       details: ["Una Stay, tenant · Oscar Owner, landlord", "Elm Street Duplex · Unit 2"],
     });
@@ -802,7 +802,7 @@ describe("calendar", () => {
     expect(event("move-in-9")).toMatchObject({
       kind: "move_in",
       day: "2026-11-27",
-      title: "Desired move-in · Cedar Row Unit 3",
+      title: "Desired Move-In Date · Cedar Row Unit 3",
       record: "Cora Mover, applicant · Application approved",
       href: "/applications?app=9",
     });
@@ -834,7 +834,7 @@ describe("recent activity", () => {
       ["user", "riley.applicant@example.com, applicant, asked for portal access", "Wants to be a tenant · Today, 16 Nov 2026 · 8:00 am", "/people?tab=approvals"],
     ]);
     expect(activity.groups[1].items.map((i) => [i.icon, i.title, i.context])).toEqual([
-      ["dollar", "Raj Patel, tenant, sent $725 by Zelle", "Maple Court 1B · Awaiting verification · Fri 13 Nov 2026 · 6:12 pm"],
+      ["dollar", "Raj Patel, tenant, sent $725 by Zelle", "Maple Court 1B · Awaiting Payment Verification · Fri 13 Nov 2026 · 6:12 pm"],
       ["check", "Bathroom fan completed · $180 · Harbor Electric, vendor", "Maple Court 1B · #MR-000990 · Fri 13 Nov 2026 · 3:00 pm"],
     ]);
   });
@@ -900,7 +900,7 @@ describe("rent this month", () => {
   test("fully collected with nothing else known", () => {
     const charges = sampleWorld().charges!.map((c) => ({ ...c, amount_paid: c.amount, status: "paid" as const }));
     const { rent } = buildAdminDashboardModel(world({ charges, payments: null, paymentsAwaitingVerification: null }), NOW);
-    expect(rent.lines).toEqual(["100% collected · $0 outstanding", "No late tenants"]);
+    expect(rent.lines).toEqual(["100% collected · $0 outstanding", "No overdue tenants"]);
     expect(rent.noteLines).toBeUndefined();
   });
 
@@ -915,8 +915,8 @@ describe("rent this month", () => {
     const { rent } = buildAdminDashboardModel(world({ charges, properties: [property(1, "Maple Court", 1)], paymentsAwaitingVerification: null }), NOW);
     expect(rent.scopeLine).toBe("November 2026 · Maple Court");
     expect(rent.headline).toBe("$400 of $3,000 collected");
-    expect(rent.progress?.caption).toBe("$2,600 outstanding · 2 tenants late");
-    expect(rent.lines).toEqual(["Collected $400", "Outstanding $2,600 · 2 tenants late"]);
+    expect(rent.progress?.caption).toBe("$2,600 outstanding · 2 tenants overdue");
+    expect(rent.lines).toEqual(["Rent Collected $400", "Outstanding Rent $2,600 · 2 tenants overdue"]);
   });
 
   test("unavailable when charges did not load", () => {
@@ -949,8 +949,8 @@ describe("money totals add up in cents (D8)", () => {
       NOW,
     );
     expect(rent.headline).toBe("$100.10 of $100.20 collected");
-    expect(rent.lines.some((line) => line.startsWith("Outstanding $0.10"))).toBe(true);
-    expect(rent.lines.some((line) => line.startsWith("Awaiting verification $0.30"))).toBe(true);
+    expect(rent.lines.some((line) => line.startsWith("Outstanding Rent $0.10"))).toBe(true);
+    expect(rent.lines.some((line) => line.startsWith("Awaiting Payment Verification $0.30"))).toBe(true);
     expect(calendar.events.find((e) => e.id === "rent-2026-11-2026-11-01")?.record).toBe(
       "November rent · $100.20 expected",
     );
@@ -965,7 +965,7 @@ describe("money totals add up in cents (D8)", () => {
       wo({ id: 4, title: "D", status: "closed", completed_at: at(2026, 2, 4, 10), landlord_price: 240.5 }),
     ];
     const { maintenance } = buildAdminDashboardModel(world({ workOrders }), NOW);
-    expect(maintenance.spendLine).toBe("Spend · $0.30 this month · $10,000,240.79 this year");
+    expect(maintenance.spendLine).toBe("Completed Maintenance Total · $0.30 this month · $10,000,240.79 this year");
   });
 });
 
@@ -1011,7 +1011,7 @@ describe("maintenance snapshot", () => {
     expect(snapshot.requests.map((r) => r.id)).toEqual(["2", "1"]);
     expect(snapshot.requests[0].statusLine).toBe("Emergency · Assigned → Schedule a visit");
     expect(snapshot.requests[0].meta).toBe("Sam Fixit, team · Not scheduled yet");
-    expect(snapshot.summaryLine).toBe("2 open · 1 emergency · 0 need action");
+    expect(snapshot.summaryLine).toBe("2 open · 1 emergency · 0 need assignment");
     expect(snapshot.spendLine).toBeNull();
   });
 });
@@ -1123,7 +1123,7 @@ describe("listings and portfolio", () => {
 
   test("listings: unavailable when the listing status did not load", () => {
     const degraded = buildAdminDashboardModel(world({ marketing: null }), NOW);
-    expect(degraded.listings.headline).toBe("Website listings aren’t available right now.");
+    expect(degraded.listings.headline).toBe("Rental Listings aren’t available right now.");
     // The home is still known to be vacant, just not whether it is listed.
     expect(degraded.attention.items.find((i) => i.id === "vacant-21")).toMatchObject({
       title: "Birch House Unit 1 is vacant",

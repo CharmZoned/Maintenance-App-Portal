@@ -127,7 +127,7 @@ export function AccountPage({
               className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-4 py-3 text-left text-sm hover:bg-accent md:rounded-sm md:border-0 md:bg-transparent md:px-3 md:py-2"
             >
               <span className="flex flex-col">
-                <span>Office settings</span>
+                <span>Office Settings</span>
                 <span className="text-xs text-muted-foreground">Rent defaults and office contact</span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />

@@ -1,7 +1,7 @@
 import type { PropertyDocument } from "@/types";
 
 /** Shown instead of a raw Storage error such as "Object not found". */
-export const DOCUMENT_UNAVAILABLE = "This file isn't available right now. Message the office.";
+export const DOCUMENT_UNAVAILABLE = "This file isn't available right now. Message the Landlord Gopher Team.";
 
 /**
  * Downloads a document for an owner. The signed URL is minted with

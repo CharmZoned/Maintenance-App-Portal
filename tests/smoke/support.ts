@@ -155,7 +155,7 @@ export async function expectRoleHome(page: Page, role: DemoRoleKey, withinMs?: n
       await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible(t());
       break;
     case "maintenance":
-      await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible(t());
+      await expect(page.getByRole("heading", { name: "My Jobs" })).toBeVisible(t());
       break;
   }
   await expect(page.getByRole("navigation", { name: "Primary" }).first()).toBeVisible(t());

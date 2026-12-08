@@ -37,7 +37,7 @@ describe("requestRowContext", () => {
   it("names the unit or the common area on the property page", () => {
     expect(requestRowContext({ ...base, status: "open" })).toMatch(/^Unit 1A · Reported /);
     expect(requestRowContext({ ...base, unit_id: null, unit_name: null, status: "open" })).toMatch(
-      /^Common area · Reported /,
+      /^Shared Area · Reported /,
     );
   });
 

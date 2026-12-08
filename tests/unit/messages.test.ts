@@ -94,7 +94,7 @@ describe("threadsFromWorkOrders", () => {
     expect(threads[0]).toMatchObject({
       id: "wo:1",
       updatedAt: "2026-11-14T15:00:00.000Z",
-      preview: "Landlord Gopher: Booked for Thursday",
+      preview: "Landlord Gopher Team: Booked for Thursday",
       unread: true,
     });
     expect(threads[0]?.empty).toBeFalsy();
@@ -312,7 +312,7 @@ describe("office thread helpers", () => {
       ],
       {
         titles: new Map([["u-sam", "Sam · Maintenance"]]),
-        ensureOwnThread: { userId: "u-tenant", title: "Landlord Gopher office" },
+        ensureOwnThread: { userId: "u-tenant", title: "Landlord Gopher Team" },
       },
     );
     expect(threads[0]?.id).toBe("office:u-sam");
@@ -341,7 +341,7 @@ describe("office thread helpers", () => {
   it("formats account titles for admin inbox", () => {
     expect(
       officeThreadTitleFromAccount({ email: "sam.fixit@example.com", role: "maintenance" }),
-    ).toBe("Sam Fixit · Maintenance");
+    ).toBe("Sam Fixit · Maintenance Technician");
   });
 });
 
@@ -436,6 +436,6 @@ describe("officeMessageSenderLabel", () => {
     );
     expect(mine.outgoing).toBe(true);
     expect(otherAdmin.outgoing).toBe(false);
-    expect(otherAdmin.label).toBe("Landlord Gopher office");
+    expect(otherAdmin.label).toBe("Landlord Gopher Team");
   });
 });

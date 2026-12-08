@@ -50,7 +50,7 @@ export function BalanceSummaryCard({
             <p className={cn("mt-2 text-sm font-medium", toneClass)}>{summary.statusLine}</p>
           ) : null}
         </div>
-        <Stat label="Past due" value={formatUsd(summary.pastDue)} />
+        <Stat label="Overdue Rent" value={formatUsd(summary.pastDue)} />
         <Stat
           label="Pending payments"
           value={pendingLabel}

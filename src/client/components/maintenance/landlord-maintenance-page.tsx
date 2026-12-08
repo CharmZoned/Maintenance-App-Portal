@@ -29,7 +29,7 @@ import {
 
 const INTRO = {
   eyebrow: "Care for your properties",
-  title: "Maintenance",
+  title: "Maintenance Requests",
   description: "Track repairs across your properties and report anything new to Landlord Gopher.",
 } as const;
 
@@ -44,7 +44,7 @@ type Phase = "loading" | "error" | "ready";
 
 /**
  * Landlord maintenance queue. Opening a row goes to the request. D1/LP-B1:
- * "Report an issue" navigates to `/maintenance/new` when canCreateWorkOrders.
+ * "Request Maintenance" navigates to `/maintenance/new` when canCreateWorkOrders.
  */
 export function LandlordMaintenancePage({
   search = "",
@@ -144,7 +144,7 @@ export function LandlordMaintenancePage({
   }
 
   return (
-    <PageShell title={<LandlordPortalTitle crumb="Landlord portal / Maintenance" />}>
+    <PageShell title={<LandlordPortalTitle crumb="Landlord Portal / Maintenance Requests" />}>
       <LandlordMaintenanceView
         model={model}
         phase={phase}
@@ -192,7 +192,7 @@ export function LandlordMaintenanceView({
   const showSpendLine = phase === "ready" && tab === "completed" && model.groups.length > 0;
   const reportButton = onReport ? (
     <Button type="button" variant="brand" size="touch" onClick={onReport}>
-      Report an issue
+      Request Maintenance
     </Button>
   ) : null;
 
@@ -256,7 +256,7 @@ export function LandlordMaintenanceView({
           icon="!"
           iconClassName="bg-destructive-tint text-destructive"
           title="We couldn’t load your maintenance requests."
-          body="Check your connection and try again. You can still report an issue."
+          body="Check your connection and try again. You can still request maintenance."
           action={
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button type="button" variant="secondary" size="touch" className="w-[120px]" onClick={onRetry}>
@@ -264,7 +264,7 @@ export function LandlordMaintenanceView({
               </Button>
               {onReport ? (
                 <Button type="button" variant="brand" size="touch" onClick={onReport}>
-                  Report an issue
+                  Request Maintenance
                 </Button>
               ) : null}
             </div>
@@ -283,7 +283,7 @@ export function LandlordMaintenanceView({
               </Button>
             ) : onReport ? (
               <Button type="button" variant="brand" size="touch" onClick={onReport}>
-                Report an issue
+                Request Maintenance
               </Button>
             ) : null
           }
@@ -307,7 +307,7 @@ export function LandlordMaintenanceView({
       {onReport ? (
         <div className="fixed inset-x-0 bottom-[3.25rem] z-30 border-t border-border bg-background px-4 py-3 md:hidden">
           <Button type="button" variant="brand" size="touch" className="w-full" onClick={onReport}>
-            Report an issue
+            Request Maintenance
           </Button>
         </div>
       ) : null}
@@ -323,7 +323,7 @@ function Summary({ model }: { model: LandlordQueueModel }) {
         <p className="mt-1 lg-caption text-muted-foreground">{model.phoneSpend}</p>
       </div>
       <div className="hidden gap-6 md:grid md:grid-cols-3">
-        <SummaryCard label="Open requests" value={String(model.counts.open)} detail={model.openDetail} />
+        <SummaryCard label="Open Requests" value={String(model.counts.open)} detail={model.openDetail} />
         <SummaryCard
           label="On hold"
           value={String(model.counts.onHold)}
@@ -331,7 +331,7 @@ function Summary({ model }: { model: LandlordQueueModel }) {
           detailCompact={model.onHoldDetailCompact}
         />
         <SummaryCard
-          label="Billed"
+          label="Completed Maintenance Total"
           value={model.spendMonthLabel}
           valueCompact={model.spendMonthAmount}
           detail={model.spendYearLabel}

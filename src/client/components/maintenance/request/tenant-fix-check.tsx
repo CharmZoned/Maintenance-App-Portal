@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { WorkOrder } from "@/types";
 
 /**
- * Tenant "Is it fixed?" (decided 2026-11-24). On a completed request the
+ * Tenant Feedback "Is it fixed?" (decided 2026-11-24; terminology D20). On a completed request the
  * reporting tenant answers once:
  *
  *   Is it fixed?
@@ -73,7 +73,7 @@ export function TenantFixCheck({
           <p className="lg-subsection">You confirmed it’s fixed</p>
           <p className="text-sm leading-5">
             {respondedWhen ? `Thanks for letting us know ${respondedWhen}.` : "Thanks for letting us know."} If it
-            happens again, report a new request.
+            happens again, submit a new maintenance request.
           </p>
         </div>
       </section>
@@ -88,7 +88,7 @@ export function TenantFixCheck({
         <CircleX className="mt-0.5 size-5 shrink-0" aria-hidden />
         <div className="min-w-0">
           <p className="lg-subsection">You said it’s still a problem</p>
-          <p className="text-sm leading-5">The office will follow up with you.</p>
+          <p className="text-sm leading-5">The Landlord Gopher Team will follow up with you.</p>
         </div>
       </section>
     );

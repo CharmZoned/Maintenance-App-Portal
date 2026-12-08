@@ -45,12 +45,12 @@ import {
 } from "./dashboard-primitives";
 
 const KIND_META: Record<DashboardEventKind, { label: string; icon: AdminIconName }> = {
-  visit: { label: "Scheduled visit", icon: "calendar" },
-  follow_up: { label: "Follow-up due", icon: "clock" },
-  rent_due: { label: "Rent due", icon: "dollar" },
-  lease_start: { label: "Lease starts", icon: "key" },
-  lease_end: { label: "Lease ends", icon: "file" },
-  move_in: { label: "Move-in", icon: "login" },
+  visit: { label: "Scheduled Visit", icon: "calendar" },
+  follow_up: { label: "Follow-Up Due", icon: "clock" },
+  rent_due: { label: "Rent Due", icon: "dollar" },
+  lease_start: { label: "Lease Start", icon: "key" },
+  lease_end: { label: "Lease End", icon: "file" },
+  move_in: { label: "Desired Move-In Date", icon: "login" },
 };
 
 /**

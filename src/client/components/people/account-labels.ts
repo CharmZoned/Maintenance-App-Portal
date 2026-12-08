@@ -1,19 +1,19 @@
 import type { UserAccountRow } from "@/lib/data";
 import type { AppRole } from "@/types.supabase";
 
-/** People-facing role names. "landlord" is "Owner" in the product. */
+/** People-facing portal role names (D01–D03). Display only; stored role tokens are unchanged. */
 export const ROLE_LABEL: Record<AppRole, string> = {
   tenant: "Tenant",
-  landlord: "Owner",
-  maintenance: "Team member",
-  admin: "Admin",
+  landlord: "Landlord",
+  maintenance: "Maintenance Technician",
+  admin: "Administrator",
 };
 
 /** The record each role links to, as named on People. */
 export const RECORD_LABEL: Record<Exclude<AppRole, "admin">, string> = {
   tenant: "Tenant",
   landlord: "Landlord",
-  maintenance: "Team member",
+  maintenance: "Team Member",
 };
 
 export function roleNeedsRecord(role: AppRole): role is Exclude<AppRole, "admin"> {
@@ -59,11 +59,11 @@ export function suggestedRole(user: UserAccountRow): AppRole {
 
 /** What the applicant told us, for the approval card. */
 export function signupClaim(user: UserAccountRow): string {
-  if (user.intent_role) return `Signed up as: ${ROLE_LABEL[user.intent_role]}`;
+  if (user.intent_role) return `Requested Access: ${ROLE_LABEL[user.intent_role]}`;
   if (hasLinkedRecord(user) && user.role) {
     return `Email matches an existing ${RECORD_LABEL[user.role as Exclude<AppRole, "admin">]} record`;
   }
-  return "Signed up as: not stated";
+  return "Requested Access: Not stated";
 }
 
 export function displayName(user: Pick<UserAccountRow, "full_name" | "email">): string {

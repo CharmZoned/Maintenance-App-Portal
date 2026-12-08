@@ -27,14 +27,14 @@ export interface CalendarEvent {
   href: string;
 }
 
-/** Plain words: a "visit" is someone coming to fix it; never "WO". */
+/** Plain words (terminology D38): a "visit" is someone coming to fix it; never "WO". */
 export const CALENDAR_KIND_LABEL: Record<CalendarEventKind, string> = {
-  wo_scheduled: "Visit",
-  wo_follow_up: "Follow-up",
-  lease_start: "Lease start",
-  lease_end: "Lease end",
-  rent_due: "Rent due",
-  application_move_in: "Desired move-in",
+  wo_scheduled: "Scheduled Visit",
+  wo_follow_up: "Follow-Up Due",
+  lease_start: "Lease Start",
+  lease_end: "Lease End",
+  rent_due: "Rent Due",
+  application_move_in: "Desired Move-In Date",
 };
 
 /**

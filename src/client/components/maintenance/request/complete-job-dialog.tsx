@@ -16,18 +16,18 @@ import { completionPhotoHint, type CompletionPhotoNeed } from "./completion-proo
 import { AddPhotoTile, FailedTile, PhotoImage, PhotoPlaceholder, UploadingTile, type PendingPhoto } from "./photo-tiles";
 
 /**
- * Worker "Mark completed" (spec §2.5, audit UX-07).
+ * Worker "Mark Completed" (spec §2.5, audit UX-07; terminology D20).
  *
- *   Mark completed
+ *   Mark Completed
  *   Kitchen faucet leaking · Unit 1A · Maple Court
  *
- *   Photo of the finished work
+ *   Completion Photo
  *   ⓘ This job was reopened — add a photo of today's work.   (only when one is needed)
  *   [thumb] [Upload failed ↻] [+ Add photo]
  *
- *   What fixed it?  [............]
+ *   Work Summary  [............]
  *   ⚠ Couldn't mark it completed. …                          (role=alert)
- *                                   [Cancel] [Mark completed]
+ *                                   [Cancel] [Mark Completed]
  *
  * "Add photo" is offered when the viewer may upload (requestPermissions
  * canAddPhotos), so a worker who was told a photo is missing can fix it right
@@ -92,7 +92,7 @@ export function CompleteJobDialog({
         className="max-w-[440px] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-b-none"
       >
         <DialogHeader>
-          <DialogTitle>Mark completed</DialogTitle>
+          <DialogTitle>Mark Completed</DialogTitle>
           {context ? <DialogDescription>{context}</DialogDescription> : null}
         </DialogHeader>
         <form
@@ -104,7 +104,7 @@ export function CompleteJobDialog({
         >
           <section aria-labelledby={photoHeadingId} className="grid gap-2">
             <h3 id={photoHeadingId} className="text-sm font-medium leading-5 text-foreground">
-              Photo of the finished work
+              Completion Photo
             </h3>
             {hint ? (
               <Note id={hintId} tone={need === "first" ? "muted" : "warning"}>
@@ -151,13 +151,13 @@ export function CompleteJobDialog({
             </ul>
             {slotsLeft === 0 && needsPhoto ? (
               <p className="text-xs leading-4 text-muted-foreground">
-                This job already has 5 work photos. Ask the office to remove one.
+                This job already has 5 work photos. Ask the Landlord Gopher Team to remove one.
               </p>
             ) : null}
           </section>
 
           <div className="grid gap-1.5">
-            <Label htmlFor={notesId}>What fixed it?</Label>
+            <Label htmlFor={notesId}>Work Summary</Label>
             <Textarea
               id={notesId}
               rows={3}
@@ -191,7 +191,7 @@ export function CompleteJobDialog({
               className="w-full md:h-7 md:w-auto md:px-2"
               disabled={!canSubmit || busy}
             >
-              {busy ? "Saving…" : "Mark completed"}
+              {busy ? "Saving…" : "Mark Completed"}
             </Button>
           </DialogFooter>
         </form>

@@ -259,7 +259,7 @@ export function PayRentView({
             className="mt-5 h-11 min-h-11 w-full"
             onClick={onViewLedger}
           >
-            View ledger
+            View Payment Ledger
           </Button>
         </section>
       </div>

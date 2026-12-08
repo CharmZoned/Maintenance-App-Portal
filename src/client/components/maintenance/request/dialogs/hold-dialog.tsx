@@ -45,7 +45,7 @@ export function HoldDialog({
         />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="hold-follow-up">Follow-up date</Label>
+        <Label htmlFor="hold-follow-up">Follow-Up Date</Label>
         <Input
           id="hold-follow-up"
           type="date"

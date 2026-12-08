@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 import { FieldHint, ShortDialog } from "./short-dialog";
 
 /**
- * Admin "Cost": the free-text worker and landlord prices (legacy rows; v2
+ * Admin "Maintenance Amounts" (terminology D12): the free-text Technician Pay
+ * and Landlord Price (legacy rows; v2
  * replaces this with the pricing composer). Typing clears the error.
  */
 export function CostDialog({
@@ -33,15 +34,15 @@ export function CostDialog({
     <ShortDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Cost"
-      description="The worker never sees the landlord price, and the landlord never sees the worker price."
+      title="Maintenance Amounts"
+      description="The technician never sees the landlord price, and the landlord never sees the technician pay."
       primaryLabel="Save"
       busy={busy}
       onPrimary={onSave}
     >
       <div className="grid gap-4 md:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="cost-worker">Worker price</Label>
+          <Label htmlFor="cost-worker">Technician Pay</Label>
           <Input
             id="cost-worker"
             inputMode="decimal"
@@ -52,7 +53,7 @@ export function CostDialog({
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="cost-landlord">Landlord price</Label>
+          <Label htmlFor="cost-landlord">Landlord Price</Label>
           <Input
             id="cost-landlord"
             inputMode="decimal"

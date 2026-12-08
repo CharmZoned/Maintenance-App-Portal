@@ -25,33 +25,33 @@ function capabilityCopy(kind: PushCapability): { title: string; body: string } {
   switch (kind) {
     case "unsupported":
       return {
-        title: "Phone alerts are not available here",
-        body: "This browser cannot receive lock-screen alerts. In-app alerts and email (if you enable them) still work.",
+        title: "Device notifications are not available here",
+        body: "This browser cannot receive lock-screen notifications. In-app notifications and email (if you enable them) still work.",
       };
     case "install_required":
       return {
         title: "Add this site to your Home Screen first",
-        body: "On iPhone and iPad, open Landlord Gopher from the Home Screen icon, then enable phone notifications. A regular Safari tab cannot receive them.",
+        body: "On iPhone and iPad, open Landlord Gopher from the Home Screen icon, then enable device notifications. A regular Safari tab cannot receive them.",
       };
     case "permission_denied":
       return {
         title: "Notifications are blocked on this device",
-        body: "Allow Landlord Gopher in your phone’s notification settings, then return here. In-app alerts still work.",
+        body: "Allow Landlord Gopher in your device’s notification settings, then return here. In-app notifications still work.",
       };
     case "enabled":
       return {
-        title: "Phone alerts are on for this device",
+        title: "Device notifications are on for this device",
         body: "Lock-screen banners stay generic — they never include names, addresses, or message text.",
       };
     case "ready":
       return {
         title: "Repair this device",
-        body: "Permission is on, but this device is not saved to your account yet. Enable it again to receive alerts.",
+        body: "Permission is on, but this device is not saved to your account yet. Enable it again to receive notifications.",
       };
     default:
       return {
-        title: "Enable phone notifications",
-        body: "Alerts appear when the website is in the background or closed, if your phone allows them. We never show request details on the lock screen.",
+        title: "Enable Device Notifications",
+        body: "Notifications appear when the website is in the background or closed, if your device allows them. We never show request details on the lock screen.",
       };
   }
 }
@@ -99,7 +99,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
     setNotice(null);
     try {
       await registerThisDevice(userId);
-      setNotice("This device will receive phone alerts for events you have enabled.");
+      setNotice("This device will receive notifications for events you have enabled.");
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -115,7 +115,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
     setNotice(null);
     try {
       await disableThisDevice();
-      setNotice("This device will no longer receive phone alerts.");
+      setNotice("This device will no longer receive notifications.");
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -166,11 +166,11 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
 
   return (
     <section className="rounded-md border border-border bg-card p-4">
-      <h2 className="lg-section">Phone notifications</h2>
+      <h2 className="lg-section">Device Notifications</h2>
       <p className="mt-1 text-xs text-muted-foreground">{copy.body}</p>
       {!configured ? (
         <p className="mt-3 text-sm text-muted-foreground" role="status">
-          This site is not yet set up to send phone alerts. In-app alerts still work.
+          This site is not yet set up to send device notifications. In-app notifications still work.
         </p>
       ) : null}
 
@@ -190,7 +190,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
       <div className="mt-3 flex flex-wrap gap-2">
         {canEnable ? (
           <Button type="button" variant="brand" className="h-11 px-3.5" disabled={busy} onClick={() => void enable()}>
-            {busy ? "Saving…" : "Enable phone notifications"}
+            {busy ? "Saving…" : "Enable Device Notifications"}
           </Button>
         ) : null}
         {canDisable ? (

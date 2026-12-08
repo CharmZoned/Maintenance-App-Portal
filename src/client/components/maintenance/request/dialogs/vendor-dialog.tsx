@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Vendor } from "@/types";
 import { ShortDialog } from "./short-dialog";
 
-/** Admin "Vendor": pick one of the vendors, or None. */
+/** Admin "Select Vendor" (terminology D07): pick one of the vendors, or None. */
 export function VendorDialog({
   open,
   onOpenChange,
@@ -26,7 +26,7 @@ export function VendorDialog({
     <ShortDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Vendor"
+      title="Select Vendor"
       primaryLabel="Save"
       busy={busy}
       onPrimary={onSave}

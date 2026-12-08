@@ -19,7 +19,7 @@ export function DeleteRequestDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Delete this request?"
-      description={`This removes “${order.title}” (${requestNumberLabel(order)}) with its photos and timeline. This can’t be undone.`}
+      description={`This removes “${order.title}” (${requestNumberLabel(order)}) with its photos and messages. This can’t be undone.`}
       confirmLabel="Delete request"
       onConfirm={onConfirm}
     />

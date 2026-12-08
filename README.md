@@ -1,8 +1,9 @@
 <img src="readme-banner.png" alt="OpenProperty preview" width="100%" />
 
-# LG Maintenance Portal
+# Landlord Gopher
 
-**Landlord Gopher** staff/admin/landlord/tenant portal. Product data path is
+**Landlord Gopher** portal for administrators, landlords, tenants and
+maintenance technicians. Product data path is
 **Supabase Auth + Postgres + RLS** (landlords, properties, units, tenants,
 leases, rent, maintenance, vendors, settings, documents). Accounts must be
 `account_status = approved` to pass the app gate and RLS helpers.

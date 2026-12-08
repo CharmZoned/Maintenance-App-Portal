@@ -97,7 +97,7 @@ export function installGuidance(platform: PushPlatform): { title: string; steps:
       steps: [
         "Open this site in Safari (not an in-app browser).",
         "Tap the Share button, then Add to Home Screen.",
-        "Open the new Landlord Gopher icon, then enable phone notifications from Account.",
+        "Open the new Landlord Gopher icon, then enable device notifications from Account.",
       ],
     };
   }
@@ -112,11 +112,11 @@ export function installGuidance(platform: PushPlatform): { title: string; steps:
     };
   }
   return {
-    title: "Enable browser notifications",
+    title: "Enable Device Notifications",
     steps: [
       "Use a current Chrome, Edge, or Firefox window over HTTPS.",
-      "Tap Enable phone notifications and allow the permission prompt.",
-      "Safari on a Mac does not receive these alerts; use Chrome or Edge, or an iPhone Home Screen app.",
+      "Select Enable Device Notifications and allow the permission prompt.",
+      "Safari on a Mac does not receive these notifications; use Chrome or Edge, or an iPhone Home Screen app.",
     ],
   };
 }

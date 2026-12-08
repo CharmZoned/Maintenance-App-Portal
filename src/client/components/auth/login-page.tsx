@@ -19,10 +19,10 @@ export type SignupExtras = {
   address: string;
 };
 
-/** `landlord` stays the stored intent value; people see "Property owner" (UX-04). */
+/** `landlord` stays the stored intent value; people see "Landlord" (D02). */
 const ACCOUNT_TYPES: readonly ChoiceOption<SignupExtras["intentRole"]>[] = [
   { value: "tenant", label: "Tenant", description: "I rent a home" },
-  { value: "landlord", label: "Property owner", description: "I own rental property" },
+  { value: "landlord", label: "Landlord", description: "I own rental property" },
 ];
 
 interface Props {
@@ -132,7 +132,7 @@ export function LoginPage({
       <AuthShell>
         <AuthCard wide>
           <AuthNotice tone="muted">
-            <h1 className="lg-title text-foreground">Check your email</h1>
+            <h1 className="lg-title text-foreground">Confirm Your Email</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               We sent a link to{" "}
               <span className="font-medium text-foreground">{confirmSentTo}</span> to verify your
@@ -141,7 +141,7 @@ export function LoginPage({
             </p>
           </AuthNotice>
           <p className="text-xs text-muted-foreground">
-            No email after a few minutes? Check spam, or contact the office below.
+            No email after a few minutes? Check spam, or contact the Landlord Gopher Team below.
           </p>
           <SupportContactNotice
             variant="urgent"
@@ -225,7 +225,7 @@ export function LoginPage({
           {mode === "signup" && (
             <>
               <ChoiceGroup
-                label="Account type"
+                label="Requested Access"
                 name="account-type"
                 value={intentRole}
                 onChange={setIntentRole}
@@ -233,8 +233,8 @@ export function LoginPage({
                 hint={
                   <>
                     {/* Stub: intent is stored on signup metadata; admin still assigns the real role. */}
-                    <p>Preference only — an admin assigns your portal role after review.</p>
-                    <p>Maintenance technician? Ask the office for an invite.</p>
+                    <p>Preference only — an administrator assigns your portal role after review.</p>
+                    <p>Maintenance technician? Contact the Landlord Gopher Team before you sign up.</p>
                   </>
                 }
               />

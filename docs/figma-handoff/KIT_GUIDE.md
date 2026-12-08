@@ -6,6 +6,8 @@ Design brief (read the sections named in your task, plus all of section 2):
 Script prelude (tested; paste it at the top of every script, set PAGE_ID):
 `docs/figma-handoff/prelude.js`
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Timeline” → **Messages** (D23); “Internal note (staff only)” → **Internal Message** (D10); “Report an issue” and “New request” → **Request Maintenance** (D18); “Property owner” → **Landlord** (D02); “Not invited” → **No Matching Account** (D05); “Common area” → **Shared Area** (D21).
+
 ## Setup, once
 1. `ToolSearch` with `select:mcp__Figma__use_figma,mcp__Figma__get_figma_skill,mcp__Figma__get_screenshot`.
 2. `mcp__Figma__get_figma_skill` with `skill://figma/figma-use/SKILL.md` (mandatory before use_figma). Pass

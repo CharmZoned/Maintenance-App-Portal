@@ -61,10 +61,10 @@ export function MaintenancePage(
   return <StaffMaintenancePage {...props} />;
 }
 
-/** "Unit 1A" / "Common area" (no unit on the request). */
+/** "Unit 1A" / "Shared Area" (no unit on the request; D21). */
 function placeLabel(o: WorkOrder): string | null {
   if (o.unit_name) return `Unit ${o.unit_name}`;
-  if (o.unit_id == null) return "Common area";
+  if (o.unit_id == null) return "Shared Area";
   return null;
 }
 
@@ -371,7 +371,7 @@ function StaffMaintenancePage({
   function tabEmptyMessage(): string {
     switch (staffTab) {
       case "needs":
-        return "Nothing needs action right now.";
+        return "Nothing needs assignment right now.";
       case "active":
         return "No active requests right now.";
       case "completed":
@@ -392,7 +392,7 @@ function StaffMaintenancePage({
           <EmptyState
             icon={<Inbox className="size-5" aria-hidden />}
             message="No maintenance requests yet. They will appear here as soon as a tenant or your team reports one."
-            actionLabel={canCreate ? "New request" : undefined}
+            actionLabel={canCreate ? "Request Maintenance" : undefined}
             onAction={canCreate ? openNewRequest : undefined}
           />
         </div>
@@ -449,13 +449,13 @@ function StaffMaintenancePage({
 
   return (
     <PageShell
-      title="Maintenance"
+      title="Maintenance Requests"
       meta={loading || listError ? undefined : meta}
       width="max-w-none"
       actions={
         canCreate ? (
           <Button variant="brand" size="header" className="hidden md:inline-flex" onClick={openNewRequest}>
-            <Plus className="h-4 w-4" /> New request
+            <Plus className="h-4 w-4" /> Request Maintenance
           </Button>
         ) : null
       }
@@ -467,7 +467,8 @@ function StaffMaintenancePage({
           aria-label="Request queue"
         >
           <RequestListTab
-            label={loading || listError ? "Needs action" : `Needs action (${counts.needs})`}
+            // "Needs" = stored Open with no assigned team member (staffQueueTab), terminology D08.
+            label={loading || listError ? "Needs Assignment" : `Needs Assignment (${counts.needs})`}
             active={staffTab === "needs"}
             onClick={() => selectStaffTab("needs")}
           />
@@ -521,7 +522,7 @@ function StaffMaintenancePage({
         // Phone: primary action as a sticky full-width bar (spec §6.2).
         <div className="sticky bottom-0 -mx-6 border-t border-border bg-background px-4 py-3 md:hidden">
           <Button variant="brand" size="touch" className="w-full" onClick={openNewRequest}>
-            <Plus className="h-4 w-4" /> New request
+            <Plus className="h-4 w-4" /> Request Maintenance
           </Button>
         </div>
       ) : null}

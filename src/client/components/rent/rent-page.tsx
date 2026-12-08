@@ -13,6 +13,7 @@ import { AwaitingVerificationSection, verifiedNotice, type VerificationFocus } f
 import type { ChargeStatus, RentCharge } from "@/types";
 import type { ReportedZellePayment } from "@/lib/zelle-payments";
 import { PageShell } from "@/components/page-shell";
+import { chargeStatusLabel } from "@/components/payments/payments-model";
 
 const STATUS_TONE: Record<ChargeStatus, string> = {
   open: "bg-info-tint text-info",
@@ -149,7 +150,7 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
 
   return (
     <PageShell
-      title="Rent ledger"
+      title="Rent Management"
       meta="Charges and payments per period"
       actions={
         <>
@@ -184,15 +185,15 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
       }
     >
         <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Stat label="Charged" value={formatMoney(totals.charged, app.settings.currency)} />
-          <Stat label="Collected" value={formatMoney(totals.collected, app.settings.currency)} tone="positive" />
+          <Stat label="Rent Charged" value={formatMoney(totals.charged, app.settings.currency)} />
+          <Stat label="Rent Collected" value={formatMoney(totals.collected, app.settings.currency)} tone="positive" />
           <Stat
-            label="Outstanding"
+            label="Ledger Balance"
             value={formatMoney(totals.outstanding, app.settings.currency)}
             tone={totals.outstanding > 0 ? "warn" : "default"}
           />
           <Stat
-            label="Overdue"
+            label="Overdue Rent"
             value={formatMoney(totals.overdue, app.settings.currency)}
             tone={totals.overdue > 0 ? "danger" : "default"}
           />
@@ -240,7 +241,7 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                   <TableHead>Due</TableHead>
                   <TableHead className="text-right">Charged</TableHead>
                   <TableHead className="text-right">Paid</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
+                  <TableHead className="text-right">Charge Balance</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
@@ -271,8 +272,8 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                         {formatMoney(balance, app.settings.currency)}
                       </TableCell>
                       <TableCell>
-                        <span className={cn("lg-micro inline-flex items-center rounded-full border px-2 py-0.5 capitalize", STATUS_TONE[c.status])}>
-                          {c.status}
+                        <span className={cn("lg-micro inline-flex items-center rounded-full border px-2 py-0.5", STATUS_TONE[c.status])}>
+                          {chargeStatusLabel(c.status)}
                         </span>
                       </TableCell>
                       <TableCell>

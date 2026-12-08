@@ -10,6 +10,8 @@
 
 [Roadmap](#12-phased-implementation-roadmap) · [Testing and deployment](#13-testing-and-deployment-strategy) · [Decisions](#14-outstanding-business-decisions) · [Readiness checklist](#15-production-readiness-checklist) · [Cross-plan considerations](#16-cross-plan-considerations-and-current-cycle-boundaries)
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “rent roll” → **Rent Summary** and “payment history” → **Tenant Payment History** (D28); “work order” → **Maintenance Request** (D17).
+
 ## 1. Executive summary
 
 Landlord Gopher should bill landlords through Stripe Billing and collect its own approved tenant service charges through Stripe Checkout. Tenants should pay rent through Stripe Checkout on each landlord’s own Stripe Connect account. Landlord Gopher should pay its own maintenance obligations from its operating account through an accounts-payable provider, with a controlled export and status import as the first integration if API access is commercially impractical.

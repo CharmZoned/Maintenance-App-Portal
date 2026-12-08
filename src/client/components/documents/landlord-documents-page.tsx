@@ -28,8 +28,8 @@ import { LandlordShareDocumentDialog } from "./landlord-share-document-dialog";
 /**
  * Landlord Documents (Figma `2037:487` and the documents frames on `2036:467`).
  *
- * LP-B2: landlords can Share a document. "I shared" lists rows uploaded with
- * role `landlord`. "Shared with me" hides those rows.
+ * LP-B2: landlords can Share a document. "Shared by Landlords" lists rows uploaded with
+ * role `landlord`. "Shared with Me" hides those rows.
  */
 
 const EYEBROW = "Your property records";
@@ -38,8 +38,8 @@ const DESCRIPTION = "Keep every lease, notice and shared document in one place."
 
 const SHARE_FILTERS = [
   { id: "all", label: "All" },
-  { id: "with-me", label: "Shared with me" },
-  { id: "i-shared", label: "I shared" },
+  { id: "with-me", label: "Shared with Me" },
+  { id: "i-shared", label: "Shared by Landlords" },
 ] as const;
 
 type ShareFilter = (typeof SHARE_FILTERS)[number]["id"];
@@ -63,8 +63,8 @@ function filteredEmptyMessage(share: ShareFilter, propertyName: string | null): 
   }
   if (share === "i-shared") {
     return propertyName
-      ? `You have not shared a document for ${propertyName} yet.`
-      : "You have not shared a document yet.";
+      ? `No documents have been shared by landlords for ${propertyName} yet.`
+      : "No documents have been shared by landlords yet.";
   }
   return propertyName
     ? `No documents for ${propertyName} yet. Try another property.`
@@ -172,7 +172,7 @@ export function LandlordDocumentsPage() {
 
   return (
     <PageShell
-      title={<LandlordPortalTitle crumb="Landlord portal / Documents" />}
+      title={<LandlordPortalTitle crumb="Landlord Portal / Documents" />}
       width="max-w-6xl"
       titleIsPageHeading={false}
     >

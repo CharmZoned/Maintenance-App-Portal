@@ -135,7 +135,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{app.canMutatePortfolio ? "Record payment" : "Payment history"}</DialogTitle>
+          <DialogTitle>{app.canMutatePortfolio ? "Record payment" : "Recorded Payments"}</DialogTitle>
         </DialogHeader>
 
         <div className="rounded-md bg-muted/40 p-3 text-sm">
@@ -147,7 +147,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
           </div>
           <div className="mt-1 text-xs">
             Paid so far: <span className="font-medium tabular-nums">{formatMoney(charge.amount_paid, app.settings.currency)}</span> ·
-            Remaining: <span className="font-medium tabular-nums">{formatCents(remaining, app.settings.currency)}</span>
+            Charge Balance: <span className="font-medium tabular-nums">{formatCents(remaining, app.settings.currency)}</span>
           </div>
         </div>
 
@@ -187,7 +187,7 @@ export function PaymentDialog({ open, onOpenChange, charge, onSaved }: Props) {
 
         {history.length > 0 && (
           <div className="mt-2">
-            <div className="section-label mb-1.5">Past payments</div>
+            <div className="section-label mb-1.5">Recorded Payments</div>
             <ul className="divide-y divide-border overflow-hidden rounded-md shadow-edge">
               {history.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">

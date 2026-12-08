@@ -9,8 +9,8 @@ export type LedgerKind = "charge" | "payment";
 export type LedgerStatus =
   | "Paid"
   | "Overdue"
-  | "Open"
-  | "Partial"
+  | "Unpaid"
+  | "Partially Paid"
   | "Waived"
   | "Applied"
   | "Failed"
@@ -136,11 +136,11 @@ export function chargeStatusLabel(status: ChargeStatus): LedgerStatus {
     case "overdue":
       return "Overdue";
     case "partial":
-      return "Partial";
+      return "Partially Paid";
     case "waived":
       return "Waived";
     default:
-      return "Open";
+      return "Unpaid";
   }
 }
 
@@ -434,8 +434,8 @@ export function ledgerStatusTone(status: LedgerStatus): string {
     case "Failed":
       return "bg-destructive-tint text-destructive";
     case "Processing":
-    case "Partial":
-    case "Open":
+    case "Partially Paid":
+    case "Unpaid":
       return "bg-warning-tint text-warning";
     default:
       return "bg-muted text-muted-foreground";

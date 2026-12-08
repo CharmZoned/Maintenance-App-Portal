@@ -59,7 +59,7 @@ export function PaymentsPage({
     };
   }, [setError, reloadKey, mode]);
 
-  const title = mode === "pay" ? "Pay rent" : "Payment ledger";
+  const title = mode === "pay" ? "Preview Rent Payment" : "Payment Ledger";
   const meta = snapshot
     ? mode === "pay"
       ? placeContextLine(snapshot.profile)

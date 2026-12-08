@@ -4,7 +4,7 @@ import type { WorkOrder, WorkOrderPriority } from "@/types";
 
 /**
  * Pure helpers for the admin Maintenance list rows: how old a request is, who
- * is on it, and the order of the "Needs action" queue.
+ * is on it, and the order of the "Needs Assignment" queue.
  */
 
 /** Requests still being worked at least this old read as "stuck" (the age turns amber). */
@@ -103,7 +103,7 @@ export function priorityChipLevel(priority: WorkOrderPriority | string): Request
 }
 
 /**
- * "Needs action" order: emergency first, then high, normal, low; within a
+ * "Needs Assignment" order: emergency first, then high, normal, low; within a
  * priority the request that has waited longest comes first.
  */
 export function compareNeedsAction(
@@ -118,7 +118,7 @@ export function compareNeedsAction(
   return a.id - b.id;
 }
 
-/** Sorted copy for the Needs action tab; other tabs keep the loaded order. */
+/** Sorted copy for the Needs Assignment tab; other tabs keep the loaded order. */
 export function sortForQueueTab<T extends Pick<WorkOrder, "id" | "priority" | "created_at">>(
   list: readonly T[],
   tab: "needs" | "active" | "completed" | "all",

@@ -85,7 +85,7 @@ test.describe("Request page · per role", () => {
     await signIn(page, "worker");
     await page.goto(`/maintenance/${id}`);
     await expect(page.getByText(/This request isn.t available/)).toBeVisible();
-    await page.getByRole("button", { name: "Go to My jobs" }).click();
-    await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible();
+    await page.getByRole("button", { name: "Go to My Jobs" }).click();
+    await expect(page.getByRole("heading", { name: "My Jobs" })).toBeVisible();
   });
 });

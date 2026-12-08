@@ -4,6 +4,8 @@
 
 This is everything needed to continue the Landlord Gopher mockups with another tool or person.
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Messages closed” → **Messaging unavailable in this request** (D11); “New request” → **Request Maintenance** (D18); “Admin” → **Administrator** (D01); “WO” / work order → **Maintenance Request** (D17).
+
 ## 1. Where things are
 
 | Thing | Location |

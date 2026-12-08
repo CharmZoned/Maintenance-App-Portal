@@ -3,6 +3,8 @@
 Repo: [charmzoned/maintenance-app-portal](https://github.com/charmzoned/maintenance-app-portal) · base `staging`  
 Related audit: Project internal notifications audit (2026-12-01; not checked into this repo)
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “Chat” and “Inbox” → **Messages** (D23); “alerts” → **Notifications** (D25); “New requests” / “Alert new requests” → **New Maintenance Requests** for administrators and **High-Priority and Emergency Requests** for landlords (D27).
+
 ---
 
 ## 1. Current-state verdict

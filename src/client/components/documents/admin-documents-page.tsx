@@ -24,7 +24,7 @@ import { AdminUploadDocumentDialog } from "./admin-upload-document-dialog";
 const ALL_PROPERTIES = "all";
 
 const VISIBILITY: Record<DocumentVisibility, { label: string; className: string }> = {
-  staff: { label: "Staff only", className: "bg-muted text-muted-foreground" },
+  staff: { label: "Administrators Only", className: "bg-muted text-muted-foreground" },
   landlord: { label: "Landlord can see", className: "bg-brand-tint text-brand-text" },
   tenant: { label: "Tenant can see", className: "bg-success-tint text-success" },
 };
@@ -267,7 +267,7 @@ function DocumentRow({
 }) {
   const visibility = VISIBILITY[doc.visibility] ?? VISIBILITY.staff;
   const details = [
-    doc.unit_name ? unitWord(doc.unit_name) : "Whole property",
+    doc.unit_name ? unitWord(doc.unit_name) : "Entire Property",
     doc.file_name,
     formatBytes(doc.byte_size),
     `Added ${formatDate(doc.created_at)}`,

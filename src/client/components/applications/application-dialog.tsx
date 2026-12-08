@@ -110,7 +110,7 @@ export function ApplicationDialog({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {application ? "Edit rental application" : "New rental application"}
+              {application ? "Edit Rental Application" : "Add Rental Application"}
             </DialogTitle>
           </DialogHeader>
           <div className="grid max-h-[70vh] gap-3 overflow-y-auto py-2 sm:grid-cols-2">
@@ -153,7 +153,7 @@ export function ApplicationDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="app-movein">Desired move-in</Label>
+              <Label htmlFor="app-movein">Desired Move-In Date</Label>
               <Input
                 id="app-movein"
                 type="date"
@@ -201,7 +201,7 @@ export function ApplicationDialog({
           <DialogFooter className="gap-2 sm:justify-between">
             {application && canDelete ? (
               <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
-                Delete
+                Delete Rental Application
               </Button>
             ) : (
               <span />
@@ -215,7 +215,7 @@ export function ApplicationDialog({
                 disabled={saving || !firstName.trim() || !lastName.trim()}
                 onClick={() => void save()}
               >
-                {saving ? "Saving…" : "Save"}
+                {saving ? "Saving…" : application ? "Save Changes" : "Save Rental Application"}
               </Button>
             </div>
           </DialogFooter>
@@ -225,8 +225,8 @@ export function ApplicationDialog({
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete application for “${application?.first_name} ${application?.last_name}”?`}
-        description="This removes the rental applicant record. It does not affect portal user accounts."
-        confirmLabel="Delete"
+        description="This removes the rental applicant record. It does not affect portal accounts."
+        confirmLabel="Delete Rental Application"
         onConfirm={() => void remove()}
       />
     </>

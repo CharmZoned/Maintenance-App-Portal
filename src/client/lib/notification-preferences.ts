@@ -89,7 +89,7 @@ export function categoriesFromRows(
 }
 
 const UNAVAILABLE_PREFS =
-  "Notification preferences are not available on this environment yet. In-app alerts still work.";
+  "Notification preferences are not available on this environment yet. In-app notifications still work.";
 
 export async function loadNotificationPreferences(
   userId: string,

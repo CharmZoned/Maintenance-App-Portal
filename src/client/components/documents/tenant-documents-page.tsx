@@ -104,10 +104,10 @@ function secondaryFileName(doc: PropertyDocument): string | null {
   return file;
 }
 
-/** Building-wide docs (no unit) stay "Whole property" — never borrow the tenant's unit. */
+/** Building-wide docs (no unit) stay "Entire Property" — never borrow the tenant's unit. */
 function unitScopeLabel(doc: PropertyDocument): string {
   if (doc.unit_name?.trim()) return `Unit ${doc.unit_name.trim()}`;
-  return "Whole property";
+  return "Entire Property";
 }
 
 function scopeGroupKey(doc: PropertyDocument): string {
@@ -479,7 +479,7 @@ function DocumentRow({
           className="h-11 w-full px-3 text-brand-text md:w-[108px] md:shrink-0"
           onClick={onSelect}
         >
-          Preview
+          View Details
         </Button>
       </div>
     </div>

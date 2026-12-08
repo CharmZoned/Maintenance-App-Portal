@@ -73,7 +73,7 @@ function PortalMessagesPage({
   const isDirect = selected?.kind === "direct";
 
   const meta =
-    state === "loading" ? "Loading…" : state === "error" ? "Couldn’t load" : unreadCount > 0 ? `${unreadCount} unread` : "Inbox";
+    state === "loading" ? "Loading…" : state === "error" ? "Couldn’t load" : unreadCount > 0 ? `${unreadCount} unread` : "All caught up";
 
   const showPane = Boolean(inbox.mobileThread && (selected || unavailable));
 
@@ -82,14 +82,17 @@ function PortalMessagesPage({
       <ConversationUnavailable onBack={inbox.closeThread} />
     </div>
   ) : selected ? (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <section
+      aria-label={isDirect ? `Messages with ${selected.title}` : `Messages about ${selected.title}`}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="flex h-[100px] shrink-0 items-center gap-2 border-b border-border px-4 md:px-5">
         <button
           type="button"
           className="-ml-2 inline-flex min-h-11 min-w-11 items-center px-2 text-sm font-medium text-foreground md:hidden"
           onClick={inbox.closeThread}
         >
-          ← Back
+          ← Back to Messages
         </button>
         {!isDirect ? <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
         <h2 className="lg-section min-w-0 flex-1 truncate">{selected.title}</h2>
@@ -113,7 +116,7 @@ function PortalMessagesPage({
           <ErrorRetry message={inbox.threadError} onRetry={inbox.retryThread} />
         ) : isDirect ? (
           inbox.officeMessages.length === 0 ? (
-            <EmptyState message="No messages yet. Write to the office any time." />
+            <EmptyState message="No messages yet. Write to the Landlord Gopher Team any time." />
           ) : (
             inbox.officeMessages.map((m) => {
               const { label, outgoing } = officeMessageSenderLabel(m, {
@@ -142,7 +145,7 @@ function PortalMessagesPage({
             })
           )
         ) : inbox.comments.length === 0 ? (
-          <EmptyState message="No messages on this job yet. Send the first update." />
+          <EmptyState message="No messages on this maintenance request yet. Send the first update." />
         ) : (
           inbox.comments.map((c) => {
             const { label, outgoing } = commentSenderLabel(c, { currentRole: role });
@@ -164,13 +167,13 @@ function PortalMessagesPage({
       <MessageComposer
         resetKey={selected.id}
         initialValue={inbox.draft}
-        placeholder={isDirect ? "Message the office…" : "Write a message…"}
+        placeholder={isDirect ? "Message the Landlord Gopher Team…" : "Write a message…"}
         showVisibility={isTechnician && !isDirect}
         visibility={commentVisibility}
         onVisibilityChange={setCommentVisibility}
         onSend={isDirect ? (body) => inbox.sendOnOffice(body) : inbox.sendOnRequest}
       />
-    </div>
+    </section>
   ) : (
     <div className="hidden flex-1 items-center justify-center md:flex">
       <EmptyState message="Select a conversation to read and reply." />
@@ -190,7 +193,8 @@ function PortalMessagesPage({
         <ErrorRetry message={inbox.error ?? undefined} onRetry={inbox.reload} />
       ) : (
         <div className="-mx-[var(--page-gutter,1.5rem)] -mb-6 -mt-2 flex min-h-[calc(100vh-var(--page-content-top,8rem))] border-t border-border md:min-h-[calc(100vh-var(--page-content-top,7rem))]">
-          <div
+          <section
+            aria-label="Message list"
             className={
               showPane
                 ? "hidden w-full md:block md:w-[420px] md:shrink-0 md:border-r md:border-border"
@@ -200,7 +204,7 @@ function PortalMessagesPage({
             {threads.map((t) => (
               <MessageThreadRow key={t.id} thread={t} selected={t.id === selected?.id} onSelect={() => inbox.openThread(t)} />
             ))}
-          </div>
+          </section>
           <div className={showPane ? "flex min-w-0 flex-1 flex-col" : "hidden min-w-0 flex-1 flex-col md:flex"}>
             {threadPane}
           </div>

@@ -69,7 +69,7 @@ describe("changedPriceFields", () => {
   });
 
   test("an invalid value stops the save with a message naming the field", () => {
-    expect(() => changedPriceFields({ workerPrice: "12abc", landlordPrice: "190" }, stored)).toThrow(/Worker price/);
+    expect(() => changedPriceFields({ workerPrice: "12abc", landlordPrice: "190" }, stored)).toThrow(/Technician pay/);
     expect(() => changedPriceFields({ workerPrice: "140", landlordPrice: "-1" }, stored)).toThrow(/Landlord price/);
   });
 });

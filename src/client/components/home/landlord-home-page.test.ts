@@ -296,8 +296,8 @@ describe("buildReadyHome", () => {
     const late = model.attention[0];
     expect(late.kind).toBe("link");
     if (late.kind === "link") {
-      expect(late.title).toBe(`Unit 1B rent 15 days late · ${formatMoney(725)} outstanding`);
-      expect(late.context).toBe("Maple Court · Raj Patel · Late 15 days");
+      expect(late.title).toBe(`Unit 1B rent 15 days overdue · ${formatMoney(725)} outstanding`);
+      expect(late.context).toBe("Maple Court · Raj Patel · Overdue 15 days");
       expect(late.href).toBe("/properties/1");
     }
     const hold = model.attention[3];
@@ -313,7 +313,7 @@ describe("buildReadyHome", () => {
     }
     expect(model.attentionPartial).toBe(false);
     expect(model.rent.headline).toContain(formatMoney(725 + 400));
-    expect(model.rent.pendingLine).toBe(`Awaiting verification ${formatMoney(250)} · Zelle`);
+    expect(model.rent.pendingLine).toBe(`Awaiting Payment Verification ${formatMoney(250)} · Zelle`);
     expect(model.maintenance.countLine).toBe("1 open · 1 on hold");
     expect(model.maintenance.rows[0]?.title).toBe("#MR-000995 Boiler · Birch House");
     expect(model.maintenance.rows[0]?.href).toBe("/maintenance/995");
@@ -352,10 +352,10 @@ describe("buildReadyHome", () => {
 
     const html = visibleText(renderReady(model));
     expect(html).toContain("Nothing needs you right now.");
-    expect(html).toContain("Urgent repairs, late rent, leases ending soon and anything waiting on you will show up here.");
+    expect(html).toContain("Emergency requests, overdue rent, leases ending soon and anything waiting on you will show up here.");
     expect(html).toContain("All clear");
     expect(html).toContain("No payments awaiting verification");
-    expect(html).toContain("View rent roll");
+    expect(html).toContain("View Rent Summary");
     expect(html).toContain("Office phone:");
     expect(html).toContain("To be confirmed");
     expect(html).not.toContain("Document shared");
@@ -382,7 +382,7 @@ describe("buildReadyHome", () => {
     expect(html).toContain("Some of this list couldn't be loaded.");
     expect(html).toContain("Rent totals couldn't be loaded.");
     expect(html).not.toContain("No payments awaiting verification");
-    expect(html).not.toContain("Awaiting verification");
+    expect(html).not.toContain("Awaiting Payment Verification");
   });
 
   it("prefixes a new office document and keeps it off the list when it is the least urgent", () => {
@@ -408,7 +408,7 @@ describe("buildReadyHome", () => {
     const doc = onlyDoc.attention[0];
     expect(doc?.kind).toBe("document");
     if (doc?.kind === "document") {
-      expect(doc.model.title).toBe("New document from Landlord Gopher · Boiler service report.pdf");
+      expect(doc.model.title).toBe("New document from the Landlord Gopher Team · Boiler service report.pdf");
     }
     expect(
       onlyDoc.activity.days.flatMap((day) => day.items).some((item) => item.event.includes("Boiler service report.pdf")),
@@ -442,7 +442,7 @@ describe("landlord home rent card adds up in cents (D8)", () => {
     });
     expect(model.rent.headline).toBe("$100.10 of $100.30 collected");
     expect(model.rent.caption).toBe("$0.20 outstanding");
-    expect(model.rent.pendingLine).toBe("Awaiting verification $0.30 · Zelle");
+    expect(model.rent.pendingLine).toBe("Awaiting Payment Verification $0.30 · Zelle");
   });
 });
 
@@ -472,8 +472,8 @@ describe("LandlordHomePage states", () => {
     expect(html).toContain("Loading home");
     expect(html).toContain("Good ");
     expect(html).toContain("Lena");
-    expect(html).toContain("Message Landlord Gopher");
-    expect(html).not.toContain("Report an issue");
+    expect(html).toContain("Message the Landlord Gopher Team");
+    expect(html).not.toContain("Request Maintenance");
   });
 
   it("does not greet the owner by a role-word email while their name loads", () => {
@@ -495,7 +495,7 @@ describe("LandlordHomePage states", () => {
   it("shows the portfolio error copy and a retry", () => {
     const html = visibleText(renderPage({ loading: false, error: "offline", properties: [] }));
     expect(html).toContain(
-      "We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message Landlord Gopher.",
+      "We couldn't load your portfolio. Check your connection and try again. If it keeps happening, message the Landlord Gopher Team.",
     );
     expect(html).toContain("Retry");
     expect(html).toContain(monthYear);
@@ -506,10 +506,10 @@ describe("LandlordHomePage states", () => {
     const html = visibleText(renderPage({ loading: false, error: null, properties: [] }));
     expect(html).toContain("No properties are linked to your account yet.");
     expect(html).toContain(
-      "Landlord Gopher links your properties once your management agreement is set up. Message us and we'll get you connected.",
+      "The Landlord Gopher Team links your properties once your management agreement is set up. Message us and we'll get you connected.",
     );
     expect(html).toContain(`No properties linked yet · ${monthYear}`);
-    expect(html).not.toContain("Report an issue");
+    expect(html).not.toContain("Request Maintenance");
   });
 });
 
@@ -580,8 +580,8 @@ describe("landlord home review fixes", () => {
       },
       {
         id: "office:u-lena",
-        name: "Landlord Gopher office",
-        preview: "Landlord Gopher: It was $120.",
+        name: "Landlord Gopher Team",
+        preview: "Landlord Gopher Team: It was $120.",
         icon: "user",
         unread: true,
       },
@@ -672,7 +672,7 @@ describe("landlord home: billed spend and urgent requests", () => {
     marketed: null,
   };
 
-  it("shows the Billed figure from completed requests, the same as the Maintenance page", () => {
+  it("shows the Completed Maintenance Total from completed requests, the same as the Maintenance page", () => {
     const model = buildReadyHome({
       ...base,
       orders: [order({ id: 4, title: "Leak", status: "open", created_at: "2026-11-10T08:00:00", landlord_price: 400 })],
@@ -682,16 +682,16 @@ describe("landlord home: billed spend and urgent requests", () => {
         order({ id: 3, title: "Elsewhere", status: "closed", created_at: "2026-11-02T08:00:00", completed_at: "2026-11-12T08:00:00", landlord_price: 999, property_id: 99 }),
       ],
     });
-    expect(model.maintenance.billedLine).toBe(`Billed: ${formatMoney(120)} this month · ${formatMoney(200)} this year`);
+    expect(model.maintenance.billedLine).toBe(`Completed Maintenance Total: ${formatMoney(120)} this month · ${formatMoney(200)} this year`);
     const html = visibleText(renderReady(model));
-    expect(html).toContain(`Billed: ${formatMoney(120)} this month`);
+    expect(html).toContain(`Completed Maintenance Total: ${formatMoney(120)} this month`);
     expect(html).not.toContain("Spend isn't on these requests yet.");
   });
 
   it("says when billed amounts could not be loaded instead of showing zero", () => {
     const model = buildReadyHome({ ...base, orders: [], billed: null });
     expect(model.maintenance.billedLine).toBeNull();
-    expect(visibleText(renderReady(model))).toContain("Billed amounts couldn't be loaded.");
+    expect(visibleText(renderReady(model))).toContain("Completed Maintenance Total couldn't be loaded.");
   });
 
   it("puts open Emergency and High requests in Needs your attention, linked to the request", () => {
@@ -709,7 +709,7 @@ describe("landlord home: billed spend and urgent requests", () => {
     expect(links.map((item) => item.id)).toEqual(["priority-7", "rent-10", "priority-6"]);
     expect(links[0]).toMatchObject({ title: "Emergency · Gas smell", href: "/maintenance/7" });
     expect(links[0].context).toContain("On hold");
-    expect(links[2]).toMatchObject({ title: "High priority · Outlet sparks", href: "/maintenance/6" });
+    expect(links[2]).toMatchObject({ title: "High Priority · Outlet sparks", href: "/maintenance/6" });
     expect(links[2].context).toBe("#MR-001006 · Maple Court · Unit 2B · New");
   });
 });
@@ -761,11 +761,11 @@ describe("landlord mobile home", () => {
     expect(grid).toContain('href="/properties"');
     expect(grid).toContain('href="/maintenance"');
     expect(grid).toContain('href="/messages"');
-    expect(grid).toContain("Unread messages");
+    expect(grid).toContain("Unread Conversations");
     expect(html).toContain("7 unread conversations");
     expect(grid).not.toContain("aria-expanded");
-    expect(html).toContain("Report issue");
-    expect(html).toContain("Message office");
+    expect(html).toContain("Request Maintenance");
+    expect(html).toContain("Message the Landlord Gopher Team");
     expect(html).not.toContain("fixed inset-x-0");
   });
 
@@ -774,7 +774,7 @@ describe("landlord mobile home", () => {
     expect(html).toContain("Partial data");
     const grid = html.match(/<ul[^>]*aria-label="Portfolio"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
     const rentTile = grid.match(/<a[^>]*href="\/rent"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
-    expect(rentTile).toContain("Rent collected");
+    expect(rentTile).toContain("Rent Collected");
     expect(rentTile).toContain("Unavailable");
     expect(html).toContain("Unread count unavailable");
     expect(html).not.toContain("Nothing needs you right now");

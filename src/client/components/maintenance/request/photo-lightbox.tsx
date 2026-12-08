@@ -29,8 +29,8 @@ export interface PhotoLightboxProps {
 
 const ROLE_FALLBACK: Record<string, string> = {
   tenant: "Tenant",
-  maintenance: "Worker",
-  admin: "Office",
+  maintenance: "Maintenance Technician",
+  admin: "Landlord Gopher Team",
   landlord: "Landlord",
 };
 

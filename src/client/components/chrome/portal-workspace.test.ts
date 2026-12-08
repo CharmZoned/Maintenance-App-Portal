@@ -72,9 +72,9 @@ describe("portal phone navigation", () => {
     const originalLocation = window.location.href;
     await render(vi.fn(), undefined, { role: "landlord", path: "/home", search: "?section=activity" });
     await openMenu();
-    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Recent activity");
+    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Recent Activity");
     await render(vi.fn(), undefined, { role: "landlord", path: "/rent", search: "" });
-    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Rent");
+    expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Rent Summary");
     expect(window.location.href).toBe(originalLocation);
     expect(host.querySelector('nav a[href="/rent"]')).toBeNull();
   });
@@ -95,7 +95,7 @@ describe("portal phone navigation", () => {
     // A dropdown sized to its items: no full-height panel or dialog.
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     const items = [...menu()!.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')];
-    expect(items.map((a) => a.textContent)).toEqual(["Home", "Requests", "Messages", "Documents"]);
+    expect(items.map((a) => a.textContent)).toEqual(["Home", "Maintenance Requests", "Messages", "Documents"]);
     expect(menu()!.querySelector('[aria-current="page"]')?.textContent).toBe("Home");
     await act(async () => items.find((a) => a.textContent === "Messages")!.click());
     expect(onNavigate).toHaveBeenCalledWith("/messages");

@@ -163,8 +163,8 @@ describe("LandlordShareDocumentDialog", () => {
     // Radix may mark selection via data-state on the item matching value 11.
     const optionTexts = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent?.trim());
     expect(optionTexts).toContain("1A");
-    expect(optionTexts).toContain("Whole building");
-    // Preset must still be unit 11 — not coerced to Whole building.
+    expect(optionTexts).toContain("Entire Property");
+    // Preset must still be unit 11 — not coerced to Entire Property.
     expect(selected?.textContent?.trim() === "1A" || document.body.textContent?.includes("1A")).toBe(true);
 
     const fileInput = document.querySelector("#landlord-doc-file") as HTMLInputElement;

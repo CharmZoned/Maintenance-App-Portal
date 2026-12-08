@@ -4,6 +4,8 @@
 **Preferred base:** `staging`  
 **Verdict date:** 2026-12-01 (America/New_York)
 
+> **Terminology note (2026-12-03).** This document predates the approved terminology in [docs/terminology/](../terminology/README.md). Earlier labels are kept for searchability; current equivalents: “rent ledger” → **Rent Management** (D28); “staff notes” → **Landlord Gopher Notes** (D10); “work order” → **Maintenance Request** (D17).
+
 ---
 
 ## Verdict

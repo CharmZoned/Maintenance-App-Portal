@@ -18,7 +18,7 @@ import { getOfficeContact, updateOfficeContact } from "@/lib/data";
  */
 export function SettingsPage({ navigate }: { navigate?: (href: string) => void }) {
   return (
-    <PageShell title="Office settings" meta="Rent defaults, office contact and people">
+    <PageShell title="Office Settings" meta="Rent defaults, office contact and people">
       <div className="grid gap-4 lg:grid-cols-2">
         <RentDefaultsCard />
         <OfficeContactCard />
@@ -255,7 +255,7 @@ function OfficeContactCard() {
     <Card className="p-6">
       <h2 className="mb-1 text-sm font-semibold">Office contact</h2>
       <p className="mb-4 text-xs text-muted-foreground">
-        Shown to tenants and owners for help and urgent repairs. A blank line uses the site's default, if one is
+        Shown to tenants and landlords as the Landlord Gopher Team contact for help and urgent repairs. A blank line uses the site's default, if one is
         set.
       </p>
       {load === "loading" ? (
@@ -310,14 +310,14 @@ function OfficeContactCard() {
 
 function PeopleLinksCard({ navigate }: { navigate?: (href: string) => void }) {
   const links = [
-    { label: "Vendors", detail: "Add and edit vendors", href: "/people?tab=vendors" },
-    { label: "Team", detail: "Maintenance staff, trades and alerts", href: "/people?tab=team" },
-    { label: "Approvals", detail: "New sign-ups waiting for review", href: "/people?tab=approvals" },
+    { label: "Vendors", detail: "Create and edit vendors", href: "/people?tab=vendors" },
+    { label: "Landlord Gopher Team Directory", detail: "Team members, trades and alerts", href: "/people?tab=team" },
+    { label: "Account Approvals", detail: "New sign-ups waiting for review", href: "/people?tab=approvals" },
   ];
   return (
     <Card className="p-6">
       <h2 className="mb-1 text-sm font-semibold">People</h2>
-      <p className="mb-4 text-xs text-muted-foreground">Vendors, the team and approvals are managed in People.</p>
+      <p className="mb-4 text-xs text-muted-foreground">Vendors, the Landlord Gopher Team Directory and account approvals are managed in People.</p>
       <div className="grid gap-2 sm:grid-cols-3">
         {links.map((link) => (
           <a

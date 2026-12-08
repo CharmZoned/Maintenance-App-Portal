@@ -3,11 +3,13 @@ import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STATUS_STYLES } from "@/components/patterns/status-chip";
-import type { TimelineEntry } from "@/lib/request-timeline";
+import type { TimelineEntry, TimelineRoleTag } from "@/lib/request-timeline";
 import { cn } from "@/lib/utils";
 
 /**
- * Request timeline + message box (Figma "UPGRADED — Request" Timeline; spec §2.4).
+ * Request history + message box (Figma "UPGRADED — Request" Timeline; spec §2.4).
+ * Visible heading "Messages" (terminology D23); the section's accessible name
+ * adds the request ("Messages for Kitchen faucet leaking #MR-001000").
  *
  * Entries come from buildTimeline(order, activity, messages, people, role) in
  * src/client/lib/request-timeline.ts: oldest first, each at its own time,
@@ -17,13 +19,13 @@ import { cn } from "@/lib/utils";
  *   - Event (reported / status change): dot marker, sentence, then
  *     "time · role tag" and the status tag.
  *   - Message: 24px initials avatar, "Name · Role · time", then the text.
- *   - Internal note: the message inside a warning-tinted box headed
- *     "Internal — not visible to tenant or landlord".
- *   - Composer: staff get an "Internal only" switch (off by default; replaces
- *     the old "Visible to tenant" checkbox); the tenant replies here on the page.
+ *   - Internal Message: the message inside a warning-tinted box headed
+ *     "Internal Message — not visible to tenant or landlord".
+ *   - Composer: staff get an "Internal Message" switch (off by default = a
+ *     Shared Message; terminology D10); the tenant replies here on the page.
  */
 export interface RequestTimelineComposer {
-  /** Staff only: show the "Internal only" switch (off by default). */
+  /** Staff only: show the "Internal Message" switch (off by default). */
   showInternalToggle: boolean;
   posting?: boolean;
   /**
@@ -42,9 +44,14 @@ export interface RequestTimelineProps {
   composer: RequestTimelineComposer | null;
   /**
    * Shown as a locked strip in place of the composer, e.g.
-   * "This request is completed. Messages are closed."
+   * "Messaging unavailable in this request" (terminology D11).
    */
   readOnlyNote?: string;
+  /**
+   * The request this panel belongs to ("Kitchen faucet leaking #MR-001000"):
+   * the section's accessible name becomes "Messages for …" (D23).
+   */
+  requestLabel?: string;
   /** Admin on a completed request: a secondary "Reopen" button in the locked strip. */
   onReopen?: () => void;
   reopenBusy?: boolean;
@@ -63,14 +70,17 @@ export function RequestTimeline({
   onReopen,
   reopenBusy,
   composerOnPhone = true,
+  requestLabel,
 }: RequestTimelineProps) {
+  const label = requestLabel?.trim();
   return (
     <section
       className="flex flex-col gap-4 rounded-md border border-border bg-card p-4 md:p-5"
-      aria-labelledby="request-timeline-heading"
+      aria-labelledby={label ? undefined : "request-timeline-heading"}
+      aria-label={label ? `Messages for ${label}` : undefined}
     >
       <h2 id="request-timeline-heading" className="lg-section text-foreground">
-        Timeline
+        Messages
       </h2>
       {entries.length === 0 ? (
         <p className="text-sm leading-5 text-muted-foreground">No updates yet.</p>
@@ -110,9 +120,16 @@ function TimelineRow({ entry, when }: { entry: TimelineEntry; when: string }) {
   return entry.kind === "message" ? <MessageRow entry={entry} when={when} /> : <EventRow entry={entry} when={when} />;
 }
 
+/** Visible role words (terminology D01 / D03); the stored tag stays as built. */
+const ROLE_TAG_LABEL: Partial<Record<TimelineRoleTag, string>> = {
+  Admin: "Administrator",
+  Maintenance: "Maintenance Technician",
+};
+
 /** "Name · Role" — the tag is left out when it would repeat the name ("Landlord Gopher"). */
 function roleTagFor(entry: TimelineEntry): string | null {
-  return entry.actor.role === entry.actor.name ? null : entry.actor.role;
+  if (entry.actor.role === entry.actor.name) return null;
+  return ROLE_TAG_LABEL[entry.actor.role] ?? entry.actor.role;
 }
 
 function Avatar({ initials }: { initials: string }) {
@@ -208,7 +225,7 @@ function MessageRow({ entry, when }: { entry: TimelineEntry; when: string }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-sm bg-warning-tint p-3">
           <p className="flex items-center gap-1 text-xs font-medium leading-4 text-warning">
             <Lock className="size-3 shrink-0" aria-hidden />
-            Internal — not visible to tenant or landlord
+            Internal Message — not visible to tenant or landlord
           </p>
           <div className="flex flex-col gap-0.5">
             {who}
@@ -250,7 +267,7 @@ function InternalSwitch({ checked, onChange }: { checked: boolean; onChange: (ne
         />
       </button>
       <label htmlFor={id} className="cursor-pointer text-sm leading-5 text-foreground">
-        Internal only
+        Internal Message
       </label>
     </div>
   );
@@ -298,8 +315,8 @@ export function RequestComposer({
         <Input
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder={composer.placeholder ?? (internal ? "Write an internal note…" : "Write a message…")}
-          aria-label={internal ? "Internal note" : "Message"}
+          placeholder={composer.placeholder ?? (internal ? "Write an internal message…" : "Write a message…")}
+          aria-label={composer.showInternalToggle ? (internal ? "Internal Message" : "Shared Message") : "Message"}
           className="flex-1 max-md:h-11"
         />
         <Button type="submit" className="max-md:h-11 max-md:px-4" disabled={busy || !body.trim()}>

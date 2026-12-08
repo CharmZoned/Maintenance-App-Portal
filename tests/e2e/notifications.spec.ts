@@ -25,12 +25,12 @@ test.describe("[R6] Notification bell and Account prefs", () => {
     await expect(panel).toBeHidden();
   });
 
-  test("Mark all read is labeled and does not claim a global unread total of the cap", async ({ page }) => {
+  test("Mark All as Read is labeled and does not claim a global unread total of the cap", async ({ page }) => {
     await signIn(page, "admin");
     await page.getByRole("button", { name: /^Notifications/ }).first().click();
     const panel = page.getByRole("dialog", { name: "Notifications" });
     await expect(panel).toBeVisible();
-    const mark = panel.getByRole("button", { name: /Mark all/i });
+    const mark = panel.getByRole("button", { name: "Mark All as Read" });
     if (await mark.count()) {
       await expect(mark).toBeVisible();
     }
@@ -38,13 +38,13 @@ test.describe("[R6] Notification bell and Account prefs", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("Account prefs save to the account and default email/phone off", async ({ page }) => {
+  test("Account prefs save to the account and default email/device notifications off", async ({ page }) => {
     await signIn(page, "tenant");
     await page.goto("/account?section=notifications");
     await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
     await expect(page.getByText(/save to your account/i)).toBeVisible();
     const email = page.getByRole("switch", { name: "Email" }).first();
-    const phone = page.getByRole("switch", { name: "Phone" }).first();
+    const phone = page.getByRole("switch", { name: "Device Notifications" }).first();
     await expect(email).toBeVisible();
     await expect(phone).toBeVisible();
     await expect(email).toHaveAttribute("aria-checked", "false");
@@ -73,13 +73,13 @@ test.describe("[R6] Notification UI at phone width", () => {
   });
 });
 
-test.describe("[R6] Phone setup copy (not physical lock-screen proof)", () => {
-  test("Account explains phone notifications without claiming they are already on", async ({ page }) => {
+test.describe("[R6] Device Notifications setup copy (not physical lock-screen proof)", () => {
+  test("Account explains device notifications without claiming they are already on", async ({ page }) => {
     await signIn(page, "tenant");
     await page.goto("/account?section=notifications");
-    await expect(page.getByRole("heading", { name: "Phone notifications" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Device Notifications" })).toBeVisible();
     await expect(
-      page.getByText(/not configured on this site yet|Enable phone notifications|Home Screen/i).first(),
+      page.getByText(/not yet set up to send device notifications|Enable Device Notifications|Home Screen/i).first(),
     ).toBeVisible();
     await expect(page.getByRole("switch", { name: "Push on this device" })).toHaveCount(0);
   });

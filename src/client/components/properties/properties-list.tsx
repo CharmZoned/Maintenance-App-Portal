@@ -84,7 +84,7 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
         canMutatePortfolio && properties.length > 0 ? (
           <Button onClick={openNew}>
             <Plus className="h-4 w-4" />
-            New property
+            Add Property
           </Button>
         ) : null
       }
@@ -185,7 +185,7 @@ function LandlordPropertiesList({ navigate }: { navigate: Navigate }) {
         canMutatePortfolio && properties.length > 0 ? (
           <Button onClick={() => { setEditing(undefined); setDialogOpen(true); }}>
             <Plus className="h-4 w-4" />
-            New property
+            Add Property
           </Button>
         ) : null
       }

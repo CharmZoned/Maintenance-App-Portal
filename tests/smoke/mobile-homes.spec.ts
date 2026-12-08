@@ -49,7 +49,7 @@ for (const role of roles) {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       if (role === "admin") {
-        const actions = page.getByRole("button", { name: "New request", exact: true }).locator("..");
+        const actions = page.getByRole("button", { name: "Request Maintenance", exact: true }).locator("..");
         const group = (await actions.boundingBox())!;
         const buttons = await actions.locator(":scope > button").evaluateAll(nodes => nodes.map(node => {
           const box = node.getBoundingClientRect();
@@ -133,10 +133,10 @@ for (const role of roles) {
         await page.waitForTimeout(300); // let the open animation finish for the capture
         await page.screenshot({ path: path.join(folder, `${role}-menu.png`) });
         if (role === "landlord") {
-          for (const name of ["Rent", "Recent activity", "Maintenance", "Properties"]) {
+          for (const name of ["Rent Summary", "Recent Activity", "Maintenance Requests", "Properties"]) {
             await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
           }
-          await menu.getByRole("menuitem", { name: "Recent activity", exact: true }).click();
+          await menu.getByRole("menuitem", { name: "Recent Activity", exact: true }).click();
           await expect(page.getByRole("heading", { level: 1, name: "Recent activity", exact: true })).toBeVisible();
           await expect(page.locator("#owner-activity [hidden]")).toHaveCount(0);
           await expect(page.locator("#owner-attention")).toHaveCount(0);
@@ -145,7 +145,7 @@ for (const role of roles) {
           await page.getByRole("link", { name: "Back to Home", exact: true }).click();
           await expect(page.locator("[data-compact-kpis]")).toBeVisible();
           await menuButton.click();
-          await menu.getByRole("menuitem", { name: "Rent", exact: true }).click();
+          await menu.getByRole("menuitem", { name: "Rent Summary", exact: true }).click();
           await expect.poll(() => new URL(page.url()).pathname).toBe("/rent");
           await expect(page.getByRole("heading", { name: /Rent/i }).first()).toBeVisible();
           await page.goBack();

@@ -114,7 +114,7 @@ export function LandlordRentRollPage({
 
   return (
     <PageShell
-      title={<LandlordPortalTitle crumb="Landlord portal / Home / Rent" />}
+      title={<LandlordPortalTitle crumb="Landlord Portal / Home / Rent Summary" />}
       width="max-w-6xl"
     >
       <Button type="button" variant="ghost" size="touch" className="-ml-2" onClick={() => navigate("/home")}>
@@ -128,13 +128,13 @@ export function LandlordRentRollPage({
         description={model.description}
         action={
           <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
-            Message Landlord Gopher
+            Message the Landlord Gopher Team
           </Button>
         }
       />
 
       {loading ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Loading rent roll">
+        <div className="space-y-4" aria-busy="true" aria-label="Loading Rent Summary">
           <div className="h-12 animate-pulse rounded-sm bg-muted" />
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div className="h-28 animate-pulse rounded-sm bg-muted" />
@@ -146,15 +146,15 @@ export function LandlordRentRollPage({
         </div>
       ) : error ? (
         <StatusBanner
-          title="We couldn't load the rent roll."
-          body="Check your connection and try again. If this keeps happening, message Landlord Gopher."
+          title="We couldn't load the Rent Summary."
+          body="Check your connection and try again. If this keeps happening, message the Landlord Gopher Team."
           actions={
             <>
               <Button type="button" variant="secondary" size="touch" onClick={() => setReloadKey((k) => k + 1)}>
                 Try again
               </Button>
               <Button type="button" variant="secondary" size="touch" onClick={() => navigate(officeMessageHref())}>
-                Message Landlord Gopher
+                Message the Landlord Gopher Team
               </Button>
             </>
           }
@@ -187,12 +187,12 @@ export function LandlordRentRollPage({
               {(
                 [
                   { id: "all", label: "All" },
-                  { id: "late", label: model.lateCount ? `Late · ${model.lateCount}` : "Late" },
+                  { id: "late", label: model.lateCount ? `Overdue · ${model.lateCount}` : "Overdue" },
                   {
                     id: "awaiting",
                     label: model.awaitingCount
-                      ? `Awaiting verification · ${model.awaitingCount}`
-                      : "Awaiting verification",
+                      ? `Awaiting Payment Verification · ${model.awaitingCount}`
+                      : "Awaiting Payment Verification",
                   },
                 ] as const
               ).map((tab) => (

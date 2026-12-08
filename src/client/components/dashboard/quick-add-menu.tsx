@@ -15,7 +15,7 @@ import { AdminButton } from "./dashboard-primitives";
  * published from the portal: every entry here must do what it says.
  */
 export const QUICK_ADD_ACTIONS = [
-  { id: "add-property", label: "Add property" },
+  { id: "add-property", label: "Add Property" },
   { id: "add-tenant", label: "Add tenant" },
   { id: "record-payment", label: "Record payment" },
   { id: "upload-document", label: "Upload document" },

@@ -172,22 +172,22 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("Assigned (staff)");
     expect(html).toContain("Actions");
     expect(html).toContain("Office only: waiting on the owner.");
-    expect(html).toContain("Internal only");
+    expect(html).toContain("Internal Message");
     expect(html).not.toContain("Visible to tenant");
     expect(html).not.toContain("Landlord conversation");
-    expect(html).toContain("Worker $42 · Landlord $55");
+    expect(html).toContain("Technician Pay $42 · Landlord Price $55");
   });
 
   it("tenant: same page, worker's name, no actions or internal notes, replies on the page", () => {
     const html = render({ role: "tenant", viewerTenantId: 1 });
     expect(html).toContain("Kitchen faucet leaking");
-    expect(html).toContain("Requests");
+    expect(html).toContain("Maintenance Requests");
     expect(html).toContain("Sam Fixit · Maintenance");
     expect(html).not.toContain("Assigned (staff)");
     expect(html).not.toContain("Office only: waiting on the owner.");
     expect(html).toContain("The drip is getting worse.");
     expect(html).toContain("Send");
-    expect(html).not.toContain("Internal only");
+    expect(html).not.toContain("Internal Message");
     expect(html).not.toContain("Open request conversation");
     expect(html).not.toContain(">Updates<");
     expect(html).not.toContain(">Actions<");
@@ -213,7 +213,7 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("Office only: waiting on the owner.");
     expect(html).toContain('aria-label="Message"');
     expect(html).toContain(">Send<");
-    expect(html).not.toContain("Internal only");
+    expect(html).not.toContain("Internal Message");
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain('type="file"');
     // In progress: the landlord price is still an estimate, so no cost is shown.
@@ -222,22 +222,22 @@ describe("one request page for every role", () => {
     expect(html).toContain("Sam Fixit started work");
   });
 
-  it("landlord: the request title is the page h1, with a way to message the office", () => {
+  it("landlord: the request title is the page h1, with a way to message the Landlord Gopher Team", () => {
     const html = render({ role: "landlord", onMessageOffice: () => undefined });
     expect(html).toMatch(/<h1[^>]*>Kitchen faucet leaking<\/h1>/);
-    expect(html).toContain("Message the office about this request");
-    expect(render({ role: "landlord" })).not.toContain("Message the office");
+    expect(html).toContain("Message the Landlord Gopher Team");
+    expect(render({ role: "landlord" })).not.toContain("Message the Landlord Gopher Team");
   });
 
-  it("landlord: a New job shows no cost; a completed one shows what was Billed", () => {
+  it("landlord: a New job shows no cost; a completed one shows the Completed Maintenance Amount", () => {
     const fresh = render({ role: "landlord", order: order({ status: "open", assigned_staff_id: null, landlord_price: 190 }) });
     expect(fresh).not.toContain("$190");
-    expect(fresh).not.toContain(">Cost<");
+    expect(fresh).not.toContain(">Completed Maintenance Amount<");
     const done = render({
       role: "landlord",
       order: order({ status: "closed", resolution_notes: "Fixed.", completed_at: "2026-11-24T10:00:00.000Z" }),
     });
-    expect(done).toContain(">Billed<");
+    expect(done).toContain(">Completed Maintenance Amount<");
     expect(done).toContain("$55");
   });
 
@@ -315,7 +315,7 @@ describe("one request page for every role", () => {
       tenant_fix_responded_at: "2026-11-24T11:00:00.000Z",
     });
     const html = render({ order: done });
-    expect(html).toContain("Tenant check");
+    expect(html).toContain("Tenant Feedback");
     expect(html).toContain("Tenant confirmed it’s fixed");
     expect(html).not.toContain("Is it fixed?");
   });
@@ -325,11 +325,11 @@ describe("one request page for every role", () => {
     expect(html).toContain("Start work");
     expect(html).toContain("Put on hold");
     expect(enabledButtons(html, "Start work").length).toBeGreaterThan(0);
-    expect(html).toContain("My jobs");
+    expect(html).toContain("My Jobs");
     expect(html).not.toContain("Edit details");
     expect(html).not.toContain("$55");
     expect(html).toContain("$42");
-    expect(html).toContain("Internal only");
+    expect(html).toContain("Internal Message");
   });
 
   it("worker who does not hold the job: Start work and Put on hold stay disabled", () => {
@@ -339,7 +339,7 @@ describe("one request page for every role", () => {
       viewerStaffId: 4,
     });
     expect(html).toContain(">Actions<");
-    expect(html).toContain(">Cost<");
+    expect(html).toContain(">Technician Pay<");
     expect(html).toContain("$42");
     expect(html).toContain("Office only: waiting on the owner.");
     const start = buttonsLabeled(html, "Start work");
@@ -363,24 +363,24 @@ describe("one request page for every role", () => {
     expect(html).not.toContain('aria-label="Message"');
   });
 
-  it("in progress, no staff id: Mark completed and Put on hold are disabled everywhere", () => {
+  it("in progress, no staff id: Mark Completed and Put on hold are disabled everywhere", () => {
     for (const viewerStaffId of [null, undefined]) {
       const html = render({ role: "maintenance", order: order({ status: "in_progress", assigned_staff_id: 4 }), viewerStaffId });
-      const complete = buttonsLabeled(html, "Mark completed");
+      const complete = buttonsLabeled(html, "Mark Completed");
       const hold = buttonsLabeled(html, "Put on hold");
-      // Actions panel and the phone bar both render Mark completed.
+      // Actions panel and the phone bar both render Mark Completed.
       expect(complete.length).toBeGreaterThan(1);
       expect(hold.length).toBeGreaterThan(0);
-      expect(enabledButtons(html, "Mark completed")).toEqual([]);
+      expect(enabledButtons(html, "Mark Completed")).toEqual([]);
       expect(enabledButtons(html, "Put on hold")).toEqual([]);
     }
   });
 
-  it("in progress, matching staff id: Mark completed and Put on hold are enabled", () => {
+  it("in progress, matching staff id: Mark Completed and Put on hold are enabled", () => {
     const html = render({ role: "maintenance", order: order({ status: "in_progress", assigned_staff_id: 4 }), viewerStaffId: 4 });
-    const complete = buttonsLabeled(html, "Mark completed");
+    const complete = buttonsLabeled(html, "Mark Completed");
     expect(complete.length).toBeGreaterThan(1);
-    expect(enabledButtons(html, "Mark completed")).toEqual(complete);
+    expect(enabledButtons(html, "Mark Completed")).toEqual(complete);
     expect(enabledButtons(html, "Put on hold").length).toBeGreaterThan(0);
   });
 
@@ -396,9 +396,9 @@ describe("one request page for every role", () => {
       order: order({ status: "closed", resolution_notes: "Replaced the faucet cartridge.", completed_at: "2026-11-24T10:00:00.000Z" }),
     });
     expect(html).toContain("Completed");
-    expect(html).toContain("What fixed it");
+    expect(html).toContain("Work Summary");
     expect(html).toContain("Replaced the faucet cartridge.");
-    expect(html).toContain("This request is completed. Messages are closed.");
+    expect(html).toContain("Messaging unavailable in this request");
   });
 
   it("admin completed: the locked strip offers Reopen", () => {
@@ -434,7 +434,7 @@ describe("one request page for every role", () => {
   it("photos fail on their own with Retry, the rest of the page still shows", () => {
     const html = render({ photos: [], photosError: "We couldn't load the photos.", onRetryPhotos: () => undefined });
     expect(html).toMatch(/load the photos/);
-    expect(html).toContain("Timeline");
+    expect(html).toContain(">Messages<");
   });
 
   it("unassigned: Not assigned yet, never a placeholder name", () => {
@@ -450,12 +450,12 @@ describe("request page helpers", () => {
     expect(requestNumberLabel({ id: 7, request_number: "MR-001006" })).toBe("#MR-001006");
     expect(requestNumberLabel({ id: 7, request_number: null })).toBe("#7");
     expect(placeLabel({ unit_name: "1A", property_name: "Maple Court" })).toBe("Unit 1A · Maple Court");
-    expect(placeLabel({ unit_name: null, property_name: "Maple Court" })).toBe("Common area · Maple Court");
+    expect(placeLabel({ unit_name: null, property_name: "Maple Court" })).toBe("Shared Area · Maple Court");
     expect(placeLabel({ unit_name: null, property_name: null })).toBe("");
-    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Worker $42");
+    expect(costLabelFor({ worker_price: 42, landlord_price: null }, "both")).toBe("Technician Pay $42");
     expect(costLabelFor({ worker_price: 42, landlord_price: 55 }, "landlord")).toBe("$55");
     // Same rule as formatMoney everywhere else (D8): cents only when there are some.
-    expect(costLabelFor({ worker_price: 42.5, landlord_price: 240.499 }, "both")).toBe("Worker $42.50 · Landlord $240.50");
+    expect(costLabelFor({ worker_price: 42.5, landlord_price: 240.499 }, "both")).toBe("Technician Pay $42.50 · Landlord Price $240.50");
     expect(costLabelFor({ worker_price: null, landlord_price: null }, "both")).toBeNull();
     expect(costLabelFor({ worker_price: 42, landlord_price: 55 }, null)).toBeNull();
   });
@@ -559,19 +559,19 @@ describe("request page: completion, offers and links", () => {
     const origin = "https://portal.test";
     const from = (path: string) => `?from=${encodeURIComponent(path)}`;
     expect(backLinkFromSearch("admin", from("/maintenance?status=New&view=board"), origin)).toEqual({
-      label: "Maintenance",
+      label: "Maintenance Requests",
       to: "/maintenance?status=New&view=board",
     });
     expect(backLinkFromSearch("admin", from("/calendar?week=2026-11-23"), origin)).toEqual({
       label: "Calendar",
       to: "/calendar?week=2026-11-23",
     });
-    expect(backLinkFromSearch("maintenance", from("/maintenance"), origin)).toEqual({ label: "My jobs", to: "/maintenance" });
+    expect(backLinkFromSearch("maintenance", from("/maintenance"), origin)).toEqual({ label: "My Jobs", to: "/maintenance" });
     // Unsafe or unknown: the role's own list.
     for (const bad of ["https://evil.test/maintenance", "//evil.test", "javascript:alert(1)", "/nope", "/maintenance/12"]) {
-      expect(backLinkFromSearch("tenant", from(bad), origin)).toEqual({ label: "Requests", to: "/maintenance" });
+      expect(backLinkFromSearch("tenant", from(bad), origin)).toEqual({ label: "Maintenance Requests", to: "/maintenance" });
     }
-    expect(backLinkFromSearch("tenant", "", origin)).toEqual({ label: "Requests", to: "/maintenance" });
+    expect(backLinkFromSearch("tenant", "", origin)).toEqual({ label: "Maintenance Requests", to: "/maintenance" });
   });
 });
 
@@ -595,14 +595,14 @@ describe("request page states", () => {
     const action = notAvailableActionFor("maintenance");
     const html = renderToStaticMarkup(
       createElement(RequestNotAvailableState, {
-        backLabel: "My jobs",
+        backLabel: "My Jobs",
         onBack: () => undefined,
         actionLabel: action.label,
         onAction: () => undefined,
       }),
     );
     expect(html).toContain("This request isn’t available. It may have been deleted, or you may not have access to it.");
-    expect(html).toContain("Go to My jobs");
+    expect(html).toContain("Go to My Jobs");
     expect(notAvailableActionFor("admin").label).toBe("Go to Dashboard");
     expect(notAvailableActionFor("tenant").label).toBe("Go to Home");
     expect(notAvailableActionFor("landlord").label).toBe("Go to Home");

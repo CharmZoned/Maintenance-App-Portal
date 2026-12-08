@@ -17,7 +17,14 @@ export const ADMIN_STATUSES: { value: WorkOrderStatus; label: string }[] = statu
 /** Cap shared by create / edit / media upload file pickers (matches DB trigger). */
 export const MAX_MAINTENANCE_PHOTOS = 5;
 
-export const WORKER_PRICE_REQUIRED = "Add a worker price before assigning this request.";
+/**
+ * Exact text the server raises (require_worker_price_for_assignment migration).
+ * Matched, never shown: do not reword it here without changing the migration.
+ */
+export const WORKER_PRICE_REQUIRED_SERVER_ERROR = "Add a worker price before assigning this request.";
+
+/** What the office sees for that refusal (terminology D12: "Technician Pay"). */
+export const WORKER_PRICE_REQUIRED = "Add technician pay before assigning this request.";
 
 /**
  * The DB keeps two caps of MAX_MAINTENANCE_PHOTOS per request: photos uploaded by
@@ -68,7 +75,7 @@ export function changedPriceFields(
 ): { worker_price?: number | null; landlord_price?: number | null } {
   const out: { worker_price?: number | null; landlord_price?: number | null } = {};
   const worker = parsePriceInput(fields.workerPrice);
-  if (!worker.ok) throw new Error("Worker price must be a number of 0 or more, like 140 or 140.50.");
+  if (!worker.ok) throw new Error("Technician pay must be a number of 0 or more, like 140 or 140.50.");
   const landlord = parsePriceInput(fields.landlordPrice);
   if (!landlord.ok) throw new Error("Landlord price must be a number of 0 or more, like 190 or 190.50.");
   // Compare in cents, so "140.50" against a stored 140.5 (or "140.50") is no change.

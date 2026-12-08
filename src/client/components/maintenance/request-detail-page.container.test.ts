@@ -515,7 +515,7 @@ describe("RequestDetailPage container lock: load states", () => {
   it("each role's loaded page", async () => {
     await mount({ role: "landlord", viewerUserId: "u-lord", viewerDisplayName: "Lou Lord" });
     step("landlord", "page");
-    await click("Message the office about this request");
+    await click("Message the Landlord Gopher Team");
     step("landlord messages the office");
   });
 
@@ -544,12 +544,12 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
       order: order({ status: "open", assigned_staff_id: null, scheduled_at: null }),
     });
     takeLog();
-    await click("Assign and schedule");
+    await click("Assign Technician and Schedule Visit");
     step("assign open", "dialog");
     await chooseNative('[role="dialog"] select', "4");
     await type("#assign-date", "2026-11-27");
     step("assign filled", "dialog");
-    await submitDialog("Assign");
+    await submitDialog("Assign Technician and Schedule Visit");
     step("assigned", "page");
   });
 
@@ -587,7 +587,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
   it("vendor: choose and save", async () => {
     await mount({ role: "admin", viewerUserId: "u-ada" });
     takeLog();
-    await click("Add vendor");
+    await click("Select Vendor");
     step("vendor open", "dialog");
     await chooseNative('[role="dialog"] select', "7");
     await submitDialog("Save");
@@ -597,7 +597,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
   it("cost: bad input, no change, then a change", async () => {
     await mount({ role: "admin", viewerUserId: "u-ada" });
     takeLog();
-    await click("Edit cost");
+    await click("Edit Maintenance Amounts");
     step("cost open", "dialog");
     await type("#cost-worker", "abc");
     await submitDialog("Save");
@@ -605,7 +605,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
     await type("#cost-worker", "42");
     await submitDialog("Save");
     step("cost unchanged closes");
-    await click("Edit cost");
+    await click("Edit Maintenance Amounts");
     await type("#cost-landlord", "60.5");
     await submitDialog("Save");
     step("cost saved");
@@ -614,7 +614,7 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
   it("cost: save fails", async () => {
     await mount({ role: "admin", viewerUserId: "u-ada" });
     takeLog();
-    await click("Edit cost");
+    await click("Edit Maintenance Amounts");
     await type("#cost-worker", "50");
     world.fail.add("updateWorkOrder");
     await submitDialog("Save");
@@ -653,11 +653,11 @@ describe("RequestDetailPage container lock: admin dialogs", () => {
   it("messages: public and internal", async () => {
     await mount({ role: "admin", viewerUserId: "u-ada" });
     takeLog();
-    await type('input[aria-label="Message"]', "On our way.");
+    await type('input[aria-label="Shared Message"]', "On our way.");
     await click("Send");
     step("sent public", "page");
     world.fail.add("addMaintenanceComment");
-    await type('input[aria-label="Message"]', "Will fail.");
+    await type('input[aria-label="Shared Message"]', "Will fail.");
     await click("Send");
     step("send failed");
   });
@@ -679,7 +679,7 @@ describe("RequestDetailPage container lock: worker", () => {
 
   it.each([
     ["scheduled", ["Start work", "Put on hold"]],
-    ["in_progress", ["Mark completed", "Put on hold"]],
+    ["in_progress", ["Mark Completed", "Put on hold"]],
   ] as const)("no staff id yet (%s): status buttons are disabled and change nothing", async (status, labels) => {
     await mount({ role: "maintenance", viewerStaffId: null, viewerUserId: "u-sam", order: order({ status }) });
     takeLog();
@@ -698,7 +698,7 @@ describe("RequestDetailPage container lock: worker", () => {
 
   it.each([
     ["scheduled", ["Start work", "Put on hold"]],
-    ["in_progress", ["Mark completed", "Put on hold"]],
+    ["in_progress", ["Mark Completed", "Put on hold"]],
   ] as const)("matching staff id (%s): status buttons are enabled", async (status, labels) => {
     await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam", order: order({ status }) });
     for (const label of labels) expect(findButton(label).disabled, label).toBe(false);
@@ -707,7 +707,7 @@ describe("RequestDetailPage container lock: worker", () => {
   it("complete: needs a photo, upload one, then complete", async () => {
     await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam" });
     takeLog();
-    await click("Mark completed");
+    await click("Mark Completed");
     step("complete open", "dialog");
     await type('[role="dialog"] textarea', "Replaced the cartridge.");
     const input = openDialogNode().querySelector<HTMLInputElement>('input[type="file"]');
@@ -720,17 +720,17 @@ describe("RequestDetailPage container lock: worker", () => {
     world.photos = [tenantPhoto, { ...missingWorkerPhoto, missing: false, url: "https://example.test/b.jpg" }];
     await mount({ role: "maintenance", viewerStaffId: 4, viewerUserId: "u-sam" });
     takeLog();
-    await click("Mark completed");
+    await click("Mark Completed");
     await type('[role="dialog"] textarea', "Replaced the cartridge.");
     world.fail.add("updateWorkOrder");
     world.failMessage = "completion photo required";
-    await submitDialog("Mark completed");
+    await submitDialog("Mark Completed");
     step("complete photo refused", "dialog");
     world.failMessage = "network";
-    await submitDialog("Mark completed");
+    await submitDialog("Mark Completed");
     step("complete failed", "dialog");
     world.fail.delete("updateWorkOrder");
-    await submitDialog("Mark completed");
+    await submitDialog("Mark Completed");
     step("completed", "page");
   });
 

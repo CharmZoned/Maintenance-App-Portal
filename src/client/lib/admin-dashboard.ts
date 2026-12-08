@@ -326,7 +326,7 @@ interface Person {
 }
 
 const ROLE_TITLE: Record<RoleWord, string> = {
-  admin: "Admin",
+  admin: "Administrator",
   landlord: "Landlord",
   tenant: "Tenant",
   team: "Team",
@@ -336,7 +336,7 @@ const ROLE_TITLE: Record<RoleWord, string> = {
 
 /** How an unnamed actor is referred to at the start of a sentence. */
 const ROLE_ANONYMOUS: Record<RoleWord, string> = {
-  admin: "An admin",
+  admin: "An administrator",
   landlord: "A landlord",
   tenant: "A tenant",
   team: "A team member",
@@ -602,11 +602,11 @@ function summariseRent(charges: RentCharge[], period: string, today: string): Re
   return stats;
 }
 
-/** "1 tenant 15 days late" / "3 tenants late"; null when nobody is late. */
+/** "1 tenant 15 days overdue" / "3 tenants overdue"; null when nobody is late. */
 function lateLabel(rent: RentStats): string | null {
   if (rent.lateCount === 0) return null;
-  if (rent.lateCount === 1) return `1 tenant ${plural(rent.maxDaysLate, "day")} late`;
-  return `${rent.lateCount} tenants late`;
+  if (rent.lateCount === 1) return `1 tenant ${plural(rent.maxDaysLate, "day")} overdue`;
+  return `${rent.lateCount} tenants overdue`;
 }
 
 function createCtx(sources: AdminDashboardSources, now: Date): Ctx {
@@ -645,7 +645,7 @@ function createCtx(sources: AdminDashboardSources, now: Date): Ctx {
 
 const PRIORITY_PREFIX: Partial<Record<WorkOrder["priority"], string>> = {
   urgent: "Emergency",
-  high: "High",
+  high: "High Priority",
 };
 
 /** The one thing that moves a request forward, in the imperative. */
@@ -716,18 +716,18 @@ function buildKpis(ctx: Ctx): KpiTile[] {
 
   const rentTile: KpiTile =
     rent == null
-      ? { id: "rent-collected", label: "Rent collected", value: UNAVAILABLE, detail: "Rent isn’t available right now", href: ROUTES.rent }
+      ? { id: "rent-collected", label: "Rent Collected", value: UNAVAILABLE, detail: "Rent isn’t available right now", href: ROUTES.rent }
       : rent.expected <= 0
         ? {
             id: "rent-collected",
-            label: "Rent collected",
+            label: "Rent Collected",
             value: UNAVAILABLE,
             detail: `No rent charged for ${monthName(ctx.now.getMonth())} yet`,
             href: ROUTES.rent,
           }
         : {
             id: "rent-collected",
-            label: "Rent collected",
+            label: "Rent Collected",
             value: `${percentOf(rent.collected, rent.expected)}%`,
             detail: `${money(rent.collected)} of ${money(rent.expected)}`,
             href: ROUTES.rent,
@@ -755,9 +755,9 @@ function buildKpis(ctx: Ctx): KpiTile[] {
   return [
     {
       id: "open-requests",
-      label: "Open requests",
+      label: "Open Requests",
       value: String(open.length),
-      detail: `${emergencies} emergency · ${needsAction} need action`,
+      detail: `${emergencies} emergency · ${needsAction} need assignment`,
       href: ROUTES.maintenance,
     },
     rentTile,
@@ -770,21 +770,21 @@ function buildKpis(ctx: Ctx): KpiTile[] {
     },
     {
       id: "approvals",
-      label: "Approvals waiting",
+      label: "Account Approvals",
       value: pending == null ? UNAVAILABLE : String(pending.length),
       detail: approvalsDetail,
       href: ROUTES.approvals,
     },
     {
       id: "unread-messages",
-      label: "Unread messages",
+      label: "Unread Conversations",
       value: unread == null ? UNAVAILABLE : String(unread),
       detail: unread == null ? "Messages aren’t available right now" : "Across your portfolio",
       href: ROUTES.messages,
     },
     {
       id: "homes-live",
-      label: "Homes live online",
+      label: "Rental Listings",
       value: live == null ? UNAVAILABLE : String(live),
       // Live = in the public feed (marketed, no blockers). A vacant home with a
       // saved draft still counts as not listed until it is published.
@@ -912,7 +912,7 @@ function buildAttention(ctx: Ctx): AttentionModel {
     const lateness = !dueDay
       ? null
       : dueDay < today
-        ? `${plural(dayDiff(dueDay, today), "day")} late`
+        ? `${plural(dayDiff(dueDay, today), "day")} overdue`
         : `Due ${formatDayShort(dueDay)}`;
     ranked.push({
       tier: TIER.money,
@@ -920,14 +920,14 @@ function buildAttention(ctx: Ctx): AttentionModel {
       item: {
         id: `verify-${intent.id}`,
         icon: "dollar",
-        title: `Verify ${paymentPhrase(ctx, intent)}`,
+        title: `Confirm Payment Received: ${paymentPhrase(ctx, intent)}`,
         context: joinParts([
           "Tenant",
           placeCompact(charge?.property_name ?? null, charge?.unit_name ?? null),
           lateness,
         ]),
         href: ROUTES.rentVerify(intent.id),
-        actionLabel: "Verify",
+        actionLabel: "Confirm Payment Received",
       },
     });
   }
@@ -1155,8 +1155,8 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `visit-${wo.id}`,
         kind: "visit",
         day: visit.dayKey,
-        // "Scheduled visit · 8–12", "Scheduled visit · 8–12 (missed)".
-        title: `${joinParts(["Scheduled visit", visit.time])}${visit.missed ? " (missed)" : ""}`,
+        // "Scheduled Visit · 8–12", "Scheduled Visit · 8–12 (missed)".
+        title: `${joinParts(["Scheduled Visit", visit.time])}${visit.missed ? " (missed)" : ""}`,
         record,
         details: [
           joinParts([
@@ -1180,7 +1180,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `follow-up-${wo.id}`,
         kind: "follow_up",
         day: followUp,
-        title: `Follow-up due · ${followUpTask(wo)}`,
+        title: `Follow-Up Due · ${followUpTask(wo)}`,
         record,
         details: [who, placeDetail].filter(Boolean),
         actionLabel: "Open request",
@@ -1193,7 +1193,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `assign-${wo.id}`,
         kind: "follow_up",
         day: today,
-        title: "Follow-up due · Assign a team member",
+        title: "Follow-Up Due · Assign a team member",
         record,
         details: [who, placeDetail].filter(Boolean),
         actionLabel: "Open request",
@@ -1210,7 +1210,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
       id: `verify-${intent.id}`,
       kind: "follow_up",
       day: reported.day,
-      title: "Follow-up due · Verify payment",
+      title: "Follow-Up Due · Confirm Payment Received",
       record: paymentPhrase(ctx, intent),
       details: [
         tenant ? personRef({ name: tenant.name, role: "tenant" }) : "",
@@ -1252,7 +1252,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
       id: `rent-${group.period}-${group.day}`,
       kind: "rent_due",
       day: group.day,
-      title: `Rent due · ${plural(group.count, "unit")}`,
+      title: `Rent Due · ${plural(group.count, "unit")}`,
       record: `${monthName((month ?? 1) - 1)} rent · ${money(centsToDollars(group.expected))} expected`,
       details: [scope].filter(Boolean),
       actionLabel: "Open rent",
@@ -1281,7 +1281,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `lease-start-${lease.id}`,
         kind: "lease_start",
         day: startDay,
-        title: joinParts(["Lease starts", where]),
+        title: joinParts(["Lease Start", where]),
         record: joinParts([endDay ? leaseTerm(startDay, endDay) : null, `${money(lease.monthly_rent)} a month`]),
         details,
         actionLabel: "Open lease",
@@ -1295,7 +1295,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
         id: `lease-end-${lease.id}`,
         kind: "lease_end",
         day: endDay,
-        title: joinParts(["Lease ends", where]),
+        title: joinParts(["Lease End", where]),
         record: renewalStart ? `Renewal starts ${formatDayShort(renewalStart)}` : "Renewal not started",
         details,
         actionLabel: "Open lease",
@@ -1315,7 +1315,7 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
       id: `move-in-${application.id}`,
       kind: "move_in",
       day,
-      title: joinParts(["Desired move-in", placeName(application.property_name ?? null, application.unit_name ?? null)]),
+      title: joinParts(["Desired Move-In Date", placeName(application.property_name ?? null, application.unit_name ?? null)]),
       record: joinParts([name ? personRef({ name, role: "applicant" }) : null, status]),
       details: [placeLine(application.property_name ?? null, application.unit_name ?? null)].filter(Boolean),
       actionLabel: "Open application",
@@ -1482,7 +1482,7 @@ function buildActivity(ctx: Ctx): ActivityModel {
         : joinParts([`A tenant sent ${money(intent.amount)}`, how], " "),
       context: joinParts([
         placeCompact(intent.charge?.property_name ?? null, intent.charge?.unit_name ?? null),
-        "Awaiting verification",
+        "Awaiting Payment Verification",
         whenLabel(moment, today),
       ]),
       href: ROUTES.rentVerify(intent.id),
@@ -1578,7 +1578,7 @@ function buildRent(ctx: Ctx): RentModel {
       scopeLine,
       headline: `No rent charged for ${month} yet`,
       progress: null,
-      lines: rent.chargeCount === 0 ? ["Generate this month’s charges from the rent ledger."] : [],
+      lines: rent.chargeCount === 0 ? ["Generate this month’s charges from Rent Management."] : [],
       href: ROUTES.rent,
     };
   }
@@ -1597,7 +1597,7 @@ function buildRent(ctx: Ctx): RentModel {
       progress: null,
       lines: [
         "100% collected · $0 outstanding",
-        joinParts([awaitingTotal != null ? `${money(awaitingTotal)} awaiting verification` : null, "No late tenants"]),
+        joinParts([awaitingTotal != null ? `${money(awaitingTotal)} awaiting payment verification` : null, "No overdue tenants"]),
       ],
       noteLines: latestRentEvent(ctx),
       href: ROUTES.rent,
@@ -1606,11 +1606,11 @@ function buildRent(ctx: Ctx): RentModel {
 
   const percent = percentOf(rent.collected, rent.expected);
   const outstanding = joinParts([`${money(rent.outstanding)} outstanding`, lateLabel(rent)]);
-  const lines = [`Collected ${money(rent.collected)}`, joinParts([`Outstanding ${money(rent.outstanding)}`, lateLabel(rent)])];
+  const lines = [`Rent Collected ${money(rent.collected)}`, joinParts([`Outstanding Rent ${money(rent.outstanding)}`, lateLabel(rent)])];
 
   if (reported && awaitingTotal != null) {
     const methods = [...new Set(reported.map((intent) => methodName(intent.method)).filter(Boolean))];
-    lines.push(joinParts([`Awaiting verification ${money(awaitingTotal)}`, methods.join(", ")]));
+    lines.push(joinParts([`Awaiting Payment Verification ${money(awaitingTotal)}`, methods.join(", ")]));
   }
 
   return {
@@ -1697,7 +1697,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     });
 
   return {
-    summaryLine: `${open.length} open · ${open.filter(isEmergency).length} emergency · ${open.filter(needsOfficeAction).length} need action`,
+    summaryLine: `${open.length} open · ${open.filter(isEmergency).length} emergency · ${open.filter(needsOfficeAction).length} need assignment`,
     countLines: [
       `New ${counts.New} · Assigned ${counts.Assigned} · In progress ${counts["In progress"]}`,
       // "Completed" is this month's, so the number stays meaningful as history grows.
@@ -1708,7 +1708,7 @@ function buildMaintenance(ctx: Ctx): MaintenanceSnapshotModel {
     // recorded landlord price
     // adds nothing, so with no priced request this year the line is left out
     // rather than shown as $0.
-    spendLine: pricedThisYear > 0 ? `Spend · ${money(centsToDollars(spendMonth))} this month · ${money(centsToDollars(spendYear))} this year` : null,
+    spendLine: pricedThisYear > 0 ? `Completed Maintenance Total · ${money(centsToDollars(spendMonth))} this month · ${money(centsToDollars(spendYear))} this year` : null,
     requests,
     href: ROUTES.maintenance,
   };
@@ -1834,7 +1834,7 @@ function buildListings(ctx: Ctx): ListingsModel {
   if (!ctx.listingStatus) {
     return {
       summaryLine,
-      headline: "Website listings aren’t available right now.",
+      headline: "Rental Listings aren’t available right now.",
       inquiryLine: null,
       noteLines: [],
       href: ROUTES.listings,

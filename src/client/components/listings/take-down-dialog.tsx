@@ -52,7 +52,7 @@ export function TakeDownDialog({
         <DialogHeader>
           <DialogTitle>Take down {place}?</DialogTitle>
           <DialogDescription>
-            The listing leaves Current Listings and its page stops working. Its details are kept, so you can
+            The listing leaves Rental Listings and its page stops working. Its details are kept, so you can
             publish it again later.
           </DialogDescription>
         </DialogHeader>
