@@ -71,8 +71,8 @@ export function FoundationGalleryPage() {
         <div className="flex flex-col gap-3">
           <StatusChip status="New" nextStep="Waiting for assignment" />
           <StatusChip status="Assigned" nextStep="Tue 17 Nov · Sam Fixit" />
-          <StatusChip status="In progress" nextStep="Work started" />
-          <StatusChip status="On hold" nextStep="Waiting for part · follow-up Fri 20 Nov" />
+          <StatusChip status="In Progress" nextStep="Work started" />
+          <StatusChip status="On Hold" nextStep="Waiting for part · follow-up Fri 20 Nov" />
           <StatusChip status="Completed" nextStep="Replaced valve · closed" />
         </div>
         <div className="flex gap-2">

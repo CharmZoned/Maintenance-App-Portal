@@ -73,7 +73,7 @@ const opts = { formatDay: day };
 const texts = (entries: TimelineEntry[]) => entries.map((e) => e.text);
 
 describe("timeline ordering", () => {
-  it("fixes the tenant bug: 'In progress' sits at its own (today's) time, after older entries", () => {
+  it("fixes the tenant bug: 'In Progress' sits at its own (today's) time, after older entries", () => {
     // Reported Nov 22, assigned Nov 23, started TODAY (Nov 24). History arrives
     // in any order; the old panel stamped the current status at created_at.
     const order = wo({ created_at: "2026-11-22T10:00:00Z", scheduled_at: null });
@@ -86,7 +86,7 @@ describe("timeline ordering", () => {
     expect(entries.map((e) => e.key)).toEqual(["reported", "status-2", "status-3"]);
     const started = entries[2];
     expect(started.at).toBe("2026-11-24T08:15:00Z");
-    expect(started.status).toBe("In progress");
+    expect(started.status).toBe("In Progress");
     expect(started.text).toBe("Sam Fixit started work");
     // The report never carries the current status.
     expect(entries[0]).toMatchObject({ at: "2026-11-22T10:00:00Z", status: "New" });
@@ -394,7 +394,7 @@ describe("RequestTimeline markup", () => {
       }),
     );
     expect(html).toContain("This request is completed. Messages are closed.");
-    expect(html).toContain("Reopen");
+    expect(html).toContain("Reopen Request");
     expect(html).not.toContain("Send");
   });
 });

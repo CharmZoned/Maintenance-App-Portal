@@ -165,7 +165,7 @@ describe("one request page for every role", () => {
     expect(html).toContain("Kitchen faucet leaking");
     expect(html).toContain("#MR-001000");
     expect(html).not.toContain("Request #");
-    expect(html).toContain("In progress");
+    expect(html).toContain("In Progress");
     expect(html).toContain("High");
     expect(html).toContain("Unit 1A · Maple Court · Reported by Tina Renter");
     expect(html).toContain("Sam Fixit · Maintenance");
@@ -195,7 +195,7 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("$55");
   });
 
-  it("tenant timeline is in time order: In progress comes after the report and the message", () => {
+  it("tenant timeline is in time order: In Progress comes after the report and the message", () => {
     const html = render({ role: "tenant", viewerTenantId: 1 });
     const reported = html.indexOf("You reported this");
     const message = html.indexOf("The drip is getting worse.");
@@ -216,7 +216,7 @@ describe("one request page for every role", () => {
     expect(html).not.toContain("Internal Message");
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain('type="file"');
-    // In progress: the landlord price is still an estimate, so no cost is shown.
+    // In Progress: the landlord price is still an estimate, so no cost is shown.
     expect(html).not.toContain("$55");
     expect(html).not.toContain("$42");
     expect(html).toContain("Sam Fixit started work");
@@ -247,7 +247,7 @@ describe("one request page for every role", () => {
       order: order({ status: "open", assigned_staff_id: null }),
       viewerStaffId: 4,
     });
-    expect(html).not.toContain("Accept job"); // self-claim off: no onAcceptJob
+    expect(html).not.toContain("Accept Job"); // self-claim off: no onAcceptJob
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain('type="file"');
     expect(html).not.toContain("Add photos");
@@ -257,9 +257,9 @@ describe("one request page for every role", () => {
 
   it("worker holding the job, self-claim on: Release job", () => {
     const html = render({ role: "maintenance", order: order({ status: "scheduled" }), viewerStaffId: 4, onReleaseJob: () => undefined });
-    expect(html).toContain("Release job");
+    expect(html).toContain("Release Job");
     expect(render({ role: "maintenance", order: order({ status: "scheduled" }), viewerStaffId: 4 })).not.toContain(
-      "Release job",
+      "Release Job",
     );
   });
 
@@ -292,8 +292,8 @@ describe("one request page for every role", () => {
     const done = order({ status: "closed", resolution_notes: "Fixed.", completed_at: "2026-11-24T10:00:00.000Z" });
     const ask = render({ role: "tenant", order: done, onConfirmFixed: () => undefined, onStillProblem: () => undefined });
     expect(ask).toContain("Is it fixed?");
-    expect(ask).toContain("Yes, it’s fixed");
-    expect(ask).toContain("Still a problem");
+    expect(ask).toContain("Yes, It’s Fixed");
+    expect(ask).toContain("Still a Problem");
     expect(ask).toContain("Sam Fixit marked this completed");
 
     const confirmed = render({
@@ -406,7 +406,7 @@ describe("one request page for every role", () => {
       order: order({ status: "closed", completed_at: "2026-11-24T10:00:00.000Z" }),
       onReopen: () => undefined,
     });
-    expect(html).toContain("Reopen");
+    expect(html).toContain("Reopen Request");
   });
 
   it("worker, pooled job: Accept job instead of a Start work that would fail", () => {
@@ -415,8 +415,8 @@ describe("one request page for every role", () => {
       order: order({ status: "open", assigned_staff_id: null }),
       onAcceptJob: () => undefined,
     });
-    expect(html).toContain("Accept job");
-    expect(enabledButtons(html, "Accept job").length).toBeGreaterThan(0);
+    expect(html).toContain("Accept Job");
+    expect(enabledButtons(html, "Accept Job").length).toBeGreaterThan(0);
     expect(html).not.toContain("Start work");
     expect(html).not.toContain("Offered to workers");
   });

@@ -65,7 +65,7 @@ export function requestAge(
   return {
     label: `${verb} ${relativeAge(days)}`,
     title: `${verb} ${formatDayShort(day)}`,
-    // On hold is waiting on purpose (it has its own follow-up date), so it never reads as stuck.
+    // On Hold is waiting on purpose (it has its own follow-up date), so it never reads as stuck.
     stale: order.status !== "closed" && order.status !== "on_hold" && days >= STALE_AFTER_DAYS,
   };
 }

@@ -30,7 +30,7 @@ function capabilityCopy(kind: PushCapability): { title: string; body: string } {
       };
     case "install_required":
       return {
-        title: "Add this site to your Home Screen first",
+        title: "Add Landlord Gopher to your Home Screen first",
         body: "On iPhone and iPad, open Landlord Gopher from the Home Screen icon, then enable device notifications. A regular Safari tab cannot receive them.",
       };
     case "permission_denied":
@@ -195,12 +195,12 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
         ) : null}
         {canDisable ? (
           <Button type="button" variant="secondary" className="h-11 px-3.5" disabled={busy} onClick={() => void disable()}>
-            Disable this device
+            Disable on This Device
           </Button>
         ) : null}
         {canTest ? (
           <Button type="button" variant="ghost" className="h-11 px-3.5" disabled={busy} onClick={() => void sendTest()}>
-            Send test notification
+            Send Test Notification
           </Button>
         ) : null}
       </div>
@@ -232,7 +232,7 @@ export function PhoneNotificationsSetup({ userId }: { userId: string }) {
                   disabled={busy}
                   onClick={() => void removeDevice(device.id)}
                 >
-                  Remove
+                  Remove Device
                 </button>
               </li>
             ))}

@@ -8,8 +8,8 @@ export type { RequestStatus };
 export const STATUS_STYLES: Record<RequestStatus, string> = {
   New: "bg-info-tint text-info",
   Assigned: "bg-brand-tint text-brand-text",
-  "In progress": "bg-warning-tint text-warning",
-  "On hold": "bg-muted text-muted-foreground shadow-edge",
+  "In Progress": "bg-warning-tint text-warning",
+  "On Hold": "bg-muted text-muted-foreground shadow-edge",
   Completed: "bg-success-tint text-success",
 };
 

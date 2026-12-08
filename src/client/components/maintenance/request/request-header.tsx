@@ -57,8 +57,8 @@ export interface RequestHeaderProps {
 /**
  * The words beside the status pill. Uses the given next step; without one the
  * fallback depends on the status: New / Assigned say who has it (or that
- * nobody / no date yet), In progress names the worker when known, and On hold
- * / Completed (or In progress with nobody named) show no step rather than a
+ * nobody / no date yet), In Progress names the worker when known, and On Hold
+ * / Completed (or In Progress with nobody named) show no step rather than a
  * misleading "Not assigned yet".
  */
 export function headerNextStep(
@@ -73,7 +73,7 @@ export function headerNextStep(
       return assigneeName ? `Assigned to ${assigneeName}` : "Not assigned yet";
     case "Assigned":
       return assigneeName ? `Assigned to ${assigneeName}` : "Not scheduled yet";
-    case "In progress":
+    case "In Progress":
       return assigneeName ? `Assigned to ${assigneeName}` : null;
     default:
       return null;

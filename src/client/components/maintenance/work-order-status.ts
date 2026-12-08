@@ -97,7 +97,7 @@ export function takePhotoFiles(
   return Array.from(files ?? []).slice(0, Math.max(0, remaining));
 }
 
-/** Staff status dropdown — include In progress when work can start (assigned or already past Open). */
+/** Staff status dropdown — include In Progress when work can start (assigned or already past Open). */
 export function staffStatusOptions(canStartWork: boolean): { value: WorkOrderStatus; label: string }[] {
   return canStartWork
     ? statusOptions(["open", "in_progress", "on_hold", "closed"])

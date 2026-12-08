@@ -67,7 +67,7 @@ export function PaymentsPage({
     : "Unit account";
 
   return (
-    <PageShell title="Payments" meta="Home / Payments" width="max-w-6xl">
+    <PageShell title="Rent & Payments" meta="Home / Rent & Payments" width="max-w-6xl">
       <div className="space-y-5">
         <PaymentsBackLink onBack={() => navigate("/home")} />
 

@@ -46,12 +46,12 @@ export function OwnerFilter({
   return (
     <section aria-labelledby="owner-filter-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="owner-filter-heading" className="lg-label text-muted-foreground">
-        Owners · {owners.length}
+        Landlords · {owners.length}
       </h2>
       <div
         ref={rowRef}
         role="group"
-        aria-label="Filter properties by owner"
+        aria-label="Filter properties by landlord"
         className={cn(
           "-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1",
           "md:mx-0 md:grid md:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] md:overflow-visible md:px-0 md:pb-0",
@@ -60,7 +60,7 @@ export function OwnerFilter({
         <OwnerTile
           pressed={selected == null}
           onClick={() => onSelect(null)}
-          name="All owners"
+          name="All Landlords"
           detail={portfolioSummary(total)}
         />
         {owners.map((owner) => (
