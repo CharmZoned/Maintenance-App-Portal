@@ -139,9 +139,9 @@ export function LeasesPage({
               ))}
             </TabsList>
           </Tabs>
-          <div className="relative md:w-72">
+          <div className="relative md:w-80">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search tenant, address or landlord" aria-label="Search leases" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input placeholder="Tenant, address or landlord" aria-label="Search leases by tenant, address or landlord" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
 
