@@ -1,12 +1,15 @@
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
 import { ListRow, PriorityChip, StatusChip } from "@/components/patterns";
 import { priorityLevel, requestNextStep, toRequestStatus } from "@/lib/request-status";
 import type { WorkOrder } from "@/types";
 import { requestRowContext, splitRequests } from "./property-requests";
 
 /**
- * Open and completed requests for a property or a unit, with the shared
+ * Active and completed requests for a property or a unit, with the shared
  * status and priority words (LG-F). Each row opens `/maintenance/:id`.
+ * Completed rows are visibly quieter (muted background and text) so active
+ * work stands out (client review, Dec 2026).
  */
 export function RequestGroups({
   orders,
@@ -33,14 +36,14 @@ export function RequestGroups({
   return (
     <div className="flex flex-col gap-5">
       <RequestGroup
-        title="Open"
+        title="Active"
         orders={open}
         showPlace={showPlace}
         navigate={navigate}
-        emptyText="No open requests right now."
+        emptyText="No active requests right now."
       />
       {past.length > 0 ? (
-        <RequestGroup title="Completed" orders={past} showPlace={showPlace} navigate={navigate} />
+        <RequestGroup title="Completed" orders={past} showPlace={showPlace} navigate={navigate} completed />
       ) : null}
     </div>
   );
@@ -52,18 +55,21 @@ function RequestGroup({
   showPlace,
   navigate,
   emptyText,
+  completed = false,
 }: {
   title: string;
   orders: WorkOrder[];
   showPlace: boolean;
   navigate: (to: string) => void;
   emptyText?: string;
+  /** Closed requests: muted rows under a quieter heading. */
+  completed?: boolean;
 }) {
   const isPhone = useMediaQuery("(max-width: 639px)");
 
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold text-foreground">
+    <div className="flex flex-col gap-2" data-request-group={completed ? "completed" : "active"}>
+      <h3 className={cn("text-sm font-semibold", completed ? "text-muted-foreground" : "text-foreground")}>
         {title} <span className="font-normal text-muted-foreground">({orders.length})</span>
       </h3>
       {orders.length === 0 ? (
@@ -77,7 +83,8 @@ function RequestGroup({
             return (
               <ListRow
                 key={w.id}
-                title={w.title}
+                className={completed ? "bg-muted/50 text-muted-foreground" : undefined}
+                title={completed ? <span className="text-muted-foreground">{w.title}</span> : w.title}
                 context={
                   next && isPhone ? (
                     <>
