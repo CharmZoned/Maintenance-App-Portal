@@ -201,6 +201,7 @@ export function useAppState(
     unit_id?: number;
     unit_ids?: number[];
     status?: string;
+    include_people?: boolean;
   }): Promise<Lease[]> => {
     return data.listLeases(params);
   }, []);

@@ -11,7 +11,15 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LeaseDialog } from "./lease-dialog";
-import type { Lease, LeaseStatus } from "@/types";
+import type { Lease } from "@/types";
+import {
+  LEASE_FILTERS,
+  leaseAddressLines,
+  leaseMatchesSearch,
+  leaseTenantList,
+  matchesLeaseFilter,
+  type LeaseFilter,
+} from "./lease-rows";
 import { PageShell } from "@/components/page-shell";
 
 const STATUS_TONE: Record<string, string> = {
@@ -29,7 +37,7 @@ export function LeasesPage({
   const app = useApp();
   const [leases, setLeases] = useState<Lease[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<LeaseStatus | "all">("active");
+  const [filter, setFilter] = useState<LeaseFilter>("active");
   const [q, setQ] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Lease | undefined>(undefined);
@@ -40,7 +48,7 @@ export function LeasesPage({
     () =>
       createSingleFlightLoader(async () => {
         try {
-          return await listLeases();
+          return await listLeases({ include_people: true });
         } catch (err) {
           setError((err as Error).message);
           return [] as Lease[];
@@ -105,15 +113,7 @@ export function LeasesPage({
   });
 
   const filtered = useMemo(() => {
-    let out = leases;
-    if (filter !== "all") out = out.filter((l) => l.status === filter);
-    if (q.trim()) {
-      const needle = q.toLowerCase();
-      out = out.filter((l) =>
-        `${l.tenant_first_name ?? ""} ${l.tenant_last_name ?? ""} ${l.property_name ?? ""} ${l.unit_name ?? ""}`.toLowerCase().includes(needle),
-      );
-    }
-    return out;
+    return leases.filter((l) => matchesLeaseFilter(l, filter) && leaseMatchesSearch(l, q));
   }, [leases, filter, q]);
 
   return (
@@ -130,17 +130,18 @@ export function LeasesPage({
     >
 
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <Tabs value={filter} onValueChange={(v) => setFilter(v as LeaseStatus | "all")}>
+          <Tabs value={filter} onValueChange={(v) => setFilter(v as LeaseFilter)}>
             <TabsList>
-              <TabsTrigger value="active">Active Leases</TabsTrigger>
-              <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-              <TabsTrigger value="ended">Ended</TabsTrigger>
-              <TabsTrigger value="all">All</TabsTrigger>
+              {LEASE_FILTERS.map((option) => (
+                <TabsTrigger key={option.value} value={option.value}>
+                  {option.label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           <div className="relative md:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search leases" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input placeholder="Search tenant, address or landlord" aria-label="Search leases" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
 
@@ -162,8 +163,9 @@ export function LeasesPage({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tenant</TableHead>
-                  <TableHead>Property · Unit</TableHead>
+                  <TableHead>Tenants</TableHead>
+                  <TableHead>Property Address</TableHead>
+                  <TableHead>Landlord</TableHead>
                   <TableHead>Term</TableHead>
                   <TableHead className="text-right">Rent</TableHead>
                   <TableHead>Status</TableHead>
@@ -174,38 +176,46 @@ export function LeasesPage({
                   const today = toIsoDate(new Date());
                   const daysToEnd = daysBetween(today, l.end_date);
                   const ending = l.status === "active" && daysToEnd >= 0 && daysToEnd <= 30;
+                  const tenants = leaseTenantList(l);
+                  const address = leaseAddressLines(l);
                   return (
                     <TableRow
                       key={l.id}
                       className="cursor-pointer"
                       onClick={() => { if (!app.canMutatePortfolio) return; setEditing(l); setDialogOpen(true); }}
                     >
-                      <TableCell>
-                        {l.primary_tenant_id ? (
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); navigate(`/tenants/${l.primary_tenant_id}`); }}
-                            className="text-left font-medium hover:underline"
-                          >
-                            {l.tenant_first_name} {l.tenant_last_name}
-                          </button>
+                      <TableCell className="align-top">
+                        {tenants.length > 0 ? (
+                          <ul className="flex flex-col gap-1">
+                            {tenants.map((tenant) => (
+                              <li key={tenant.id}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); navigate(`/tenants/${tenant.id}`); }}
+                                  className="text-left font-medium hover:underline"
+                                >
+                                  {tenant.name}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
                         ) : (
                           <span className="text-xs text-muted-foreground">No tenant</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <span className="text-sm">
-                          <span className="text-muted-foreground">{l.property_name}</span>
-                          <span className="px-1 text-muted-foreground/40">·</span>
-                          <span className="font-medium">{l.unit_name}</span>
-                        </span>
+                      <TableCell className="align-top">
+                        <div className="text-sm font-medium">{address.street}</div>
+                        {address.unit && <div className="text-xs text-muted-foreground">{address.unit}</div>}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="align-top text-sm">
+                        {l.landlord_name ?? <span className="text-xs text-muted-foreground">Not set</span>}
+                      </TableCell>
+                      <TableCell className="align-top">
                         <div className="text-sm">{formatDate(l.start_date)} → {formatDate(l.end_date)}</div>
                         {ending && <div className="text-xs text-warning">Ends in {daysToEnd} day{daysToEnd === 1 ? "" : "s"}</div>}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoney(l.monthly_rent, app.settings.currency)}/mo</TableCell>
-                      <TableCell>
+                      <TableCell className="text-right align-top tabular-nums">{formatMoney(l.monthly_rent, app.settings.currency)}/mo</TableCell>
+                      <TableCell className="align-top">
                         <Badge variant={(STATUS_TONE[l.status] ?? "secondary") as never} className={cn("capitalize")}>
                           {l.status === "active" ? "Active Lease" : l.status}
                         </Badge>
