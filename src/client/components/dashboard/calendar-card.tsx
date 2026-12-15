@@ -47,9 +47,6 @@ import {
 const KIND_META: Record<DashboardEventKind, { label: string; icon: AdminIconName }> = {
   visit: { label: "Scheduled Visit", icon: "calendar" },
   follow_up: { label: "Follow-Up Due", icon: "clock" },
-  rent_due: { label: "Rent Due", icon: "dollar" },
-  lease_start: { label: "Lease Start", icon: "key" },
-  lease_end: { label: "Lease End", icon: "file" },
   move_in: { label: "Desired Move-In Date", icon: "login" },
 };
 

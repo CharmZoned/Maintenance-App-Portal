@@ -71,14 +71,12 @@ describe("calendar-month · months", () => {
 describe("calendar-month · filters", () => {
   test("no hidden kinds means no chip is pressed", () => {
     expect(activeFilterKinds([])).toEqual([]);
-    expect(activeFilterKinds(["visit", "rent_due", "lease_start", "lease_end", "move_in"])).toEqual([
-      "follow_up",
-    ]);
+    expect(activeFilterKinds(["visit", "move_in"])).toEqual(["follow_up"]);
   });
 
   test("pressing the first chip shows only that kind", () => {
     const hidden = toggleKindFilter([], "follow_up");
-    expect(hidden).toEqual(["visit", "rent_due", "lease_start", "lease_end", "move_in"]);
+    expect(hidden).toEqual(["visit", "move_in"]);
     expect(activeFilterKinds(hidden)).toEqual(["follow_up"]);
   });
 
@@ -90,7 +88,7 @@ describe("calendar-month · filters", () => {
   });
 
   test("releasing the last pressed chip clears the filter", () => {
-    expect(toggleKindFilter(toggleKindFilter([], "rent_due"), "rent_due")).toEqual([]);
+    expect(toggleKindFilter(toggleKindFilter([], "move_in"), "move_in")).toEqual([]);
   });
 
   test("pressing every chip is the same as no filter", () => {
@@ -109,7 +107,7 @@ describe("calendar-month · filters", () => {
 
 describe("calendar-month · events", () => {
   const events = [
-    event("rent", "rent_due", "2026-11-01"),
+    event("move-in", "move_in", "2026-11-01"),
     event("assign", "follow_up", "2026-11-16"),
     event("visit", "visit", "2026-11-16"),
     event("december", "follow_up", "2026-12-02"),
@@ -194,7 +192,7 @@ describe("calendar-month · weeks", () => {
   test("counts events on the given days only", () => {
     const byDay = groupEventsByDay([
       event("a", "visit", "2026-11-16"),
-      event("b", "rent_due", "2026-11-16"),
+      event("b", "follow_up", "2026-11-16"),
       event("c", "visit", "2026-11-23"),
     ]);
     expect(countEventsOnDays(byDay, weekDays("2026-11-16"))).toBe(2);

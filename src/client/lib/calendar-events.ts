@@ -1,15 +1,13 @@
 import { toIsoDate } from "@/lib/utils";
 import { hasScheduledVisit, visitInfo } from "@/lib/request-status";
-import type { Application, Lease, RentCharge, WorkOrder } from "@/types";
+import type { Application, WorkOrder } from "@/types";
 
-/** Source kinds for the thin read-only month calendar (WS-O). */
-export type CalendarEventKind =
-  | "wo_scheduled"
-  | "wo_follow_up"
-  | "lease_start"
-  | "lease_end"
-  | "rent_due"
-  | "application_move_in";
+/**
+ * Source kinds for the thin read-only month calendar (WS-O). Rent due and
+ * lease start/end were removed at the client's request (staging review,
+ * Dec 2026): those dates live on the Rent and Leases pages.
+ */
+export type CalendarEventKind = "wo_scheduled" | "wo_follow_up" | "application_move_in";
 
 export interface CalendarEvent {
   id: string;
@@ -31,9 +29,6 @@ export interface CalendarEvent {
 export const CALENDAR_KIND_LABEL: Record<CalendarEventKind, string> = {
   wo_scheduled: "Scheduled Visit",
   wo_follow_up: "Follow-Up Due",
-  lease_start: "Lease Start",
-  lease_end: "Lease End",
-  rent_due: "Rent Due",
   application_move_in: "Desired Move-In Date",
 };
 
@@ -102,59 +97,6 @@ export function eventsFromWorkOrders(orders: WorkOrder[], now: Date = new Date()
   return out;
 }
 
-export function eventsFromLeases(leases: Lease[]): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  for (const l of leases) {
-    const who = tenantLabel(l.tenant_first_name, l.tenant_last_name) || "Lease";
-    const place = placeLabel(l.property_name, l.unit_name);
-    const detailHref =
-      l.primary_tenant_id != null ? `/tenants/${l.primary_tenant_id}` : `/leases?lease=${l.id}`;
-    const start = toCalendarDay(l.start_date);
-    if (start) {
-      out.push({
-        id: `lease-start-${l.id}`,
-        kind: "lease_start",
-        date: start,
-        title: `${who} — start`,
-        subtitle: place || undefined,
-        href: detailHref,
-      });
-    }
-    const end = toCalendarDay(l.end_date);
-    if (end) {
-      out.push({
-        id: `lease-end-${l.id}`,
-        kind: "lease_end",
-        date: end,
-        title: `${who} — end`,
-        subtitle: place || undefined,
-        href: detailHref,
-      });
-    }
-  }
-  return out;
-}
-
-export function eventsFromCharges(charges: RentCharge[]): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  for (const c of charges) {
-    const due = toCalendarDay(c.due_date);
-    if (!due) continue;
-    const who = tenantLabel(c.tenant_first_name, c.tenant_last_name) || "Rent";
-    const place = placeLabel(c.property_name, c.unit_name);
-    const period = c.period || due.slice(0, 7);
-    out.push({
-      id: `rent-${c.id}`,
-      kind: "rent_due",
-      date: due,
-      title: `${who} — rent due`,
-      subtitle: place || undefined,
-      href: `/rent?period=${encodeURIComponent(period)}`,
-    });
-  }
-  return out;
-}
-
 export function eventsFromApplications(apps: Application[]): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   for (const a of apps) {
@@ -176,15 +118,11 @@ export function eventsFromApplications(apps: Application[]): CalendarEvent[] {
 
 export function buildCalendarEvents(input: {
   workOrders: WorkOrder[];
-  leases: Lease[];
-  charges: RentCharge[];
   applications?: Application[];
   now?: Date;
 }): CalendarEvent[] {
   return [
     ...eventsFromWorkOrders(input.workOrders, input.now),
-    ...eventsFromLeases(input.leases),
-    ...eventsFromCharges(input.charges),
     ...eventsFromApplications(input.applications ?? []),
   ].sort(
     (a, b) =>

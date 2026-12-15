@@ -694,21 +694,16 @@ describe("calendar", () => {
 
   test("calendar distinguishes partial loads from known empty data", () => {
     const partial = buildAdminDashboardModel(world({ charges: null, leases: null, applications: null, paymentsAwaitingVerification: null }), NOW).calendar;
-    expect(partial.unavailableSources).toEqual(["rent", "leases", "move-ins", "payment follow-ups"]);
+    // Rent and leases are no longer on the calendar, so failing to load them is not a calendar gap.
+    expect(partial.unavailableSources).toEqual(["move-ins", "payment follow-ups"]);
     const empty = buildAdminDashboardModel(world({ charges: [], leases: [], applications: [], paymentsAwaitingVerification: [] }), NOW).calendar;
     expect(empty.unavailableSources).toEqual([]);
   });
 
-  test("rent due is one event per due date", () => {
-    expect(event("rent-2026-11-2026-11-01")).toMatchObject({
-      kind: "rent_due",
-      day: "2026-11-01",
-      title: "Rent Due · 8 units",
-      record: "November rent · $11,300 expected",
-      details: ["3 of 4 properties"],
-      href: "/rent?period=2026-11",
-    });
-    expect(event("rent-2026-10-2026-10-01")).toMatchObject({ title: "Rent Due · 1 unit", details: ["Maple Court"] });
+  test("no rent due, lease start or lease end entries (client review, Dec 2026)", () => {
+    const kinds = new Set(calendar.events.map((e) => e.kind as string));
+    for (const removed of ["rent_due", "lease_start", "lease_end"]) expect(kinds.has(removed)).toBe(false);
+    expect(calendar.events.some((e) => /^(rent-|lease-start-|lease-end-)/.test(e.id))).toBe(false);
   });
 
   test("visit, follow-up and assignment events match the design", () => {
@@ -776,26 +771,6 @@ describe("calendar", () => {
     sources.workOrders = [wo({ id: 3000, title: "Inspect roof", assigned_staff_id: 1, status: "scheduled", scheduled_at: "2026-11-18T12:00:00.000Z" })];
     const visit = buildAdminDashboardModel(sources, NOW).calendar.events.find((e) => e.id === "visit-3000")!;
     expect(visit).toMatchObject({ day: "2026-11-18", title: "Scheduled Visit" });
-  });
-
-  test("lease starts and ends, with the renewal named when there is one", () => {
-    expect(event("lease-start-5")).toMatchObject({
-      kind: "lease_start",
-      day: "2026-11-23",
-      title: "Lease Start · Cedar Row Unit 3",
-      record: "12 months · $1,250 a month",
-      details: ["Oscar Owner, landlord", "Cedar Row · Unit 3"],
-      actionLabel: "Open lease",
-      href: "/leases?lease=5",
-    });
-    expect(event("lease-end-3")).toMatchObject({
-      kind: "lease_end",
-      day: "2026-11-30",
-      title: "Lease End · Elm Street Duplex Unit 2",
-      record: "Renewal starts Tue 1 Dec 2026",
-      details: ["Una Stay, tenant · Oscar Owner, landlord", "Elm Street Duplex · Unit 2"],
-    });
-    expect(event("lease-end-2")).toMatchObject({ day: "2026-12-15", record: "Renewal not started" });
   });
 
   test("move-in is the desired date on a live application", () => {
@@ -944,16 +919,13 @@ describe("money totals add up in cents (D8)", () => {
       reported_at: at(2026, 11, 10, 12),
       charge: { period: "2026-11" } as PaymentAwaitingVerification["charge"],
     });
-    const { rent, calendar } = buildAdminDashboardModel(
+    const { rent } = buildAdminDashboardModel(
       world({ charges, paymentsAwaitingVerification: [reported(1, 0.1), reported(2, 0.2)] }),
       NOW,
     );
     expect(rent.headline).toBe("$100.10 of $100.20 collected");
     expect(rent.lines.some((line) => line.startsWith("Outstanding Rent $0.10"))).toBe(true);
     expect(rent.lines.some((line) => line.startsWith("Awaiting Payment Verification $0.30"))).toBe(true);
-    expect(calendar.events.find((e) => e.id === "rent-2026-11-2026-11-01")?.record).toBe(
-      "November rent · $100.20 expected",
-    );
   });
 
   test("maintenance spend sums billed prices exactly", () => {

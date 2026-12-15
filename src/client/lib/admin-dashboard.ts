@@ -1118,20 +1118,10 @@ function clearedLine(ctx: Ctx): string {
 // ── Calendar ───────────────────────────────────────────────────────
 
 const KIND_ORDER: Record<DashboardEventKind, number> = {
-  rent_due: 0,
   visit: 1,
   follow_up: 2,
-  lease_start: 3,
   move_in: 4,
-  lease_end: 5,
 };
-
-/** "12 months" from a lease's first and last day. */
-function leaseTerm(startDay: string, endDay: string): string {
-  const days = dayDiff(startDay, endDay) + 1;
-  const months = Math.round(days / 30.4375);
-  return months >= 1 ? plural(months, "month") : plural(Math.max(days, 0), "day");
-}
 
 const APPLICATION_STATUS_LABEL: Record<string, string> = {
   new: "New application",
@@ -1231,89 +1221,6 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
     });
   }
 
-  // Rent due: one event per due date, not one per tenant.
-  // TODO(data-gap): rent due comes from generated charges only, so a month whose
-  // charges have not been generated yet (usually next month) shows no rent due.
-  // `expected` is integer cents (D8), formatted once per group below.
-  const rentGroups = new Map<string, { period: string; day: string; count: number; expected: number; properties: Set<number> }>();
-  for (const charge of sources.charges ?? []) {
-    const day = toCalendarDay(charge.due_date);
-    if (!inWindow(day) || charge.status === "waived") continue;
-    const key = `${charge.period}|${day}`;
-    const group = rentGroups.get(key) ?? { period: charge.period, day, count: 0, expected: 0, properties: new Set<number>() };
-    group.count += 1;
-    group.expected = sumCents([group.expected, cents(charge.amount)]);
-    if (charge.property_id != null) group.properties.add(charge.property_id);
-    rentGroups.set(key, group);
-  }
-  const propertyCount = sources.properties.length;
-  for (const group of rentGroups.values()) {
-    const [, month] = group.period.split("-").map(Number);
-    const onlyProperty = group.properties.size === 1 ? ctx.propertyById.get([...group.properties][0]) : undefined;
-    const scope =
-      group.properties.size === 0
-        ? ""
-        : onlyProperty
-          ? onlyProperty.name
-          : group.properties.size === propertyCount
-            ? `All ${propertyCount} properties`
-            : `${group.properties.size} of ${plural(propertyCount, "property", "properties")}`;
-    events.push({
-      id: `rent-${group.period}-${group.day}`,
-      kind: "rent_due",
-      day: group.day,
-      title: `Rent Due · ${plural(group.count, "unit")}`,
-      record: `${monthName((month ?? 1) - 1)} rent · ${money(centsToDollars(group.expected))} expected`,
-      details: [scope].filter(Boolean),
-      actionLabel: "Open rent",
-      href: ROUTES.rentPeriod(group.period),
-    });
-  }
-
-  const leases = sources.leases ?? [];
-  for (const lease of leases) {
-    if (lease.status === "cancelled") continue;
-    const property = lease.property_id != null ? ctx.propertyById.get(lease.property_id) : undefined;
-    const propertyName = property?.name ?? lease.property_name ?? null;
-    const unitName = lease.unit_name?.trim() || null;
-    const tenant = people.tenant(lease.primary_tenant_id);
-    const landlord = people.landlordOf(property);
-    const details = [
-      joinParts([tenant ? personRef({ name: tenant.name, role: "tenant" }) : null, landlord ? personRef(landlord) : null]),
-      placeLine(propertyName, unitName),
-    ].filter(Boolean);
-    const where = placeName(propertyName, unitName);
-    const startDay = toCalendarDay(lease.start_date);
-    const endDay = toCalendarDay(lease.end_date);
-
-    if (inWindow(startDay) && lease.status !== "ended") {
-      events.push({
-        id: `lease-start-${lease.id}`,
-        kind: "lease_start",
-        day: startDay,
-        title: joinParts(["Lease Start", where]),
-        record: joinParts([endDay ? leaseTerm(startDay, endDay) : null, `${money(lease.monthly_rent)} a month`]),
-        details,
-        actionLabel: "Open lease",
-        href: ROUTES.lease(lease.id),
-      });
-    }
-    if (inWindow(endDay) && lease.status === "active") {
-      const renewal = renewalOf(lease, leases);
-      const renewalStart = toCalendarDay(renewal?.start_date);
-      events.push({
-        id: `lease-end-${lease.id}`,
-        kind: "lease_end",
-        day: endDay,
-        title: joinParts(["Lease End", where]),
-        record: renewalStart ? `Renewal starts ${formatDayShort(renewalStart)}` : "Renewal not started",
-        details,
-        actionLabel: "Open lease",
-        href: ROUTES.lease(lease.id),
-      });
-    }
-  }
-
   // TODO(data-gap): leases carry no move-in date and there is no walk-through
   // record, so "move-in" is the desired move-in date on a live rental application.
   for (const application of sources.applications ?? []) {
@@ -1344,8 +1251,6 @@ function buildCalendar(ctx: Ctx): DashboardCalendarModel {
     today, events, href: ROUTES.calendar,
     missedCount: ctx.open.filter(wo => hasScheduledVisit(wo) && visitInfo(wo, ctx.now)?.missed).length,
     unavailableSources: [
-      !sources.charges ? "rent" : null,
-      !sources.leases ? "leases" : null,
       !sources.applications ? "move-ins" : null,
       !ctx.awaiting ? "payment follow-ups" : null,
     ].filter((source): source is string => source !== null),

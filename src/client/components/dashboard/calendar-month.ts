@@ -9,14 +9,7 @@ import type { DashboardCalendarEvent, DashboardEventKind } from "./admin-dashboa
  */
 
 /** Every event kind, in the order the filter chips are drawn. */
-export const EVENT_KINDS: readonly DashboardEventKind[] = [
-  "visit",
-  "follow_up",
-  "rent_due",
-  "lease_start",
-  "lease_end",
-  "move_in",
-];
+export const EVENT_KINDS: readonly DashboardEventKind[] = ["visit", "follow_up", "move_in"];
 
 export interface CalendarMonth {
   year: number;

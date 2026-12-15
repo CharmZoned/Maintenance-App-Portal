@@ -83,7 +83,7 @@ function Preview() {
                 calendarHiddenKinds:
                   requested === "filtered-empty"
                     ? // Everything but "Follow-up due" hidden = only that filter chip pressed.
-                      ["visit", "rent_due", "lease_start", "lease_end", "move_in"]
+                      ["visit", "move_in"]
                     : undefined,
                 calendarSelectedDay: "2026-11-17",
               }}
