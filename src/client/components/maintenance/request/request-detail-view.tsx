@@ -5,8 +5,8 @@ import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import type { StaffMember } from "@/lib/data";
 import {
-  formatActivityStamp,
-  requestDayInSentence,
+  formatRequestStamp,
+  requestStampInSentence,
   priorityLevel,
   inProgressSince,
   requestNextStep,
@@ -29,7 +29,6 @@ import { RequestActionsPanel } from "./request-actions-panel";
 import { RequestDetailsCard } from "./request-details-card";
 import {
   assigneeName,
-  dayStamp,
   personName,
   photoAuthor,
   placeLabel,
@@ -332,7 +331,7 @@ export function RequestDetailView({
             priority={priorityLevel(order.priority)}
             location={placeLabel(order)}
             reportedBy={reporterLabel}
-            reportedWhen={dayStamp(order.created_at)}
+            reportedWhen={formatRequestStamp(order.created_at)}
             assigneeName={assignee}
             backLabel={back.label}
             onBack={onBack}
@@ -366,8 +365,8 @@ export function RequestDetailView({
               <TenantFixCheck
                 state={fixState}
                 completedBy={assignee}
-                completedWhen={order.completed_at ? requestDayInSentence(order.completed_at) : ""}
-                respondedWhen={order.tenant_fix_responded_at ? requestDayInSentence(order.tenant_fix_responded_at) : ""}
+                completedWhen={order.completed_at ? requestStampInSentence(order.completed_at) : ""}
+                respondedWhen={order.tenant_fix_responded_at ? requestStampInSentence(order.tenant_fix_responded_at) : ""}
                 busy={busy}
                 onConfirm={() => onConfirmFixed?.()}
                 onStillProblem={() => onStillProblem?.()}
@@ -380,7 +379,7 @@ export function RequestDetailView({
               status={status}
               completed={completed}
               billed={role === "landlord" ? landlordBilledLabel(order) : null}
-              tenantCheck={role !== "tenant" ? tenantFixSummary(order, requestDayInSentence) : null}
+              tenantCheck={role !== "tenant" ? tenantFixSummary(order, requestStampInSentence) : null}
             />
             <RequestPhotosCard
               photos={photos}
@@ -400,7 +399,7 @@ export function RequestDetailView({
             />
             <RequestTimeline
               entries={entries}
-              formatWhen={formatActivityStamp}
+              formatWhen={formatRequestStamp}
               composer={composer}
               readOnlyNote={
                 canSend && completed ? "Messaging unavailable in this request" : undefined

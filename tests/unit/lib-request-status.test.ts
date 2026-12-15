@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   compareCreatedDesc,
   formatActivityStamp,
+  formatRequestStamp,
   isOpenRequest,
   priorityLevel,
   requestNextStep,
+  requestStampInSentence,
   toRequestStatus,
   unitPropertyLabel,
 } from "@/lib/request-status";
@@ -128,6 +130,26 @@ describe("request-status helpers", () => {
     expect(future).not.toMatch(/AM|PM/i);
     // Real timed stamp still includes a clock on today.
     expect(formatActivityStamp("2026-11-14T20:30:00.000Z")).toMatch(/^Today /);
+  });
+
+  it("detail-page stamps carry the time on every day, not just today", () => {
+    // Local times, so the clock text does not depend on the test machine's zone.
+    expect(formatRequestStamp("2026-11-14T09:12:00")).toMatch(/^Today at 9:12\s?(am|AM)$/);
+    expect(formatRequestStamp("2026-11-13T16:05:00")).toMatch(/^Yesterday at 4:05\s?(pm|PM)$/);
+    const older = formatRequestStamp("2026-11-07T15:42:00");
+    expect(older).toMatch(/7/);
+    expect(older).toMatch(/Nov|11/);
+    expect(older).toMatch(/ at 3:42\s?(pm|PM)$/);
+    expect(requestStampInSentence("2026-11-14T09:12:00")).toMatch(/^today at 9:12/);
+    expect(requestStampInSentence("2026-11-13T16:05:00")).toMatch(/^yesterday at 4:05/);
+  });
+
+  it("detail-page stamps keep date-only values as a day (no fake noon)", () => {
+    expect(formatRequestStamp("2026-11-14")).toBe("Today");
+    expect(formatRequestStamp("2026-11-13T12:00:00.000Z")).toBe("Yesterday");
+    expect(formatRequestStamp("2026-11-20T12:00:00+00:00")).not.toMatch(/\d{1,2}:\d{2}/);
+    expect(formatRequestStamp(null)).toBe("");
+    expect(formatRequestStamp("not a date")).toBe("");
   });
 
   it("sorts newest first and ties on id", () => {

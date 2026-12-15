@@ -526,6 +526,30 @@ export function formatActivityStamp(iso: string | null | undefined, now: Date = 
   return formatRequestDay(d, now);
 }
 
+function clockTime(d: Date): string {
+  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * Day AND time for the request detail page: "Today at 9:12 am",
+ * "Yesterday at 4:05 pm", "Sat 14 Nov at 3:42 pm". Date-only values (and the
+ * noon-UTC date sentinel) carry no clock, so they keep the day word alone.
+ * Lists keep the shorter formatActivityStamp.
+ */
+export function formatRequestStamp(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "";
+  const parsed = parseRequestDate(iso);
+  if (!parsed) return "";
+  const day = requestDayWord(iso, now);
+  return parsed.dateOnly ? day : `${day} at ${clockTime(parsed.date)}`;
+}
+
+/** formatRequestStamp for use inside a sentence: "today at 9:12 am", "Tue 17 Nov at 3:42 pm". */
+export function requestStampInSentence(iso: string | null | undefined, now: Date = new Date()): string {
+  const stamp = formatRequestStamp(iso, now);
+  return /^(Today|Yesterday)\b/.test(stamp) ? stamp[0].toLowerCase() + stamp.slice(1) : stamp;
+}
+
 /** Parse ISO / date-only the same way for bucketing and relative labels. */
 export function parseWhenDate(iso: string): Date | null {
   const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso);

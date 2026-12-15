@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, ImageIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatRequestDay, parseWhenDate } from "@/lib/request-status";
+import { formatRequestStamp } from "@/lib/request-status";
 import { cn } from "@/lib/utils";
 import type { MaintenancePhoto } from "@/types";
 
@@ -34,14 +34,12 @@ const ROLE_FALLBACK: Record<string, string> = {
   landlord: "Landlord",
 };
 
-/** "Sat 14 Nov", or "" for a missing / bad timestamp. */
+/** "Sat 14 Nov at 3:42 pm", or "" for a missing / bad timestamp. */
 export function photoAddedDay(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = parseWhenDate(iso);
-  return d ? formatRequestDay(d) : "";
+  return formatRequestStamp(iso);
 }
 
-/** "Added by Tina Renter · Sat 14 Nov" (either half may be missing). */
+/** "Added by Tina Renter · Sat 14 Nov at 3:42 pm" (either half may be missing). */
 export function photoAddedLine(photo: MaintenancePhoto, name?: string | null): string {
   const who = name?.trim() || (photo.uploaded_by_role ? ROLE_FALLBACK[photo.uploaded_by_role] : "") || "";
   const when = photoAddedDay(photo.created_at);
