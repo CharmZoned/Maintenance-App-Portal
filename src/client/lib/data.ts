@@ -171,6 +171,21 @@ async function selectInChunks<T>(
   return out;
 }
 
+/** selectInChunks that throws on the first failed chunk instead of skipping it. */
+async function selectInChunksOrThrow<T>(
+  ids: number[],
+  fetchChunk: (chunk: number[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  const out: T[] = [];
+  for (let i = 0; i < unique.length; i += IN_FILTER_CHUNK) {
+    const { data, error } = await fetchChunk(unique.slice(i, i + IN_FILTER_CHUNK));
+    if (error) throwSb(error);
+    out.push(...(data ?? []));
+  }
+  return out;
+}
+
 async function assertOk<T>(result: { data: T; error: { message: string } | null }): Promise<T> {
   if (result.error) throwSb(result.error);
   return result.data;
@@ -685,10 +700,16 @@ export async function listLeases(params?: {
     lease.property_city = p?.city ?? null;
     lease.landlord_id = p?.landlord_id ?? null;
     if (people) {
-      lease.landlord_name = p?.landlord_id != null ? people.landlordNames.get(p.landlord_id) ?? null : null;
-      const others = people.tenantsByLease.get(l.id) ?? [];
-      const primary: LeaseTenantName[] = t ? [{ id: t.id, first_name: t.first_name, last_name: t.last_name }] : [];
-      lease.tenants = [...primary, ...others.filter((o) => o.id !== l.primary_tenant_id)];
+      // A lookup that failed leaves the field undefined (not "no co-tenants" /
+      // "no landlord"), so the page can say the names are missing.
+      if (people.landlordNames) {
+        lease.landlord_name = p?.landlord_id != null ? people.landlordNames.get(p.landlord_id) ?? null : null;
+      }
+      if (people.tenantsByLease) {
+        const others = people.tenantsByLease.get(l.id) ?? [];
+        const primary: LeaseTenantName[] = t ? [{ id: t.id, first_name: t.first_name, last_name: t.last_name }] : [];
+        lease.tenants = [...primary, ...others.filter((o) => o.id !== l.primary_tenant_id)];
+      }
     }
     return lease;
   });
@@ -696,43 +717,105 @@ export async function listLeases(params?: {
 
 /**
  * Tenants on each lease (LeaseTenants → Tenants, name only) and landlord
- * display names (person, else company). Best effort: a lookup the caller may
- * not read leaves the names out rather than failing the lease list.
+ * display names (person, else company). Each half is null when its lookup
+ * failed, so a failure is never mistaken for "only the primary tenant" or
+ * "no landlord name".
  */
 async function loadLeasePeople(
   leaseIds: number[],
   landlordIds: number[],
-): Promise<{ tenantsByLease: Map<number, LeaseTenantName[]>; landlordNames: Map<number, string> }> {
-  const [links, landlords] = await Promise.all([
-    selectInChunks<{ lease_id: number; tenant_id: number }>(leaseIds, (chunk) =>
+): Promise<{ tenantsByLease: Map<number, LeaseTenantName[]> | null; landlordNames: Map<number, string> | null }> {
+  const loadTenants = async (): Promise<Map<number, LeaseTenantName[]>> => {
+    const links = await selectInChunksOrThrow<{ lease_id: number; tenant_id: number }>(leaseIds, (chunk) =>
       supabase.from("LeaseTenants").select("lease_id, tenant_id").in("lease_id", chunk),
-    ).catch(() => []),
-    selectInChunks<{ id: number; first_name: string | null; last_name: string | null; company_name: string | null }>(
-      landlordIds,
-      (chunk) => supabase.from("Landlords").select("id, first_name, last_name, company_name").in("id", chunk),
-    ).catch(() => []),
+    );
+    const tenants = await selectInChunksOrThrow<LeaseTenantName>(
+      [...new Set(links.map((link) => link.tenant_id))],
+      (chunk) => supabase.from("Tenants").select("id, first_name, last_name").in("id", chunk),
+    );
+    const tenantById = new Map(tenants.map((tenant) => [tenant.id, tenant]));
+    const byLease = new Map<number, LeaseTenantName[]>();
+    for (const link of [...links].sort((a, b) => a.tenant_id - b.tenant_id)) {
+      const tenant = tenantById.get(link.tenant_id);
+      if (!tenant) continue;
+      const list = byLease.get(link.lease_id) ?? [];
+      list.push(tenant);
+      byLease.set(link.lease_id, list);
+    }
+    return byLease;
+  };
+  const loadLandlords = async (): Promise<Map<number, string>> => {
+    const landlords = await selectInChunksOrThrow<{
+      id: number;
+      first_name: string | null;
+      last_name: string | null;
+      company_name: string | null;
+    }>(landlordIds, (chunk) => supabase.from("Landlords").select("id, first_name, last_name, company_name").in("id", chunk));
+    const names = new Map<number, string>();
+    for (const landlord of landlords) {
+      const person = [landlord.first_name, landlord.last_name].map((part) => part?.trim()).filter(Boolean).join(" ");
+      const name = person || landlord.company_name?.trim() || "";
+      if (name) names.set(landlord.id, name);
+    }
+    return names;
+  };
+  const [tenantsByLease, landlordNames] = await Promise.all([
+    loadTenants().catch(() => null),
+    loadLandlords().catch(() => null),
   ]);
-  const tenantIds = [...new Set(links.map((link) => link.tenant_id))];
-  const tenants = await selectInChunks<LeaseTenantName>(tenantIds, (chunk) =>
-    supabase.from("Tenants").select("id, first_name, last_name").in("id", chunk),
-  ).catch(() => [] as LeaseTenantName[]);
-  const tenantById = new Map(tenants.map((tenant) => [tenant.id, tenant]));
-
-  const tenantsByLease = new Map<number, LeaseTenantName[]>();
-  for (const link of [...links].sort((a, b) => a.tenant_id - b.tenant_id)) {
-    const tenant = tenantById.get(link.tenant_id);
-    if (!tenant) continue;
-    const list = tenantsByLease.get(link.lease_id) ?? [];
-    list.push(tenant);
-    tenantsByLease.set(link.lease_id, list);
-  }
-  const landlordNames = new Map<number, string>();
-  for (const landlord of landlords) {
-    const person = [landlord.first_name, landlord.last_name].map((part) => part?.trim()).filter(Boolean).join(" ");
-    const name = person || landlord.company_name?.trim() || "";
-    if (name) landlordNames.set(landlord.id, name);
-  }
   return { tenantsByLease, landlordNames };
+}
+
+/**
+ * Current tenant names per property, for the admin Properties search: every
+ * tenant on each active lease (primary and LeaseTenants). Only ids and names
+ * are read, not the full units list.
+ */
+export async function listCurrentTenantNamesByProperty(): Promise<Map<number, string[]>> {
+  const leases = await selectAllPages<{ id: number; unit_id: number; primary_tenant_id: number | null }>((from, to) =>
+    supabase
+      .from("Leases")
+      .select("id, unit_id, primary_tenant_id")
+      .eq("status", "active")
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  const [units, links] = await Promise.all([
+    selectInChunksOrThrow<{ id: number; property_id: number }>(
+      leases.map((lease) => lease.unit_id),
+      (chunk) => supabase.from("Units").select("id, property_id").in("id", chunk),
+    ),
+    selectInChunksOrThrow<{ lease_id: number; tenant_id: number }>(
+      leases.map((lease) => lease.id),
+      (chunk) => supabase.from("LeaseTenants").select("lease_id, tenant_id").in("lease_id", chunk),
+    ),
+  ]);
+  const tenantIdsByLease = new Map<number, number[]>();
+  for (const lease of leases) tenantIdsByLease.set(lease.id, lease.primary_tenant_id != null ? [lease.primary_tenant_id] : []);
+  for (const link of links) tenantIdsByLease.get(link.lease_id)?.push(link.tenant_id);
+  const tenants = await selectInChunksOrThrow<LeaseTenantName>(
+    [...tenantIdsByLease.values()].flat(),
+    (chunk) => supabase.from("Tenants").select("id, first_name, last_name").in("id", chunk),
+  );
+  const nameById = new Map(
+    tenants.map((tenant) => [
+      tenant.id,
+      [tenant.first_name, tenant.last_name].map((part) => part?.trim()).filter(Boolean).join(" "),
+    ]),
+  );
+  const propertyByUnit = new Map(units.map((unit) => [unit.id, unit.property_id]));
+  const out = new Map<number, string[]>();
+  for (const lease of leases) {
+    const propertyId = propertyByUnit.get(lease.unit_id);
+    if (propertyId == null) continue;
+    const list = out.get(propertyId) ?? [];
+    for (const tenantId of tenantIdsByLease.get(lease.id) ?? []) {
+      const name = nameById.get(tenantId);
+      if (name && !list.includes(name)) list.push(name);
+    }
+    if (list.length > 0) out.set(propertyId, list);
+  }
+  return out;
 }
 
 /**

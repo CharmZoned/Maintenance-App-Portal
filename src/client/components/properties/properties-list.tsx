@@ -12,12 +12,8 @@ import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import type { NavigateOptions } from "@/hooks/use-router";
 import { OwnerFilter } from "./owner-filter";
 import { PropertyCard } from "./property-card";
-import {
-  parseSearchParam,
-  propertyMatchesSearch,
-  tenantNamesByProperty,
-  withSearchParam,
-} from "./property-search";
+import { listCurrentTenantNamesByProperty } from "@/lib/data";
+import { parseSearchParam, propertyMatchesSearch, withSearchParam } from "./property-search";
 import {
   buildPropertyOwners,
   landlordIndex,
@@ -45,7 +41,7 @@ export function PropertiesList({ navigate }: { navigate: Navigate }) {
 }
 
 function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
-  const { properties, landlords, canMutatePortfolio, listUnits } = useApp();
+  const { properties, landlords, canMutatePortfolio } = useApp();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Property | undefined>(undefined);
   // The owner filter lives only in the URL (?owner=<landlord id>), so coming
@@ -54,22 +50,29 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
   // whenever the router's search changes (navigate, back/forward), so reading
   // the location on every render keeps the grid in step with the URL.
   const ownerFilter = parseOwnerParam(window.location.search);
-  // Search box: local while typing, mirrored to ?q= so Back restores it.
-  const [query, setQuery] = useState(() => parseSearchParam(window.location.search));
-  // Tenant names for search: each unit's current tenant, loaded once. If it
-  // fails, search still covers the address and the landlord.
+  // Search box: ?q= is the source of truth, read on every render like ?owner=,
+  // so the rail's plain /properties link (no remount) clears it. Local state
+  // only holds what is being typed (e.g. a trailing space ?q= drops); it
+  // follows the URL whenever the URL's search differs from it.
+  const urlQuery = parseSearchParam(window.location.search);
+  const [query, setQuery] = useState(urlQuery);
+  useEffect(() => {
+    setQuery((typed) => (typed.trim() === urlQuery.trim() ? typed : urlQuery));
+  }, [urlQuery]);
+  // Tenant names for search: every tenant on each active lease, loaded once
+  // (ids and names only). If it fails, search still covers address and landlord.
   const [tenantsByProperty, setTenantsByProperty] = useState<Map<number, string[]>>(() => new Map());
   useEffect(() => {
     let cancelled = false;
-    listUnits()
-      .then((units) => {
-        if (!cancelled) setTenantsByProperty(tenantNamesByProperty(units));
+    listCurrentTenantNamesByProperty()
+      .then((names) => {
+        if (!cancelled) setTenantsByProperty(names);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [listUnits]);
+  }, []);
 
   const byId = useMemo(() => landlordIndex(landlords), [landlords]);
   const owners = useMemo(() => buildPropertyOwners(properties, byId), [properties, byId]);

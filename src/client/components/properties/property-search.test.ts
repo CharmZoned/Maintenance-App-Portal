@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseSearchParam,
-  propertyMatchesSearch,
-  tenantNamesByProperty,
-  withSearchParam,
-} from "./property-search";
+import { parseSearchParam, propertyMatchesSearch, withSearchParam } from "./property-search";
 
 const maple = { name: "Maple Court", address: "12 Elm St", city: "Baltimore", state: "MD", zip: "21201" };
 
@@ -21,17 +16,6 @@ describe("properties search", () => {
     expect(propertyMatchesSearch(maple, "Lena Owner", ["Tina Renter"], "lena elm")).toBe(true);
     expect(propertyMatchesSearch(maple, "Lena Owner", ["Tina Renter"], "lena birch")).toBe(false);
     expect(propertyMatchesSearch(maple, "Lena Owner", [], "   ")).toBe(true);
-  });
-
-  it("collects each property's current tenants once", () => {
-    const byProperty = tenantNamesByProperty([
-      { property_id: 1, active_tenant_name: "Tina Renter" },
-      { property_id: 1, active_tenant_name: " Tom Lease " },
-      { property_id: 1, active_tenant_name: "Tina Renter" },
-      { property_id: 2, active_tenant_name: null },
-    ]);
-    expect(byProperty.get(1)).toEqual(["Tina Renter", "Tom Lease"]);
-    expect(byProperty.has(2)).toBe(false);
   });
 
   it("keeps the search in ?q= next to other params", () => {

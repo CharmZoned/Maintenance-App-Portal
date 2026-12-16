@@ -73,3 +73,12 @@ export function leaseMatchesSearch(lease: Lease, query: string): boolean {
     .toLowerCase();
   return haystack.includes(needle);
 }
+
+/**
+ * True when the page asked for every tenant and landlord name and some lookup
+ * failed (listLeases leaves the field undefined then). The table falls back
+ * to the primary tenant, so the page must say the list may be incomplete.
+ */
+export function leasePeopleIncomplete(leases: readonly Pick<Lease, "tenants" | "landlord_id" | "landlord_name">[]): boolean {
+  return leases.some((l) => l.tenants === undefined || (l.landlord_id != null && l.landlord_name === undefined));
+}

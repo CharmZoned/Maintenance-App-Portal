@@ -1,4 +1,4 @@
-import type { Property, Unit } from "@/types";
+import type { Property } from "@/types";
 
 /**
  * Search on the admin Properties page (client review, Dec 2026): one box that
@@ -20,21 +20,6 @@ export function withSearchParam(search: string, query: string): string {
   else params.delete(SEARCH_PARAM);
   const next = params.toString();
   return next ? `?${next}` : "";
-}
-
-/** Current tenant names per property, from the units list (each unit's tenant on its active lease). */
-export function tenantNamesByProperty(
-  units: readonly Pick<Unit, "property_id" | "active_tenant_name">[],
-): Map<number, string[]> {
-  const out = new Map<number, string[]>();
-  for (const unit of units) {
-    const name = unit.active_tenant_name?.trim();
-    if (!name) continue;
-    const list = out.get(unit.property_id) ?? [];
-    if (!list.includes(name)) list.push(name);
-    out.set(unit.property_id, list);
-  }
-  return out;
 }
 
 /** Case-insensitive; every word must appear somewhere (address, landlord, or a tenant). */

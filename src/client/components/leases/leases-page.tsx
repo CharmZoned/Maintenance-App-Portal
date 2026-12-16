@@ -16,6 +16,7 @@ import {
   LEASE_FILTERS,
   leaseAddressLines,
   leaseMatchesSearch,
+  leasePeopleIncomplete,
   leaseTenantList,
   matchesLeaseFilter,
   type LeaseFilter,
@@ -145,6 +146,12 @@ export function LeasesPage({
           </div>
         </div>
 
+        {!loading && leasePeopleIncomplete(leases) ? (
+          <p role="status" className="rounded-sm border border-border bg-warning-tint px-4 py-3 text-sm text-warning">
+            Some co-tenant or landlord names couldn’t be loaded, so a lease may show only its main tenant. Reload the page to try again.
+          </p>
+        ) : null}
+
         {loading ? (
           <Card className="p-8 text-center text-sm text-muted-foreground">Loading…</Card>
         ) : filtered.length === 0 ? (
@@ -208,7 +215,11 @@ export function LeasesPage({
                         {address.unit && <div className="text-xs text-muted-foreground">{address.unit}</div>}
                       </TableCell>
                       <TableCell className="align-top text-sm">
-                        {l.landlord_name ?? <span className="text-xs text-muted-foreground">Not set</span>}
+                        {l.landlord_name ? (
+                          l.landlord_name
+                        ) : (
+                          <span className="text-xs text-muted-foreground">{l.landlord_name === undefined ? "—" : "Not set"}</span>
+                        )}
                       </TableCell>
                       <TableCell className="align-top">
                         <div className="text-sm">{formatDate(l.start_date)} → {formatDate(l.end_date)}</div>

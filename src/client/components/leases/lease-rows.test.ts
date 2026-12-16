@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Lease } from "@/types";
-import { leaseAddressLines, leaseMatchesSearch, leaseTenantList, matchesLeaseFilter } from "./lease-rows";
+import {
+  leaseAddressLines,
+  leaseMatchesSearch,
+  leasePeopleIncomplete,
+  leaseTenantList,
+  matchesLeaseFilter,
+} from "./lease-rows";
 
 function lease(partial: Partial<Lease>): Lease {
   return {
@@ -77,5 +83,15 @@ describe("leases page rows", () => {
     expect(leaseMatchesSearch(l, "lena")).toBe(true);
     expect(leaseMatchesSearch(l, "  ")).toBe(true);
     expect(leaseMatchesSearch(l, "nobody")).toBe(false);
+  });
+
+  it("flags a page whose co-tenant or landlord lookup failed", () => {
+    const loaded = lease({ tenants: [{ id: 5, first_name: "Tina", last_name: "Renter" }], landlord_id: 3, landlord_name: "Lena Owner" });
+    expect(leasePeopleIncomplete([loaded])).toBe(false);
+    // A landlord with no name is "Not set", not a failure.
+    expect(leasePeopleIncomplete([{ ...loaded, landlord_name: null }])).toBe(false);
+    expect(leasePeopleIncomplete([{ ...loaded, tenants: undefined }])).toBe(true);
+    expect(leasePeopleIncomplete([{ ...loaded, landlord_name: undefined }])).toBe(true);
+    expect(leasePeopleIncomplete([])).toBe(false);
   });
 });
