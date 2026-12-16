@@ -183,10 +183,12 @@ Tenants and technicians must **never learn that a landlord approval or a price e
 - **Never sees:** the technician's price, cost lines, margin or profit.
 
 **Technician** (phone-first)
-- **Home:** **Today** (visits today, with Start or Complete buttons); **Quote requests** (`my_action = submit_quote`, see gap 1 in section 10); **Active jobs** (assigned and not closed).
+- **Home:** **Today** (visits today, with Start or Complete buttons); **Quote requests**; **Active jobs** (assigned and not closed).
+- **Quote requests** come from `supabase.rpc('list_my_offers')`. It returns the tickets offered to this technician that nobody is assigned to yet, newest first, each as `{request_id, request_number, title, description, category, priority, work_stage, row_version, location, permission_to_enter, address, area_label, created_at, my_action, quote_status}`. `quote_status` is `needed` (show **Send quote**) or `sent` (show "Quote sent, waiting on office").
+- **Ticket page before assignment:** an offered technician can't read the `MaintenanceRequests` row yet. Load the details with `supabase.rpc('list_my_offers', { p_request_id: id })` (an array with one item, or empty if it's no longer offered to them), plus `get_request_workflow(id)` and the ticket's photos (`MaintenanceRequestPhotos`, which they can read). Once they're assigned, use the normal ticket page. The address is shown so they can go and inspect; there is no tenant name or contact until assignment.
 - **Quote form:**
   - Lines: kind (`labor`, `materials` or `other`), description and amount, with a live total. Sent as `p_lines = [{kind, description, amount_cents}]`.
-  - Also: scope of work, notes, and photos or videos (mp4, mov, webm).
+  - Also: scope of work, notes, and photos or videos (mp4, mov, webm). Upload each one the same way as ticket photos: insert the `MaintenanceRequestPhotos` row first (`storage_path = '<ticket id>/<uuid>.<ext>'`, `uploaded_by_role = 'maintenance'`), then upload the file to the `maintenance-photos` bucket at that path, then pass the row ids as `p_photo_ids`. An offered technician is allowed to do this before assignment.
   - After sending, show "Quote sent to the office" and keep a local copy so they can see what they sent.
 - **Work buttons:**
   - **Start** (`mr_start_work`)
@@ -250,6 +252,7 @@ Use the existing comments UI and add audiences:
 
 - **Exact function signatures** (all in the `public` schema; call them with `supabase.rpc(name, {args})`; the last two arguments of each mutation are `p_expected_version` and `p_idempotency_key`). Put typed wrappers for them in `src/client/lib/ticket-api.ts`:
   - `get_request_workflow(p_request_id bigint)` → jsonb
+  - `list_my_offers(p_request_id bigint default null)` → jsonb array (technicians only)
   - `get_maintenance_workflow_v2_enabled()` → boolean
   - `mr_triage(p_request_id, p_priority text, p_category text, …)`
   - `mr_offer_technician(p_request_id, p_staff_id bigint, …)`
@@ -302,7 +305,11 @@ Rework the **Office dashboard** into a control centre:
 The public website (a separate repo) reads published listings from this database. Add a **Website** item to the office menu with these tabs:
 
 1. **Rental listings.** Move the existing Listings editor here. Keep editing, photos, preview and **Publish** exactly as they work now; they write to the listing tables the website reads (`website_listings`). Add a filter for "Marked for marketing / Published / Draft".
-2. **Inquiries.** An inbox for messages sent from the website's contact and listing forms (`inquiries` table). **The portal can't read this table yet** (no access rule for the office). Build the screen with a "Coming soon: needs backend access" empty state, and don't try to work around it.
+2. **Inquiries.** An inbox for messages sent from the website's contact and listing forms. Read them with `supabase.from('inquiries').select('*').order('created_at', { ascending: false })`; only the office can see them.
+   - Columns: received, name, email, phone, kind (`general` = management inquiry, `property` = about a listing, with `listing_label`), message preview, status.
+   - Filters by status and kind; a detail panel with the full message, and links to email or call.
+   - **Status** is the only thing the office can change: `new`, `contacted`, `closed` or `spam`, via `update({ status })`. Every other field is read-only; the database refuses other edits.
+   - Show a count of `new` inquiries on the Website menu item and on the dashboard.
 3. **Site content.** Editing homepage text, services, contact details and so on **needs a new backend table, and the website changed to read it**. That doesn't exist yet. Add the tab with a short "Not available yet" note listing what it will hold, and **don't** create tables or fake storage.
 
 ## 8. Change 5: words and polish
@@ -329,15 +336,9 @@ Staging holds Landlord Gopher's real 2023 client list:
 
 Build the UI so it works once these are fixed, show a clear message for now, and **list them in your final report**:
 
-1. **Technicians can't list or read tickets offered to them until they're assigned,** and there's no `list_my_offers` function.
-   - Build "Quote requests" to call `supabase.rpc('list_my_offers')`, expecting `{request_id, request_number, title, description, category, priority, work_stage, row_version, area_label, location}`.
-   - If it returns `PGRST202` (function not found), show "Quote requests will appear here soon. For now, open the link the office sends you."
-   - Support the deep link `/maintenance/<id>`, which loads `get_request_workflow`; that already works for an offered technician.
-2. **An offered technician can't upload quote photos before assignment.** Let them send the quote without photos, with the message "Photos can be added after you're assigned".
-3. **The office can't read `inquiries`** (section 7).
-4. **There's no site-content table** (section 7).
-5. **No landlord "verify scope" step exists** in the backend. Scope review is part of office triage for now.
-6. **These functions from the old docs don't exist:** `list_my_pending_approvals`, `admin_workflow_queue`, `mr_cancel`, `mr_request_info`, `mr_provide_info`, `mr_reopen`, `mr_create_offer`, `mr_worker_respond`. Don't call them, and leave out Cancel and Request-info buttons on v2 tickets.
+1. **There's no site-content table** (section 7).
+2. **No landlord "verify scope" step exists** in the backend. Scope review is part of office triage for now.
+3. **These functions from the old docs don't exist:** `list_my_pending_approvals`, `admin_workflow_queue`, `mr_cancel`, `mr_request_info`, `mr_provide_info`, `mr_reopen`, `mr_create_offer`, `mr_worker_respond`. Don't call them, and leave out Cancel and Request-info buttons on v2 tickets.
 
 ## 11. Done means
 
@@ -346,7 +347,7 @@ Build the UI so it works once these are fixed, show a clear message for now, and
 3. **A full run-through on one new ticket:**
    1. `tenant@test.local` reports "Kitchen sink leaking" (Plumbing) with a photo, with no priority field. The tenant sees **Reported**.
    2. Office: it's under **Needs office**. Triage to High, then offer to Sam Fixit (highlighted as a Plumbing match).
-   3. `worker@test.local` opens it and quotes labor $120 and materials $40.
+   3. `worker@test.local` sees it under **Quote requests**, opens it (title, description, address and the tenant's photo show), and sends a quote of labor $120 and materials $40 with one photo or video attached.
    4. Office approves the tech price and sends it at 20% margin. The preview shows **$192** to the landlord and **$32** profit.
    5. `landlord@test.local` sees **Needs your approval: $192** on Home, never $120, $40 or 20%, and approves.
    6. Office schedules tomorrow 9–11 am. The tenant sees **Visit scheduled** with the window and no money anywhere.
@@ -357,5 +358,5 @@ Build the UI so it works once these are fixed, show a clear message for now, and
 5. Opening the same ticket in two tabs and acting in both shows the "Someone just updated this ticket" message.
 6. Users: the office adds a technician with services, edits a tenant and links them to a unit, edits a landlord, and deactivates a technician. Placeholder values show tags. **No email or invite is sent.**
 7. The dashboard tiles and queue match the tickets. Global search finds a tenant from the 2023 list.
-8. Website: the listings editor still publishes; the Inquiries and Site content tabs show their "not available yet" states.
+8. Website: the listings editor still publishes; Inquiries lists website messages and the office can mark one **contacted**; Site content shows its "not available yet" note.
 9. **Final report:** what you changed, any backend refusal with its exact error text, and which section 10 gaps you hit.
