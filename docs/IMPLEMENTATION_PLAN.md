@@ -90,7 +90,7 @@ Give Replit creative control over navigation, layouts and interaction design. Th
 
 Use approved terminology D01–D40 except where the December 8 intake proposes a revision. For the new UI, use **Ticket**, **My Jobs**, **Users** and **Sign in** as described in §8. Keep stable data names such as `MaintenanceRequests`. The existing Figma screens and mobile audit are evidence of tasks and problems. Replit may design a different interface that meets these outcomes.
 
-[Mobile audit](<ux-ui-plans/Landlord Gopher Mobile Audit.md>) · [Mobile evidence](<ux-ui-plans/Evidence Index.md>) · [Settings](settings-implementation-plan.md) · [Listing publishing](<ux-ui-plans/Website Listing Publishing.md>) · [Terminology decisions](terminology/TERMINOLOGY_DECISION_REGISTER.md)
+[Replit build prompt](plans/replit-build-prompt.md) · [Client review backlog for Replit](plans/client-review-replit-backlog.md) · [Mobile audit](<ux-ui-plans/Landlord Gopher Mobile Audit.md>) · [Mobile evidence](<ux-ui-plans/Evidence Index.md>) · [Settings](settings-implementation-plan.md) · [Listing publishing](<ux-ui-plans/Website Listing Publishing.md>) · [Terminology decisions](terminology/TERMINOLOGY_DECISION_REGISTER.md)
 
 ## 6. Backend delivery and release
 

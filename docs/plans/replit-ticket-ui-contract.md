@@ -57,3 +57,8 @@ Every mutation: `p_expected_version` + `p_idempotency_key`. On success refetch `
 ## Reference scaffold
 
 Portable client helpers and screen stubs live under [`replit-ticket-ui/`](../../replit-ticket-ui/) in this repo for copy into Replit.
+
+## Build prompt and client backlog
+
+- [`replit-build-prompt.md`](./replit-build-prompt.md): paste-ready Replit Agent prompt for the four role workspaces, the Ticket workflow, the admin All Tickets board and the Workflow Check.
+- [`client-review-replit-backlog.md`](./client-review-replit-backlog.md): client staging-review notes (December 2026) to build in the Replit UI, with the backend each one needs.
