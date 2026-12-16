@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
-import { Building2, MapPin, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, MapPin, Plus, Search } from "lucide-react";
 import { useApp } from "@/context";
 import { cn, colorClasses } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { PropertyDialog } from "./property-dialog";
 import { PROPERTY_TYPE_LABELS, type Property } from "@/types";
 import { PageShell } from "@/components/page-shell";
@@ -11,6 +12,8 @@ import { useShellChrome } from "@/components/chrome/shell-chrome-context";
 import type { NavigateOptions } from "@/hooks/use-router";
 import { OwnerFilter } from "./owner-filter";
 import { PropertyCard } from "./property-card";
+import { listCurrentTenantNamesByProperty } from "@/lib/data";
+import { parseSearchParam, propertyMatchesSearch, withSearchParam } from "./property-search";
 import {
   buildPropertyOwners,
   landlordIndex,
@@ -47,6 +50,29 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
   // whenever the router's search changes (navigate, back/forward), so reading
   // the location on every render keeps the grid in step with the URL.
   const ownerFilter = parseOwnerParam(window.location.search);
+  // Search box: ?q= is the source of truth, read on every render like ?owner=,
+  // so the rail's plain /properties link (no remount) clears it. Local state
+  // only holds what is being typed (e.g. a trailing space ?q= drops); it
+  // follows the URL whenever the URL's search differs from it.
+  const urlQuery = parseSearchParam(window.location.search);
+  const [query, setQuery] = useState(urlQuery);
+  useEffect(() => {
+    setQuery((typed) => (typed.trim() === urlQuery.trim() ? typed : urlQuery));
+  }, [urlQuery]);
+  // Tenant names for search: every tenant on each active lease, loaded once
+  // (ids and names only). If it fails, search still covers address and landlord.
+  const [tenantsByProperty, setTenantsByProperty] = useState<Map<number, string[]>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    listCurrentTenantNamesByProperty()
+      .then((names) => {
+        if (!cancelled) setTenantsByProperty(names);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const byId = useMemo(() => landlordIndex(landlords), [landlords]);
   const owners = useMemo(() => buildPropertyOwners(properties, byId), [properties, byId]);
@@ -60,9 +86,25 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
   // A filter for an owner who no longer has properties shows everyone's.
   const activeOwner =
     showOwnerFilter && ownerFilter != null ? owners.find((o) => o.id === ownerFilter) ?? null : null;
-  const visible = activeOwner
+  const ownedVisible = activeOwner
     ? properties.filter((p) => p.landlord_id === activeOwner.id)
     : properties;
+  const visible = ownedVisible.filter((p) =>
+    propertyMatchesSearch(
+      p,
+      ownerIdentity(p.landlord_id, byId, p.landlord_name).name,
+      tenantsByProperty.get(p.id) ?? [],
+      query,
+    ),
+  );
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    navigate(window.location.pathname, {
+      replace: true,
+      search: withSearchParam(window.location.search, next),
+    });
+  };
 
   const selectOwner = (ownerId: number | null) => {
     navigate(window.location.pathname, {
@@ -101,6 +143,20 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
               onSelect={selectOwner}
             />
           ) : null}
+          <div className="relative md:max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => changeQuery(e.target.value)}
+              placeholder="Search address, landlord or tenant"
+              aria-label="Search properties by address, landlord or tenant"
+              className="pl-9"
+            />
+          </div>
           {activeOwner ? (
             <p
               aria-live="polite"
@@ -117,6 +173,18 @@ function AdminPropertiesList({ navigate }: { navigate: Navigate }) {
                 className="-my-3 rounded-sm py-3 font-medium text-foreground underline decoration-border underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
               >
                 Show all landlords
+              </button>
+            </p>
+          ) : null}
+          {query.trim() && visible.length === 0 ? (
+            <p aria-live="polite" className="lg-body text-muted-foreground">
+              No properties match “{query.trim()}”.{" "}
+              <button
+                type="button"
+                onClick={() => changeQuery("")}
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                Clear search
               </button>
             </p>
           ) : null}

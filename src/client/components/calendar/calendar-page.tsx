@@ -18,7 +18,7 @@ import { formatRequestDay } from "@/lib/request-status";
 import { formatDayLong, formatMonthYear } from "@/lib/admin-dates";
 import { withFrom } from "@/lib/back-link";
 import { viewerRoleFrom } from "@/components/maintenance/request/role-visibility";
-import type { Application, Lease, RentCharge, WorkOrder } from "@/types";
+import type { Application, WorkOrder } from "@/types";
 
 const WEEKDAYS = [
   { short: "Sun", long: "Sunday" },
@@ -33,9 +33,6 @@ const WEEKDAYS = [
 const KIND_DOT: Record<CalendarEventKind, string> = {
   wo_scheduled: "bg-cat-orange-solid",
   wo_follow_up: "bg-cat-amber-solid",
-  lease_start: "bg-cat-emerald-solid",
-  lease_end: "bg-cat-violet-solid",
-  rent_due: "bg-cat-sky-solid",
   application_move_in: "bg-cat-teal-solid",
 };
 
@@ -74,15 +71,12 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
   const [initial] = useState(() => readCalendarQuery(window.location.search, today));
   const [cursor, setCursor] = useState({ year: initial.year, month: initial.month });
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
-  const [leases, setLeases] = useState<Lease[]>([]);
-  const [charges, setCharges] = useState<RentCharge[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [chargesLoading, setChargesLoading] = useState(!workOnly);
   const [selectedDay, setSelectedDay] = useState<string | null>(initial.day);
 
   const period = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
-  const { listWorkOrders, listLeases, listCharges, setError, isAdmin } = app;
+  const { listWorkOrders, setError, isAdmin } = app;
 
   // Keep the month and day in the URL (replace) without a router round-trip.
   useEffect(() => {
@@ -92,7 +86,7 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
     }
   }, [cursor.year, cursor.month, selectedDay, today]);
 
-  // Catalogs once (requests / leases / optional applications) — not on month flip.
+  // Catalogs once (requests / optional applications) — not on month flip.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -101,11 +95,9 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
         const appsPromise: Promise<Application[]> = isAdmin
           ? data.listApplications("all").catch(() => [] as Application[])
           : Promise.resolve([] as Application[]);
-        const leasesPromise: Promise<Lease[]> = workOnly ? Promise.resolve([]) : listLeases();
-        const [wos, ls, apps] = await Promise.all([listWorkOrders(), leasesPromise, appsPromise]);
+        const [wos, apps] = await Promise.all([listWorkOrders(), appsPromise]);
         if (cancelled) return;
         setWorkOrders(wos);
-        setLeases(ls);
         setApplications(apps);
       } catch (err) {
         if (!cancelled) setError((err as Error).message);
@@ -116,38 +108,15 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
     return () => {
       cancelled = true;
     };
-  }, [listWorkOrders, listLeases, setError, isAdmin, workOnly]);
-
-  // Rent charges are period-scoped — refresh when the viewed month changes.
-  useEffect(() => {
-    if (workOnly) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        setChargesLoading(true);
-        const ch = await listCharges(period);
-        if (cancelled) return;
-        setCharges(ch);
-      } catch (err) {
-        if (!cancelled) setError((err as Error).message);
-      } finally {
-        if (!cancelled) setChargesLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [listCharges, setError, period, workOnly]);
+  }, [listWorkOrders, setError, isAdmin]);
 
   const events = useMemo(
     () =>
       buildCalendarEvents({
         workOrders,
-        leases,
-        charges,
         applications: isAdmin ? applications : [],
       }),
-    [workOrders, leases, charges, applications, isAdmin],
+    [workOrders, applications, isAdmin],
   );
 
   const byDay = useMemo(
@@ -192,19 +161,14 @@ export function CalendarPage({ navigate }: { navigate: (to: string) => void }) {
   const isCurrentMonth = period === today.slice(0, 7);
   const meta = loading
     ? undefined
-    : [
-        plural(monthCount, workOnly ? "visit or follow-up" : "dated item", workOnly ? "visits and follow-ups" : undefined),
-        chargesLoading ? "updating rent…" : null,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+    : plural(monthCount, workOnly ? "visit or follow-up" : "dated item", workOnly ? "visits and follow-ups" : undefined);
 
   return (
     <PageShell title="Calendar" meta={meta}>
       <p className="text-sm text-muted-foreground">
         {workOnly
           ? "Your visits and follow-ups. Select a day, then open a job."
-          : `Visits, follow-ups, lease start and end, rent due${isAdmin ? ", and desired move-in dates" : ""}. Select a day, then open an item.`}
+          : `Visits${isAdmin ? ", follow-ups, and desired move-in dates" : " and follow-ups"}. Select a day, then open an item.`}
       </p>
 
       {/* Month switcher: its own row, so the page title never truncates on a phone. */}

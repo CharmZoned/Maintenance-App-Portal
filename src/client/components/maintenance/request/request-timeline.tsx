@@ -38,7 +38,7 @@ export interface RequestTimelineComposer {
 
 export interface RequestTimelineProps {
   entries: TimelineEntry[];
-  /** "When" text per entry (formatActivityStamp). Injected so tests can pin it. */
+  /** "When" text per entry (formatRequestStamp: day and time). Injected so tests can pin it. */
   formatWhen: (iso: string) => string;
   /** null hides the composer (completed requests; roles without compose rights). */
   composer: RequestTimelineComposer | null;

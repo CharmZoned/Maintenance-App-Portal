@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import { unitPagePath } from "./property-requests";
 import { withFrom } from "@/lib/back-link";
-import { ArrowLeft, Building2, MapPin, Pencil, Plus, Wrench } from "lucide-react";
+import { ArrowLeft, Building2, MapPin, Pencil, Plus } from "lucide-react";
 import { useApp } from "@/context";
-import { cn, colorClasses, formatDate, formatMoney } from "@/lib/utils";
+import { cn, colorClasses, formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PropertyDialog } from "./property-dialog";
 import { UnitDialog } from "./unit-dialog";
 import { PropertyDocumentsPanel } from "./property-documents-panel";
+import { RequestGroups } from "./request-groups";
 import { AdminNewRequestDialog } from "../maintenance/admin-new-request-dialog";
-import { PriorityChip, StatusChip } from "@/components/patterns";
-import { priorityLevel, toRequestStatus } from "@/lib/request-status";
 import { PROPERTY_TYPE_LABELS, UNIT_READINESS_LABELS, type Property, type Unit, type WorkOrder } from "@/types";
 import { PageShell } from "@/components/page-shell";
 
@@ -206,40 +205,12 @@ export function PropertyPage({ id, navigate }: { id: number; navigate: (to: stri
               </Button>
             )}
           </div>
-          {workOrders.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-muted-foreground">No maintenance requests for this property.</Card>
-          ) : (
-            <Card className="divide-y">
-              {workOrders.map((w) => (
-                <a
-                  key={w.id}
-                  href={withFrom(`/maintenance/${w.id}`)}
-                  onClick={(e) => {
-                    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    e.preventDefault();
-                    navigate(withFrom(`/maintenance/${w.id}`));
-                  }}
-                  className="flex items-center justify-between gap-4 p-4 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{w.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {[w.unit_name ? `Unit ${w.unit_name}` : "Shared Area", w.vendor_name, formatDate(w.created_at)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {priorityLevel(w.priority) ? <PriorityChip level={priorityLevel(w.priority)!} /> : null}
-                    <StatusChip status={toRequestStatus(w)} />
-                  </div>
-                </a>
-              ))}
-            </Card>
-          )}
+          <RequestGroups
+            orders={workOrders}
+            showPlace
+            navigate={(to) => navigate(withFrom(to))}
+            emptyText="No maintenance requests for this property."
+          />
         </section>
 
         <PropertyDocumentsPanel propertyId={property.id} units={units} />

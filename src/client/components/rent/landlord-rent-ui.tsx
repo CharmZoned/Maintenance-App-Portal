@@ -63,7 +63,7 @@ export function LandlordRentTable({
         <div className="flex gap-4 bg-muted px-5 py-3 lg-label uppercase text-muted-foreground">
           <p className="w-[140px] shrink-0">Unit</p>
           <p className="w-[140px] shrink-0">Tenant</p>
-          <p className="w-[130px] shrink-0">Due</p>
+          <p className="w-[130px] shrink-0">Rent</p>
           <p className="w-[110px] shrink-0">Paid</p>
           <p className="min-w-0 flex-1">How paid</p>
           <p className="w-[140px] shrink-0">Status</p>
@@ -82,7 +82,7 @@ export function LandlordRentTable({
                 ) : null}
               </div>
               <p className="w-[140px] shrink-0 lg-body text-foreground">{row.tenantName}</p>
-              <p className="w-[130px] shrink-0 lg-body text-foreground">{row.dueLine}</p>
+              <p className="w-[130px] shrink-0 lg-body text-foreground">{row.rentLine}</p>
               <p className="w-[110px] shrink-0 lg-body text-foreground">{row.paidLine}</p>
               <p className="min-w-0 flex-1 lg-body text-foreground">{row.howPaid}</p>
               <div className="w-[140px] shrink-0">
@@ -117,8 +117,8 @@ export function LandlordRentTable({
             </div>
             <dl className="grid grid-cols-2 gap-3">
               <div>
-                <dt className="lg-label uppercase text-muted-foreground">Due</dt>
-                <dd className="lg-body text-foreground">{row.dueLine}</dd>
+                <dt className="lg-label uppercase text-muted-foreground">Rent</dt>
+                <dd className="lg-body text-foreground">{row.rentLine}</dd>
               </div>
               <div>
                 <dt className="lg-label uppercase text-muted-foreground">Paid</dt>

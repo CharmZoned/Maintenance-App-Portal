@@ -82,13 +82,8 @@ export interface AttentionModel {
   resolvedLine: string;
 }
 
-export type DashboardEventKind =
-  | "visit"
-  | "follow_up"
-  | "rent_due"
-  | "lease_start"
-  | "lease_end"
-  | "move_in";
+/** Rent due and lease start/end were removed at the client's request (staging review, Dec 2026). */
+export type DashboardEventKind = "visit" | "follow_up" | "move_in";
 
 export interface DashboardCalendarEvent {
   id: string;

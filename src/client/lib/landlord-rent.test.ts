@@ -165,6 +165,9 @@ describe("landlord rent view models", () => {
     expect(model.rows).toHaveLength(2);
     expect(model.rows[0]?.unitLabel).toContain("Maple Court");
     expect(model.rows[1]?.vacant).toBe(true);
+    // The Rent column is the amount only; the due date column was removed (client review, Dec 2026).
+    expect(model.rows[0]?.rentLine).toMatch(/^\$[\d,]+(\.\d{2})?$/);
+    expect(model.rows[1]?.rentLine).toBe("—");
     expect(model.lateCount).toBe(0);
     expect(rentRollHref({ propertyId: 1, period: "2026-11" })).toBe("/rent?property=1&period=2026-11");
     expect(rentHistoryHref(5)).toBe("/rent/history/5");

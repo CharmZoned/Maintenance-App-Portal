@@ -30,7 +30,8 @@ export type LandlordRentRow = {
   propertyLabel: string | null;
   addressLine: string | null;
   tenantName: string;
-  dueLine: string;
+  /** The month's rent, e.g. "$1,200". No due date: the client asked for that column to go (Dec 2026). */
+  rentLine: string;
   paidLine: string;
   howPaid: string;
   status: RentStatusChip;
@@ -508,7 +509,7 @@ function buildRowsForUnits(input: {
         propertyLabel,
         addressLine,
         tenantName: who,
-        dueLine: `${formatMoney(charge.amount, input.currency)} · ${shortDay(charge.due_date)}`,
+        rentLine: formatMoney(charge.amount, input.currency),
         paidLine,
         howPaid: howPaidLine(payments, pending[0] ?? null),
         status,
@@ -541,7 +542,7 @@ function buildRowsForUnits(input: {
         propertyLabel,
         addressLine,
         tenantName: vacant ? "Vacant" : unit.active_tenant_name?.trim() || "—",
-        dueLine: "—",
+        rentLine: "—",
         paidLine: "—",
         howPaid: "—",
         status: vacant

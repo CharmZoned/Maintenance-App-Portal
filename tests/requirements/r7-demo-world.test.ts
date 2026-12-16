@@ -220,6 +220,28 @@ describe("[R7] Demo world: each role sees its own slice", () => {
       urgent_work_orders: 1,
     });
 
+    // Leases page (client review): address, landlord and every tenant on each lease.
+    const leases = await data.listLeases({ include_people: true });
+    expect(leases).toHaveLength(3);
+    for (const l of leases) {
+      expect(l.property_address, `lease ${l.id} address`).toBeTruthy();
+      expect(l.landlord_name, `lease ${l.id} landlord`).toBeTruthy();
+      expect(l.tenants?.map((t) => t.id), `lease ${l.id} tenants, primary first`).toEqual([l.primary_tenant_id]);
+      expect(l.tenants?.[0]?.first_name).toBe(l.tenant_first_name);
+    }
+    // Properties search (client review): current tenants per property, from active leases only.
+    const namesByProperty = await data.listCurrentTenantNamesByProperty();
+    const activeLeases = leases.filter((l) => l.status === "active");
+    for (const l of activeLeases) {
+      expect(namesByProperty.get(l.property_id!), `property of lease ${l.id}`).toContain(
+        `${l.tenant_first_name} ${l.tenant_last_name}`,
+      );
+    }
+    expect([...namesByProperty.values()].flat()).toHaveLength(new Set(activeLeases.map((l) => l.primary_tenant_id)).size);
+
+    // Without the option the extra lookups are skipped.
+    expect((await data.listLeases()).every((l) => l.tenants === undefined && l.landlord_name === undefined)).toBe(true);
+
     const charges = await data.listCharges();
     const count = (status: string) => charges.filter((c) => c.status === status).length;
     expect(charges).toHaveLength(10);

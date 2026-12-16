@@ -4,7 +4,7 @@ import { useApp } from "@/context";
 import { queryId, queryPeriod, type DeepLinkProps } from "@/lib/deep-link";
 import { feedbackForGenerateCharges } from "@/lib/generate-charges-feedback";
 import { centsToDollars, sumCents, toCents } from "@/lib/money";
-import { addMonths, cn, currentPeriod, formatDate, formatMoney, formatPeriod } from "@/lib/utils";
+import { addMonths, cn, currentPeriod, formatMoney, formatPeriod } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -238,7 +238,6 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                 <TableRow>
                   <TableHead>Property · Unit</TableHead>
                   <TableHead>Tenant</TableHead>
-                  <TableHead>Due</TableHead>
                   <TableHead className="text-right">Charged</TableHead>
                   <TableHead className="text-right">Paid</TableHead>
                   <TableHead className="text-right">Charge Balance</TableHead>
@@ -265,7 +264,6 @@ export function RentPage({ search = "", replace }: DeepLinkProps = {}) {
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{formatDate(c.due_date)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(c.amount, app.settings.currency)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(c.amount_paid, app.settings.currency)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums font-medium", balance > 0 && "text-warning", c.status === "overdue" && "text-destructive")}>

@@ -168,6 +168,19 @@ export interface Lease {
   tenant_last_name?: string | null;
   tenant_email?: string | null;
   tenant_phone?: string | null;
+  property_address?: string | null;
+  property_city?: string | null;
+  landlord_id?: number | null;
+  /** Only with listLeases({ include_people: true }): the property's landlord (person, else company). */
+  landlord_name?: string | null;
+  /** Only with listLeases({ include_people: true }): every tenant on the lease, primary first. */
+  tenants?: LeaseTenantName[];
+}
+
+export interface LeaseTenantName {
+  id: number;
+  first_name: string | null;
+  last_name: string | null;
 }
 
 export type ChargeStatus = "open" | "partial" | "paid" | "overdue" | "waived";
